@@ -78,7 +78,7 @@ function allowThink(ip: string) {
 }
 
 app.post("/bots/think", async (c) => {
-  if (!brainEnabled()) return c.json({ error: "Smarter bots aren't set up on this server." }, 503);
+  if (!(await brainEnabled())) return c.json({ error: "Smarter bots aren't set up on this server." }, 503);
   const ip = (c.req.header("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
   if (!allowThink(ip)) return c.json({ error: "Bots are thinking too much. Try again in a bit." }, 429);
   const work = sanitizeWork(await body<unknown>(c));
