@@ -6,7 +6,14 @@ import { useGame } from "../game/store";
 import { useSettings } from "./settings";
 import { useUI } from "./ui";
 
-const LOGO = "https://raw.githubusercontent.com/poliberry/ReadTheRoom/main/src-tauri/icons/128x128@2x.png";
+// Images are served from the repo (assets/discord), so they work without uploading anything
+// to the Discord Developer Portal. Badges show as the small circle on the corner of the logo.
+const ART = "https://raw.githubusercontent.com/poliberry/ReadTheRoom/main/assets/discord";
+const LOGO = `${ART}/logo.png`;
+const badge = (name: "playing" | "judging" | "lobby" | "bots" | "winner", text: string) => ({
+  smallImage: `${ART}/badge-${name}.png`,
+  smallText: text,
+});
 const DOWNLOAD = "https://github.com/poliberry/ReadTheRoom/releases/latest";
 
 interface Presence {
@@ -53,7 +60,7 @@ function current(): Presence | null {
 
   if (view.phase === "lobby") {
     gameStart = null;
-    return { ...base, details: "In the lobby", state: online ? "Waiting for players" : "Setting up a game", party, start: sessionStart };
+    return { ...base, ...badge("lobby", "In the lobby"), details: "In the lobby", state: online ? "Waiting for players" : "Setting up a game", party, start: sessionStart };
   }
 
   gameStart ??= now();
@@ -63,12 +70,14 @@ function current(): Presence | null {
     const ranked = [...view.players].sort((a, b) => b.score - a.score);
     const place = ranked.findIndex((p) => p.id === meId) + 1;
     const state = view.gameWinnerId === meId ? "Won the game" : place > 0 ? `Finished ${ordinal(place)}` : "Game over";
-    return { ...base, details: `${where} · Game over`, state, party, start: gameStart };
+    const won = view.gameWinnerId === meId;
+    return { ...base, ...(won ? badge("winner", "Winner") : {}), details: `${where} · Game over`, state, party, start: gameStart };
   }
 
   const judging = view.czarId === meId;
   return {
     ...base,
+    ...(judging ? badge("judging", "Judging") : online ? badge("playing", "Playing online") : badge("bots", "Playing vs bots")),
     details: `${where} · Round ${view.round}`,
     state: judging ? "Judging" : score,
     party,

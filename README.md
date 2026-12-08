@@ -99,6 +99,16 @@ Keep the private key safe: losing it means existing installs can't verify future
 
 Create an application at the Discord Developer Portal and add its Application ID as a `DISCORD_CLIENT_ID` repository variable. Builds then show what you're doing ("Online · Round 4", "In the lobby 3/8") on your Discord profile. Players can turn it off in Settings → System.
 
+Artwork for Discord is in [`assets/discord/`](assets/discord):
+
+| File | Use it for |
+| --- | --- |
+| `logo.png` (1024²) | App icon in the Developer Portal. Also the Rich Presence image |
+| `cover-1024x576.png` / `cover-1920x1080.png` | Rich Presence cover image, store or social banner |
+| `badge-*.png` (512²) | Small status badge on the logo: playing, judging, lobby, bots, winner |
+
+The game loads the logo and badges straight from this repo, so they work without uploading them as Rich Presence art assets.
+
 Linux builds need `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`, `librsvg2-dev` and `patchelf`.
 
 `.github/workflows/server.yml` redeploys the API whenever `server/` or `shared/` changes on `main`. It needs a `DEPLOY_TOKEN` repository secret.
