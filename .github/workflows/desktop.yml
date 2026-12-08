@@ -39,21 +39,25 @@ jobs:
         run: |
           VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
           TAG="v$VERSION"
-          find_id() {
-            gh api "repos/$REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n1
-          }
-          ID=$(find_id)
+          NAME="Read The Room $TAG"
+          # Match on name as well as tag, so a release whose tag got mangled is adopted, not duplicated.
+          read -r ID OLD_TAG < <(gh api "repos/$REPO/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"$TAG\" or .name == \"$NAME\") | \"\(.id) \(.tag_name)\"" | head -n1) || true
           if [ -z "$ID" ]; then
             # New version: start as a draft so nobody downloads a half-uploaded release.
             # Take the id from the create response: the list endpoint can lag behind.
             ID=$(gh api -X POST "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
-              -f name="Read The Room $TAG" -F draft=true -F generate_release_notes=true --jq .id)
-          elif gh api "repos/$REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
-            # Same version, new commit: point the tag at what we're about to build.
-            gh api -X PATCH "repos/$REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+              -f name="$NAME" -F draft=true -F generate_release_notes=true --jq .id)
           else
-            # Still a draft from an earlier run, so the tag doesn't exist yet.
-            gh api -X PATCH "repos/$REPO/releases/$ID" -f target_commitish="$GITHUB_SHA" >/dev/null
+            # Same version, new commit: point the tag at what we're about to build.
+            if gh api "repos/$REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+              gh api -X PATCH "repos/$REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            fi
+            # Always send tag_name: a PATCH without it resets a draft's tag to "untagged-...".
+            gh api -X PATCH "repos/$REPO/releases/$ID" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -f name="$NAME" >/dev/null
+            if [ "$OLD_TAG" != "$TAG" ] && [[ "$OLD_TAG" == untagged-* ]]; then
+              gh api -X DELETE "repos/$REPO/git/refs/tags/$OLD_TAG" >/dev/null 2>&1 || true
+            fi
           fi
           if [ -z "$ID" ]; then echo "::error::Could not find or create release $TAG"; exit 1; fi
           echo "Release $TAG ($ID) at $GITHUB_SHA"
@@ -118,4 +122,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh api -X PATCH "repos/${{ github.repository }}/releases/${{ needs.release.outputs.id }}" \
-            -F draft=false -f make_latest=true --jq '"Published " + .tag_name + ": " + .html_url'
+            -f tag_name="${{ needs.release.outputs.tag }}" -F draft=false -f make_latest=true --jq '"Published " + .tag_name + ": " + .html_url'
