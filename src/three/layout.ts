@@ -47,6 +47,35 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
   const hhAt = (d: number) => d * TAN;
   const hwAt = (d: number) => d * TAN * aspect;
 
+  // ---- prompt choices (the judge picks this round's prompt) ----
+  if (phase === "choosing" && view.promptChoices.length) {
+    const d = 7;
+    const hw = hwAt(d);
+    const n = view.promptChoices.length;
+    const scale = Math.min(1.5, (hw * 2 * 0.8) / (n * CARD_W * 1.18));
+    const gap = CARD_W * scale * 1.18;
+    view.promptChoices.forEach((p, i) => {
+      const t = i - (n - 1) / 2;
+      const picked = isCzar && judgePick === i;
+      specs.push({
+        key: `choice-${p.id}`,
+        kind: "prompt",
+        text: isCzar ? p.text : "",
+        pick: p.pick,
+        pose: {
+          space: "camera",
+          pos: [t * gap, 0.55 + (picked ? 0.18 : 0), -d + (picked ? 0.3 : 0)],
+          rot: [0, 0, -t * 0.03],
+          faceUp: isCzar,
+          scale,
+        },
+        spawn: worldFlat(PROMPT_DECK, 0, false),
+        interactive: isCzar,
+        glow: picked ? "#e9b23a" : null,
+      });
+    });
+  }
+
   // ---- prompt card ----
   if (view.prompt && phase !== "gameOver") {
     const d = 7;
@@ -67,6 +96,7 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
       pick: view.prompt.pick,
       pose,
       spawn: worldFlat(PROMPT_DECK, 0, false),
+      spawnFromKey: `choice-${view.prompt.id}`,
     });
   }
 
@@ -112,12 +142,14 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
     const right = hw - 0.25;
     const top = hh - 1.0;
     const bottom = -hh + 0.25;
-    const groupW = (s: number) => CARD_W * s * (1 + (pick - 1) * 0.62);
+    // multi-card answers sit side by side (a small gap between cards), not stacked
+    const STEP = 1.05;
+    const groupW = (s: number) => CARD_W * s * (1 + (pick - 1) * STEP);
     // choose rows/scale to fit
     let best = { rows: 1, perRow: n, scale: 0.5 };
     for (let rows = 1; rows <= 3; rows++) {
       const perRow = Math.ceil(n / rows);
-      const sW = (right - left) / (perRow * (1 + (pick - 1) * 0.62) * CARD_W * 1.08);
+      const sW = (right - left) / (perRow * (1 + (pick - 1) * STEP) * CARD_W * 1.1);
       const sH = (top - bottom) / (rows * CARD_H * 1.08);
       const scale = Math.min(sW, sH, 1.12);
       if (scale > best.scale) best = { rows, perRow, scale };
@@ -140,12 +172,12 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
       const lose = phase === "reveal" && view.winningIndex !== i;
       const picked = phase === "judging" && judgePick === i;
       const cards = sub.cards ?? [];
-      const gw = groupW(scale);
+      const sc = won ? scale * 1.12 : scale;
+      const gw = groupW(sc);
       for (let j = 0; j < Math.max(cards.length, pick); j++) {
         const c = cards[j];
-        const x = cx - gw / 2 + (CARD_W * scale) / 2 + j * CARD_W * scale * 0.62;
-        const y = cy - j * 0.08 * scale;
-        const sc = won ? scale * 1.12 : scale;
+        const x = cx - gw / 2 + (CARD_W * sc) / 2 + j * CARD_W * sc * STEP;
+        const y = cy;
         specs.push({
           key: `pile-${round}-${i}-${j}`,
           kind: "response",
@@ -153,7 +185,7 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
           pose: {
             space: "camera",
             pos: [x, y + (won ? 0.1 : 0), -d + j * 0.02 + (won || picked ? 0.25 : 0)],
-            rot: [0, 0, (j - (pick - 1) / 2) * -0.04],
+            rot: [0, 0, 0],
             faceUp: !!c,
             scale: sc,
           },

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { currentLook } from "./look";
 
 // Card art is drawn on canvases (bundled Archivo font) so text wraps per card and stays crisp.
 export const CARD_W = 1;
@@ -7,13 +8,41 @@ const TEX_W = 500;
 const TEX_H = 700;
 const FONT = `"Archivo Variable", "Archivo", "Helvetica Neue", Arial, sans-serif`;
 
+// Face textures are ref-counted: cards on screen hold their texture, and textures nobody uses
+// stay in a small LRU (so a card that comes back doesn't redraw) before being freed on the GPU.
 const cache = new Map<string, THREE.CanvasTexture>();
+const refs = new Map<string, number>();
+const idle = new Set<string>(); // unreferenced face textures, oldest first
+const IDLE_MAX = 48;
+
+function park(key: string) {
+  idle.delete(key);
+  idle.add(key);
+  while (idle.size > IDLE_MAX) {
+    const old = idle.values().next().value as string;
+    idle.delete(old);
+    cache.get(old)?.dispose();
+    cache.delete(old);
+  }
+}
+
+/** Mark a face texture as in use (pair with releaseFace). */
+export function retainFace(key: string) {
+  refs.set(key, (refs.get(key) ?? 0) + 1);
+  idle.delete(key);
+}
+
+export function releaseFace(key: string) {
+  const n = (refs.get(key) ?? 1) - 1;
+  if (n > 0) return void refs.set(key, n);
+  refs.delete(key);
+  if (cache.has(key)) park(key);
+}
+
+export const faceKey = (kind: CardKind, text: string, pick = 1, narrow = false) => `${currentLook().id}|${kind}|${pick}|${narrow ? 1 : 0}|${text}`;
 
 export type CardKind = "prompt" | "response";
 
-const INK = "#16130f";
-const STOCK = "#fbf8f1";
-const ACCENT = "#e8472b";
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
@@ -90,49 +119,68 @@ function setStretch(ctx: CanvasRenderingContext2D, stretch: CanvasFontStretch) {
 }
 
 /** Small typeset brand mark used on card faces. */
-function footer(ctx: CanvasRenderingContext2D, color: string, pad: number) {
+function footer(ctx: CanvasRenderingContext2D, color: string, pad: number, lift = 0) {
   ctx.save();
   setStretch(ctx, "condensed");
   ctx.font = `850 21px ${FONT}`;
   ctx.fillStyle = color;
   ctx.textBaseline = "alphabetic";
-  const y = TEX_H - 52;
+  const y = TEX_H - 52 - lift;
   ctx.fillRect(pad, y - 16, 14, 14);
   ctx.fillText("READ THE ROOM", pad + 22, y - 1);
   ctx.restore();
 }
 
-/** Face texture with the card's text. */
+/** Face texture with the card's text, drawn in the current look (theme, font, layout). */
 export function faceTexture(kind: CardKind, text: string, pick = 1, narrow = false): THREE.CanvasTexture {
-  const key = `${kind}|${pick}|${narrow ? 1 : 0}|${text}`;
+  const key = faceKey(kind, text, pick, narrow);
   const hit = cache.get(key);
   if (hit) return hit;
+  const look = currentLook();
+  const { font, style } = look;
+  const colors = kind === "prompt" ? look.theme.prompt : look.theme.response;
   const canvas = makeCanvas();
   const ctx = canvas.getContext("2d")!;
   const prompt = kind === "prompt";
-  const fg = prompt ? STOCK : INK;
 
-  base(ctx, prompt ? ACCENT : STOCK, prompt ? 0.08 : 0.05);
+  base(ctx, colors.bg, style === "minimal" ? 0 : look.theme.grain);
 
-  const pad = 44;
+  const pad = style === "framed" ? 62 : 44;
+  if (style === "framed") {
+    ctx.strokeStyle = colors.fg;
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 4;
+    roundRect(ctx, 28, 28, TEX_W - 56, TEX_H - 56, (look.theme.corner ?? 0.075) > 0.03 ? 18 : 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
   // In a fanned hand only the left part of each card is visible, so wrap narrower there.
   const maxW = narrow ? TEX_W * 0.58 - pad : TEX_W - pad * 2;
   const blank = "\u2009__________";
   const display = prompt ? text.replace(/_/g, blank) : text;
-  const maxH = TEX_H - 190;
-  let size = narrow ? 44 : 50;
+  const footerSpace = style === "minimal" ? 90 : 190;
+  const maxH = TEX_H - footerSpace;
+  const centered = style === "centered";
+  let size = Math.round((narrow ? 44 : centered ? 58 : 50) * font.scale);
+  const minSize = Math.round(24 * font.scale);
+  const lh = font.scale > 1.1 ? 1.08 : 1.18;
   let lines: string[] = [];
-  for (; size >= 24; size -= 2) {
-    ctx.font = `780 ${size}px ${FONT}`;
+  for (; size >= minSize; size -= 2) {
+    ctx.font = `${font.weight} ${size}px ${font.family}`;
     lines = wrap(ctx, display, maxW);
     const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
-    if (lines.length * size * 1.18 <= maxH && widest <= maxW + 2) break;
+    if (lines.length * size * lh <= maxH && widest <= maxW + 2) break;
   }
-  ctx.fillStyle = fg;
+  ctx.fillStyle = colors.fg;
   ctx.textBaseline = "top";
-  lines.forEach((l, i) => ctx.fillText(l, pad, 48 + i * size * 1.18));
+  if (centered && !narrow) {
+    ctx.textAlign = "center";
+    const top = (TEX_H - 70 - lines.length * size * lh) / 2;
+    lines.forEach((l, i) => ctx.fillText(l, TEX_W / 2, top + i * size * lh));
+    ctx.textAlign = "left";
+  } else lines.forEach((l, i) => ctx.fillText(l, pad, (style === "framed" ? 62 : 48) + i * size * lh));
 
-  footer(ctx, prompt ? "rgba(251,248,241,0.85)" : "rgba(22,19,15,0.55)", pad);
+  if (style !== "minimal") footer(ctx, colors.footer, pad, style === "framed" ? 10 : 0);
 
   if (prompt && pick > 1) {
     ctx.save();
@@ -141,11 +189,11 @@ export function faceTexture(kind: CardKind, text: string, pick = 1, narrow = fal
     const label = `PICK ${pick}`;
     const w = ctx.measureText(label).width + 30;
     const x = TEX_W - pad - w;
-    const y = TEX_H - 84;
-    ctx.fillStyle = STOCK;
+    const y = TEX_H - 84 - (style === "framed" ? 10 : 0);
+    ctx.fillStyle = colors.fg;
     roundRect(ctx, x, y, w, 44, 10);
     ctx.fill();
-    ctx.fillStyle = INK;
+    ctx.fillStyle = colors.bg;
     ctx.textBaseline = "middle";
     ctx.fillText(label, x + 15, y + 23);
     ctx.restore();
@@ -153,26 +201,36 @@ export function faceTexture(kind: CardKind, text: string, pick = 1, narrow = fal
 
   const tex = finish(canvas);
   cache.set(key, tex);
+  if (!refs.has(key)) park(key);
   return tex;
 }
 
-/** Shared card-back texture: big stacked wordmark. */
+const backs = new Map<string, THREE.CanvasTexture>();
+
+/** Shared card-back texture in the current card theme: big stacked wordmark. */
 export function backTexture(kind: CardKind): THREE.CanvasTexture {
-  const key = `back|${kind}`;
-  const hit = cache.get(key);
+  const look = currentLook();
+  const key = `back|${kind}|${look.theme.name}`;
+  const hit = backs.get(key);
   if (hit) return hit;
+  // only the current theme's backs are kept
+  for (const [k, t] of backs) if (!k.endsWith(`|${look.theme.name}`)) (t.dispose(), backs.delete(k));
+  const t = look.theme;
   const canvas = makeCanvas();
   const ctx = canvas.getContext("2d")!;
   const prompt = kind === "prompt";
-  const bg = prompt ? ACCENT : INK;
-  const fg = STOCK;
-  base(ctx, bg, prompt ? 0.1 : 0.0);
+  const bg = prompt ? t.backPrompt : t.backResponse;
+  const fg = t.backInk;
+  const stamp = prompt ? t.backResponse : t.backAccent;
+  base(ctx, bg, t.grain * 1.4);
 
   // inset frame
-  ctx.strokeStyle = prompt ? "rgba(251,248,241,0.55)" : "rgba(251,248,241,0.22)";
+  ctx.strokeStyle = fg;
+  ctx.globalAlpha = prompt ? 0.55 : 0.22;
   ctx.lineWidth = 4;
-  roundRect(ctx, 26, 26, TEX_W - 52, TEX_H - 52, 22);
+  roundRect(ctx, 26, 26, TEX_W - 52, TEX_H - 52, (t.corner ?? 0.075) > 0.03 ? 22 : 2);
   ctx.stroke();
+  ctx.globalAlpha = 1;
 
   // stacked wordmark
   ctx.save();
@@ -184,10 +242,9 @@ export function backTexture(kind: CardKind): THREE.CanvasTexture {
   ctx.rotate(-0.06);
   ctx.font = `900 132px ${FONT}`;
   ctx.fillText("READ", 0, -40);
-  // "THE" stamp
   ctx.font = `900 44px ${FONT}`;
   const tw = ctx.measureText("THE").width + 26;
-  ctx.fillStyle = prompt ? INK : ACCENT;
+  ctx.fillStyle = stamp === bg ? t.backAccent : stamp;
   roundRect(ctx, -tw / 2, -20, tw, 52, 8);
   ctx.fill();
   ctx.fillStyle = fg;
@@ -197,24 +254,26 @@ export function backTexture(kind: CardKind): THREE.CanvasTexture {
   ctx.restore();
 
   // corner pips
-  ctx.fillStyle = prompt ? "rgba(251,248,241,0.8)" : ACCENT;
+  ctx.fillStyle = prompt ? fg : t.backAccent;
+  ctx.globalAlpha = prompt ? 0.8 : 1;
   for (const [x, y] of [
     [52, 52],
     [TEX_W - 66, TEX_H - 66],
   ])
     ctx.fillRect(x, y, 14, 14);
+  ctx.globalAlpha = 1;
 
   const tex = finish(canvas);
-  cache.set(key, tex);
+  backs.set(key, tex);
   return tex;
 }
 
-let geoCache: { face: THREE.ShapeGeometry; edge: THREE.ExtrudeGeometry } | null = null;
+const geoCache = new Map<number, { face: THREE.ShapeGeometry; edge: THREE.ExtrudeGeometry }>();
 
-/** Rounded-rect geometry with UVs mapped 0..1 across the card face. */
-export function cardGeometry() {
-  if (geoCache) return geoCache;
-  const r = 0.075;
+/** Rounded-rect geometry with UVs mapped 0..1 across the card face (corner radius per card theme). */
+export function cardGeometry(r = currentLook().theme.corner ?? 0.075) {
+  const hit = geoCache.get(r);
+  if (hit) return hit;
   const w = CARD_W;
   const h = CARD_H;
   const shape = new THREE.Shape();
@@ -238,6 +297,7 @@ export function cardGeometry() {
 
   const edge = new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: false, curveSegments: 6 });
   edge.translate(0, 0, -0.006);
-  geoCache = { face, edge };
-  return geoCache;
+  const g = { face, edge };
+  geoCache.set(r, g);
+  return g;
 }

@@ -14,6 +14,18 @@ CREATE TABLE IF NOT EXISTS profiles (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Profile pictures (small square images, ~10-40 KB), served by GET /photos/:userId.
+-- profiles.photo_version is bumped on every change so clients can cache images forever.
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS photo_version int NOT NULL DEFAULT 0;
+-- Card Points: won at random by winning rounds/games, spent on custom cards.
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS card_points int NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS profile_photos (
+  user_id uuid PRIMARY KEY,
+  mime text NOT NULL,
+  image bytea NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS packs (
   id text PRIMARY KEY,
   owner_id uuid,

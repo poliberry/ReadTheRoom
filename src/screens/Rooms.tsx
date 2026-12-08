@@ -4,7 +4,7 @@ import { enterOnlineRoom } from "../game/online";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { errorMessage, useUI } from "../lib/ui";
-import { MenuBackdrop } from "../three/MenuBackdrop";
+import { BackdropSlot } from "../ui/Backdrop";
 import { Spinner } from "../ui/common";
 import { Icon } from "../ui/icons";
 import { PageHeader } from "./Packs";
@@ -43,7 +43,7 @@ export function Rooms() {
 
   return (
     <div className="screen">
-      <MenuBackdrop />
+      <BackdropSlot />
       <PageHeader eyebrow="Online" title="Open rooms" onBack={() => ui.go("home")}>
         {rooms && <span className="tag ghost live" style={{ marginLeft: 14, padding: "6px 9px" }}>{rooms.length} open</span>}
       </PageHeader>
@@ -70,7 +70,7 @@ export function Rooms() {
             <div>Try Quick match to start one.</div>
           </div>
         ) : (
-          <div className="grid stagger" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 18 }}>
+          <div className="grid stagger" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(320px, 100%), 1fr))", gap: 18 }}>
             {rooms.map((r) => {
               const full = r.playerCount >= r.maxPlayers;
               return (

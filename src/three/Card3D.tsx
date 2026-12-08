@@ -1,7 +1,8 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
-import { backTexture, cardGeometry, faceTexture, type CardKind } from "./cardTextures";
+import { useLook } from "./look";
+import { backTexture, cardGeometry, faceKey, faceTexture, releaseFace, retainFace, type CardKind } from "./cardTextures";
 
 export type V3 = [number, number, number];
 
@@ -30,8 +31,18 @@ export interface CardSpec {
 }
 
 // last known world transform per key, so re-keyed cards can continue their motion
+// (entries are dropped shortly after a card unmounts)
 const lastPose = new Map<string, { pos: THREE.Vector3; quat: THREE.Quaternion; scale: number }>();
 
+const WHITE = new THREE.Color("#fbf8f1");
+const colorCache = new Map<string, THREE.Color>();
+const toColor = (c: string) => {
+  let v = colorCache.get(c);
+  if (!v) colorCache.set(c, (v = new THREE.Color(c)));
+  return v;
+};
+
+const mounted = new Set<string>();
 const tmpPos = new THREE.Vector3();
 const tmpEuler = new THREE.Euler();
 const FLIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
@@ -88,12 +99,36 @@ export function Card3D({ spec, hovered, onHover, onClick, onDoubleClick }: Props
   const faceMat = useRef<THREE.MeshStandardMaterial>(null);
   const backMat = useRef<THREE.MeshStandardMaterial>(null);
   const initialized = useRef(false);
-  const { camera } = useThree();
+  const camera = useThree((s) => s.camera);
+  const invalidate = useThree((s) => s.invalidate);
   const geo = cardGeometry();
-  const face = useMemo(() => faceTexture(spec.kind, spec.text, spec.pick, spec.narrow), [spec.kind, spec.text, spec.pick, spec.narrow]);
-  const back = useMemo(() => backTexture(spec.kind), [spec.kind]);
+  const look = useLook(); // re-render (and re-texture) when the card look changes
+  const key = faceKey(spec.kind, spec.text, spec.pick, spec.narrow);
+  const face = useMemo(() => faceTexture(spec.kind, spec.text, spec.pick, spec.narrow), [key]);
+  useEffect(() => {
+    retainFace(key);
+    return () => releaseFace(key);
+  }, [key]);
+  const back = useMemo(() => backTexture(spec.kind), [spec.kind, look.theme]);
+  // the red "selected" glow follows the card theme
+  const glow = spec.glow === "#e8472b" ? look.theme.glow : spec.glow;
   const targetPos = useRef(new THREE.Vector3());
   const targetQuat = useRef(new THREE.Quaternion());
+
+  // The table renders on demand: wake it whenever this card's target changes.
+  useEffect(() => invalidate());
+  useEffect(() => {
+    const k = spec.key;
+    return () => {
+      setTimeout(() => {
+        if (!mounted.has(k)) lastPose.delete(k);
+      }, 1500);
+      mounted.delete(k);
+    };
+  }, [spec.key]);
+  useEffect(() => {
+    mounted.add(spec.key);
+  }, [spec.key]);
 
   useFrame((_, dt) => {
     const g = group.current;
@@ -129,25 +164,39 @@ export function Card3D({ spec, hovered, onHover, onClick, onDoubleClick }: Props
     }
 
     const k = 1 - Math.exp(-9 * Math.min(dt, 0.1));
-    g.position.lerp(targetPos.current, k);
-    g.quaternion.slerp(targetQuat.current, k);
-    const s = THREE.MathUtils.lerp(g.scale.x, scale, k);
-    g.scale.setScalar(s);
+    let moving = false;
+    if (g.position.distanceToSquared(targetPos.current) > 1e-7) {
+      g.position.lerp(targetPos.current, k);
+      moving = true;
+    } else g.position.copy(targetPos.current);
+    if (1 - Math.abs(g.quaternion.dot(targetQuat.current)) > 1e-7) {
+      g.quaternion.slerp(targetQuat.current, k);
+      moving = true;
+    } else g.quaternion.copy(targetQuat.current);
+    if (Math.abs(g.scale.x - scale) > 1e-4) {
+      g.scale.setScalar(THREE.MathUtils.lerp(g.scale.x, scale, k));
+      moving = true;
+    } else g.scale.setScalar(scale);
 
     const dimTarget = spec.dim ? 0.45 : 1;
     for (const m of [faceMat.current, backMat.current]) {
-      if (m) {
-        const c = THREE.MathUtils.lerp(m.color.r, dimTarget, k);
+      if (m && m.color.r !== dimTarget) {
+        const c = Math.abs(m.color.r - dimTarget) < 0.003 ? dimTarget : THREE.MathUtils.lerp(m.color.r, dimTarget, k);
         m.color.setRGB(c, c, c);
+        moving = true;
       }
     }
-    if (glowMat.current) {
-      const want = spec.glow ? 0.95 : hovered && spec.interactive ? 0.35 : 0;
-      glowMat.current.opacity = THREE.MathUtils.lerp(glowMat.current.opacity, want, k);
-      glowMat.current.visible = glowMat.current.opacity > 0.01;
-      if (spec.glow) glowMat.current.color.set(spec.glow);
-      else glowMat.current.color.set("#fbf8f1");
+    const gm = glowMat.current;
+    if (gm) {
+      const want = glow ? 0.95 : hovered && spec.interactive ? 0.35 : 0;
+      if (gm.opacity !== want) {
+        gm.opacity = Math.abs(gm.opacity - want) < 0.004 ? want : THREE.MathUtils.lerp(gm.opacity, want, k);
+        moving = true;
+      }
+      gm.visible = gm.opacity > 0.01;
+      gm.color.copy(glow ? toColor(glow) : WHITE);
     }
+    if (moving) invalidate();
 
     let lp = lastPose.get(spec.key);
     if (!lp) {
@@ -181,7 +230,7 @@ export function Card3D({ spec, hovered, onHover, onClick, onDoubleClick }: Props
       }
     : {};
 
-  const edgeColor = spec.kind === "prompt" ? "#b8361f" : "#e4dccb";
+  const edgeColor = spec.kind === "prompt" ? look.theme.prompt.edge : look.theme.response.edge;
 
   return (
     <group ref={group} {...handlers}>

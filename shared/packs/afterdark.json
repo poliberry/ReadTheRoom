@@ -1,0 +1,1210 @@
+{
+  "id": "afterdark",
+  "name": "Read The Room: After Dark",
+  "description": "The filthy one. Hookups, dating apps, kinks, toys, and bedroom disasters. Strictly 18+, and strictly not for game night with your parents.",
+  "nsfw": true,
+  "prompts": [
+    {
+      "text": "Swipe right if you're into _.",
+      "pick": 1
+    },
+    {
+      "text": "The sex was fine, but I couldn't stop thinking about _.",
+      "pick": 1
+    },
+    {
+      "text": "What did my one-night stand leave behind in my bathroom?",
+      "pick": 1
+    },
+    {
+      "text": "Nothing kills the mood quite like _.",
+      "pick": 1
+    },
+    {
+      "text": "The adult toy store clerk didn't even blink when I bought _.",
+      "pick": 1
+    },
+    {
+      "text": "Our sexting session took a weird turn when I sent _.",
+      "pick": 1
+    },
+    {
+      "text": "On our third date, she casually mentioned she's really into _.",
+      "pick": 1
+    },
+    {
+      "text": "The honeymoon suite came with champagne, rose petals, and _.",
+      "pick": 1
+    },
+    {
+      "text": "My vibrator has a new setting called \"_.\"",
+      "pick": 1
+    },
+    {
+      "text": "Foreplay, but make it _.",
+      "pick": 1
+    },
+    {
+      "text": "What's the real reason the condom broke?",
+      "pick": 1
+    },
+    {
+      "text": "I faked an orgasm just to escape _.",
+      "pick": 1
+    },
+    {
+      "text": "Pillow talk got weird when she started describing _.",
+      "pick": 1
+    },
+    {
+      "text": "Our couples' bucket list: skydiving, Paris, and _.",
+      "pick": 1
+    },
+    {
+      "text": "The walk of shame was extra shameful because of _.",
+      "pick": 1
+    },
+    {
+      "text": "I woke up next to _ and, honestly, no regrets.",
+      "pick": 1
+    },
+    {
+      "text": "My hookup showed up with _ and zero explanation.",
+      "pick": 1
+    },
+    {
+      "text": "The sex therapist's only advice was _.",
+      "pick": 1
+    },
+    {
+      "text": "What's in my nightstand drawer?",
+      "pick": 1
+    },
+    {
+      "text": "Real lovers aren't afraid of _.",
+      "pick": 1
+    },
+    {
+      "text": "The sex shop is having a buy-one-get-one sale on _.",
+      "pick": 1
+    },
+    {
+      "text": "Turns out my partner's idea of dirty talk is describing _ in detail.",
+      "pick": 1
+    },
+    {
+      "text": "What did I find under the bed at the swingers' party?",
+      "pick": 1
+    },
+    {
+      "text": "Things I've screamed in bed: \"Oh yeah, give me _!\"",
+      "pick": 1
+    },
+    {
+      "text": "My sex tape is titled \"_: Uncut.\"",
+      "pick": 1
+    },
+    {
+      "text": "My instant left-swipe dealbreaker is _.",
+      "pick": 1
+    },
+    {
+      "text": "How did I break the bed?",
+      "pick": 1
+    },
+    {
+      "text": "My sexual awakening happened while watching _.",
+      "pick": 1
+    },
+    {
+      "text": "My partner wants to spice things up with _.",
+      "pick": 1
+    },
+    {
+      "text": "Nothing gets me in the mood faster than _.",
+      "pick": 1
+    },
+    {
+      "text": "The morning after, all I could find of my clothes was _.",
+      "pick": 1
+    },
+    {
+      "text": "What's the worst thing to moan by accident?",
+      "pick": 1
+    },
+    {
+      "text": "Sorry, I can't hook up tonight. I'm dealing with _.",
+      "pick": 1
+    },
+    {
+      "text": "Day 40 of celibacy. I've started fantasizing about _.",
+      "pick": 1
+    },
+    {
+      "text": "The dick pic was fine, but the background featured _.",
+      "pick": 1
+    },
+    {
+      "text": "Ladies, if he doesn't respect _, he doesn't deserve you.",
+      "pick": 1
+    },
+    {
+      "text": "The secret to a happy marriage: lube and _.",
+      "pick": 1
+    },
+    {
+      "text": "My favorite sex position is called \"_.\"",
+      "pick": 1
+    },
+    {
+      "text": "Tonight's role-play scenario: a lonely pizza delivery guy and _.",
+      "pick": 1
+    },
+    {
+      "text": "My hookup's apartment had a framed photo of _ over the bed.",
+      "pick": 1
+    },
+    {
+      "text": "What's that crusty thing on the motel bedspread?",
+      "pick": 1
+    },
+    {
+      "text": "My grown-up wish list: lingerie, lube, and _.",
+      "pick": 1
+    },
+    {
+      "text": "I don't kiss and tell, but I will tell you about _.",
+      "pick": 1
+    },
+    {
+      "text": "Missed connection: \"You were _. I was the one staring.\"",
+      "pick": 1
+    },
+    {
+      "text": "Sexting tip: never, ever send a photo of _.",
+      "pick": 1
+    },
+    {
+      "text": "My situationship is basically just _ with feelings.",
+      "pick": 1
+    },
+    {
+      "text": "Our first threesome ended when the third person brought _.",
+      "pick": 1
+    },
+    {
+      "text": "The swingers' party had one rule: absolutely no _.",
+      "pick": 1
+    },
+    {
+      "text": "What's the most romantic thing to say after sex?",
+      "pick": 1
+    },
+    {
+      "text": "My body count is low, but it does include _.",
+      "pick": 1
+    },
+    {
+      "text": "In the bedroom, I'm basically _.",
+      "pick": 1
+    },
+    {
+      "text": "Every time we hook up, the neighbors hear _.",
+      "pick": 1
+    },
+    {
+      "text": "The secret ingredient in my aphrodisiac smoothie is _.",
+      "pick": 1
+    },
+    {
+      "text": "Our first time together was ruined by _.",
+      "pick": 1
+    },
+    {
+      "text": "Real talk: the best orgasm of my life involved _.",
+      "pick": 1
+    },
+    {
+      "text": "I paid $200 for a sex toy that's basically just _.",
+      "pick": 1
+    },
+    {
+      "text": "The male stripper's big finish involved _.",
+      "pick": 1
+    },
+    {
+      "text": "My sex dungeon is mostly used to store _.",
+      "pick": 1
+    },
+    {
+      "text": "The lingerie store's new collection is inspired by _.",
+      "pick": 1
+    },
+    {
+      "text": "I left my partner a sexy voicemail that was mostly about _.",
+      "pick": 1
+    },
+    {
+      "text": "Unpopular opinion: _ is hotter than actual sex.",
+      "pick": 1
+    },
+    {
+      "text": "My boudoir photoshoot theme is _.",
+      "pick": 1
+    },
+    {
+      "text": "Breaking: scientists confirm _ is the leading cause of erectile dysfunction.",
+      "pick": 1
+    },
+    {
+      "text": "The sex position nobody talks about: _.",
+      "pick": 1
+    },
+    {
+      "text": "Let's skip dinner and go straight to _.",
+      "pick": 1
+    },
+    {
+      "text": "What was my roommate doing when I walked in?",
+      "pick": 1
+    },
+    {
+      "text": "Shhh! My roommates can hear _.",
+      "pick": 1
+    },
+    {
+      "text": "The awkward silence after sex was finally broken by _.",
+      "pick": 1
+    },
+    {
+      "text": "Personal ad: \"Single, ready to mingle, heavily into _.\"",
+      "pick": 1
+    },
+    {
+      "text": "The couples' massage took a wrong turn at _.",
+      "pick": 1
+    },
+    {
+      "text": "What did the gynecologist find?",
+      "pick": 1
+    },
+    {
+      "text": "What's the hottest thing someone can whisper in your ear?",
+      "pick": 1
+    },
+    {
+      "text": "Our bedroom playlist is just _ on repeat.",
+      "pick": 1
+    },
+    {
+      "text": "The adult film I starred in was called \"Throbbing Hearts: A Tale of _.\"",
+      "pick": 1
+    },
+    {
+      "text": "I need a cold shower after seeing _.",
+      "pick": 1
+    },
+    {
+      "text": "On the fifth date, we finally did it on top of _.",
+      "pick": 1
+    },
+    {
+      "text": "My sex life is basically _ at this point.",
+      "pick": 1
+    },
+    {
+      "text": "This vibrator has three settings: low, high, and _.",
+      "pick": 1
+    },
+    {
+      "text": "Petition to rename the missionary position to _.",
+      "pick": 1
+    },
+    {
+      "text": "How do I know he's just not that into me?",
+      "pick": 1
+    },
+    {
+      "text": "Ever since the breakup, I've been sleeping with _.",
+      "pick": 1
+    },
+    {
+      "text": "2 a.m. booty call text: \"U up? Bring _.\"",
+      "pick": 1
+    },
+    {
+      "text": "What's the worst thing to find in your partner's search history?",
+      "pick": 1
+    },
+    {
+      "text": "The nude beach was surprisingly full of _.",
+      "pick": 1
+    },
+    {
+      "text": "My partner yelled _ at the big moment, and now we need to talk.",
+      "pick": 1
+    },
+    {
+      "text": "My sugar daddy just bought me _.",
+      "pick": 1
+    },
+    {
+      "text": "Honey, I'm home! Why is there _ on the bed?",
+      "pick": 1
+    },
+    {
+      "text": "The sex shop's mystery box contained _.",
+      "pick": 1
+    },
+    {
+      "text": "My kinkiest dream involves _.",
+      "pick": 1
+    },
+    {
+      "text": "What did the neighbors hear through the wall last night?",
+      "pick": 1
+    },
+    {
+      "text": "Is it still a hookup if _ is involved?",
+      "pick": 1
+    },
+    {
+      "text": "Sex tip: always keep _ within arm's reach.",
+      "pick": 1
+    },
+    {
+      "text": "Single and thriving, thanks to _.",
+      "pick": 1
+    },
+    {
+      "text": "Before we sleep together, you should know about _.",
+      "pick": 1
+    },
+    {
+      "text": "The best foreplay is _.",
+      "pick": 1
+    },
+    {
+      "text": "I swiped right on _, and it's a match!",
+      "pick": 1
+    },
+    {
+      "text": "\"I'm not like other guys,\" he said, before showing me _.",
+      "pick": 1
+    },
+    {
+      "text": "Ask me about my inner-thigh tattoo of _.",
+      "pick": 1
+    },
+    {
+      "text": "The adult website's most-searched term this year: _.",
+      "pick": 1
+    },
+    {
+      "text": "I can't finish without _.",
+      "pick": 1
+    },
+    {
+      "text": "Instead of a ring, he proposed with _.",
+      "pick": 1
+    },
+    {
+      "text": "What ruined our anniversary sex?",
+      "pick": 1
+    },
+    {
+      "text": "Romance is dead. It was murdered by _.",
+      "pick": 1
+    },
+    {
+      "text": "Wanna come back to my place and see _?",
+      "pick": 1
+    },
+    {
+      "text": "What's under the Speedo?",
+      "pick": 1
+    },
+    {
+      "text": "My erotic novel climaxes with _.",
+      "pick": 1
+    },
+    {
+      "text": "Fifty Shades of _.",
+      "pick": 1
+    },
+    {
+      "text": "The strip club's VIP room smells like _.",
+      "pick": 1
+    },
+    {
+      "text": "I knew she was the one when she showed me _.",
+      "pick": 1
+    },
+    {
+      "text": "My most erogenous zone? Probably _.",
+      "pick": 1
+    },
+    {
+      "text": "His pickup line was literally just _.",
+      "pick": 1
+    },
+    {
+      "text": "The bed-and-breakfast has a strict policy against _.",
+      "pick": 1
+    },
+    {
+      "text": "My turn-ons: long walks on the beach and _.",
+      "pick": 1
+    },
+    {
+      "text": "Sorry, babe, we're out of condoms. Will _ work?",
+      "pick": 1
+    },
+    {
+      "text": "My dating app opener: \"Hey, are you into _?\"",
+      "pick": 1
+    },
+    {
+      "text": "What made the adult film director yell \"Cut!\"?",
+      "pick": 1
+    },
+    {
+      "text": "Clothing-optional Fridays at my house now include _.",
+      "pick": 1
+    },
+    {
+      "text": "The adult store's new mascot is _.",
+      "pick": 1
+    },
+    {
+      "text": "Cuffing season is here, and I'm cuffing _.",
+      "pick": 1
+    },
+    {
+      "text": "Tantric sex is just _ with extra breathing.",
+      "pick": 1
+    },
+    {
+      "text": "My hot neighbor keeps coming over to borrow _.",
+      "pick": 1
+    },
+    {
+      "text": "Is that a banana in your pocket, or _?",
+      "pick": 1
+    },
+    {
+      "text": "A cold shower won't fix _.",
+      "pick": 1
+    },
+    {
+      "text": "What's the dirtiest thing ever done in a hotel hot tub?",
+      "pick": 1
+    },
+    {
+      "text": "Your horoscope this week: Venus is in retrograde, so expect _ in the bedroom.",
+      "pick": 1
+    },
+    {
+      "text": "What's hiding in the back of my closet next to the gimp suit?",
+      "pick": 1
+    },
+    {
+      "text": "Nothing says \"spontaneous sex\" like _.",
+      "pick": 1
+    },
+    {
+      "text": "Bad news: the sex robot's only setting is _.",
+      "pick": 1
+    },
+    {
+      "text": "Why am I banned from the adult superstore?",
+      "pick": 1
+    },
+    {
+      "text": "My partner's O face looks exactly like _.",
+      "pick": 1
+    },
+    {
+      "text": "The marriage counselor recommended _ to bring back the spark.",
+      "pick": 1
+    },
+    {
+      "text": "Nothing turns me on like a partner who's good at _.",
+      "pick": 1
+    },
+    {
+      "text": "The hookup was mediocre, but the aftercare included _.",
+      "pick": 1
+    },
+    {
+      "text": "What's the sexiest thing about a lumberjack?",
+      "pick": 1
+    },
+    {
+      "text": "I like my lovers like I like my _: covered in _.",
+      "pick": 2
+    },
+    {
+      "text": "Bedroom rules: no _, and absolutely no _.",
+      "pick": 2
+    },
+    {
+      "text": "My dating profile: 6'2\", into _, looking for _.",
+      "pick": 2
+    },
+    {
+      "text": "Tonight's role-play: you're _, and I'm _.",
+      "pick": 2
+    },
+    {
+      "text": "I'm not into _, but I'd make an exception for _.",
+      "pick": 2
+    },
+    {
+      "text": "It's not a sex toy, it's just _ duct-taped to _.",
+      "pick": 2
+    },
+    {
+      "text": "Rate my date: it started with _ and ended with _.",
+      "pick": 2
+    },
+    {
+      "text": "Our marriage survived _, but it won't survive _.",
+      "pick": 2
+    },
+    {
+      "text": "My erotic fan fiction pairs _ with _.",
+      "pick": 2
+    },
+    {
+      "text": "I tried dirty talk and somehow only managed _ and _.",
+      "pick": 2
+    },
+    {
+      "text": "Swipe left on _, swipe right on _.",
+      "pick": 2
+    },
+    {
+      "text": "First came _. Then came _. Then she asked me to leave.",
+      "pick": 2
+    },
+    {
+      "text": "The sex shop's best-selling combo: _ and _.",
+      "pick": 2
+    },
+    {
+      "text": "My one-night stand left behind _ and _.",
+      "pick": 2
+    },
+    {
+      "text": "Kiss _, marry _, ghost _.",
+      "pick": 3
+    },
+    {
+      "text": "Hookup bingo: _, _, and _.",
+      "pick": 3
+    }
+  ],
+  "responses": [
+    "A dating profile that's all group photos.",
+    "A man holding a fish in every picture.",
+    "Getting unmatched mid-sentence.",
+    "A sapiosexual who can't spell.",
+    "A guy who's \"just here to see what happens.\"",
+    "Swiping right out of pity.",
+    "Catfishing my own ex.",
+    "A first date at a chain steakhouse.",
+    "Getting ghosted by someone I met at a funeral.",
+    "Breadcrumbing.",
+    "Love bombing.",
+    "A situationship that's lasted four years.",
+    "A \"U up?\" text at 3:47 a.m.",
+    "A fake emergency call from my best friend.",
+    "A date who brought his mom.",
+    "Height-fishing.",
+    "A man who lists his height in his username.",
+    "An open relationship with a 40-page rulebook.",
+    "Getting friend-zoned by a hookup.",
+    "A rebound with a ponytail.",
+    "Speed dating at a funeral home.",
+    "A blind date with my ex's cousin.",
+    "Missionary with the lights off.",
+    "Reverse cowgirl in a tiny car.",
+    "Sixty-nine with a stiff neck.",
+    "A quickie during a commercial break.",
+    "Shower sex and a broken towel rack.",
+    "Morning sex with morning breath.",
+    "A pity hand job.",
+    "Angry make-up sex.",
+    "Hate sex with my landlord.",
+    "Breakup sex in a moving truck.",
+    "Vanilla sex with sprinkles.",
+    "A charley horse mid-thrust.",
+    "Three pumps and a nap.",
+    "The two-minute warning.",
+    "Premature ejaculation.",
+    "Whiskey dick.",
+    "Blue balls.",
+    "A queef that echoes.",
+    "Sex farts.",
+    "Rug burn on my knees.",
+    "Pulling a hamstring during foreplay.",
+    "A sex position that requires a chiropractor.",
+    "A sex position named after a breakfast food.",
+    "Glow-in-the-dark condoms.",
+    "Ribbed for nobody's pleasure.",
+    "A condom that's been in a wallet since 2012.",
+    "Flavored lube that tastes like cough syrup.",
+    "Warming lube that went nuclear.",
+    "A lube bottle that farts when you squeeze it.",
+    "A Bluetooth vibrator with no password.",
+    "A vibrator louder than a leaf blower.",
+    "A sex toy that needs a firmware update.",
+    "A suction-cup dildo on the bathroom mirror.",
+    "A dildo used as a doorstop.",
+    "A butt plug with a jewel on it.",
+    "Anal beads.",
+    "A cock ring that required the fire department.",
+    "Nipple clamps.",
+    "A fleshlight hidden in a cereal box.",
+    "A sex doll with better credit than me.",
+    "A strap-on.",
+    "Pegging.",
+    "A sex swing with a weight limit.",
+    "A blindfold that's just my sleep mask.",
+    "A ball gag with my initials on it.",
+    "A riding crop from my horse girl phase.",
+    "Spanking with a spatula.",
+    "Choking on a breath mint during dirty talk.",
+    "Edging.",
+    "Mutual masturbation over a video call.",
+    "Phone sex with a bad connection.",
+    "A sext that autocorrected to \"dock.\"",
+    "A sext sent to my landlord.",
+    "The eggplant emoji.",
+    "The peach emoji.",
+    "A dick pic with a visible ironing board.",
+    "An unsolicited dick pic.",
+    "A tasteful nude with terrible lighting.",
+    "A nude with my thumb in the corner.",
+    "A nude that's 90% ceiling fan.",
+    "Accidentally video-calling my boss while naked.",
+    "My entire camera roll.",
+    "Clearing my browser history.",
+    "My porn site's year-in-review email.",
+    "An adult film with a surprisingly good plot.",
+    "Porn from the 1970s with a magnificent mustache.",
+    "A porn parody of a cooking show.",
+    "Amateur porn filmed on a flip phone.",
+    "A cam model's very supportive roommate.",
+    "A cam show interrupted by a pizza delivery.",
+    "A sex tape filmed vertically.",
+    "A sex tape with director's commentary.",
+    "A stripper pole in a studio apartment.",
+    "A lap dance from a guy named Gary.",
+    "A lap dance that turned into a chiropractic adjustment.",
+    "Glitter in places I can't reach.",
+    "Edible body paint.",
+    "Whipped cream in unholy places.",
+    "A banana used for educational purposes.",
+    "A cucumber with a tragic backstory.",
+    "Grocery shopping for \"salad ingredients.\"",
+    "An eggplant purchased with intent.",
+    "Man boobs.",
+    "Side boob.",
+    "Underboob sweat.",
+    "A lone, long nipple hair.",
+    "A rogue pube.",
+    "A full Brazilian.",
+    "Manscaping with a beard trimmer.",
+    "Razor burn on my taint.",
+    "Ball sweat.",
+    "A micropenis with macro confidence.",
+    "A dong of mythic proportions.",
+    "A penis with a political opinion.",
+    "Camel toe.",
+    "Moose knuckle.",
+    "Visible panty lines.",
+    "A thong that's more of a suggestion.",
+    "Crotchless panties in December.",
+    "A banana hammock.",
+    "Tighty-whities with a mysterious stain.",
+    "Lingerie with assembly instructions.",
+    "A corset I can't get out of.",
+    "Nipple tassels.",
+    "Assless chaps.",
+    "A latex catsuit in July.",
+    "A gimp suit.",
+    "A merkin.",
+    "A clitoris nobody can find.",
+    "The G-spot, wherever that is.",
+    "Multiple orgasms.",
+    "A fake orgasm worthy of an award.",
+    "A yawn mid-orgasm.",
+    "A sneeze mid-orgasm.",
+    "Moaning someone else's name.",
+    "Screaming \"Bingo!\" at climax.",
+    "Squirting.",
+    "A wet spot nobody will claim.",
+    "Sleeping on the wet spot.",
+    "Jizz on the ceiling.",
+    "A sock that can stand on its own.",
+    "Morning wood.",
+    "A half-chub in church.",
+    "Little blue pills.",
+    "Oysters and optimism.",
+    "An aphrodisiac that's just spicy mustard.",
+    "A boner pill that lasted until Thursday.",
+    "A yeast infection.",
+    "A UTI from vacation.",
+    "Chlamydia.",
+    "Crabs.",
+    "An STD clinic loyalty card.",
+    "Plan B and a sports drink.",
+    "A pregnancy test in a gas station bathroom.",
+    "Pulling out and praying.",
+    "The rhythm method.",
+    "A vasectomy reversal.",
+    "Kegel exercises.",
+    "A pelvic floor of steel.",
+    "Pelvic thrusts at a business meeting.",
+    "Thrusting to the beat of a game show theme.",
+    "A dad bod.",
+    "Mom jeans and a thong.",
+    "Love handles.",
+    "Thick thighs that save lives.",
+    "A booty that broke the chair.",
+    "A six-pack made of body paint.",
+    "Abs drawn on with a Sharpie.",
+    "Oiled-up bodybuilders.",
+    "A hairy butt.",
+    "A mole that looks like a nipple.",
+    "A third nipple.",
+    "A belly button piercing from 2004.",
+    "A Prince Albert.",
+    "A lower back tattoo that says \"Enter Here.\"",
+    "A lover's name tattooed somewhere very private.",
+    "A one-night stand who makes breakfast.",
+    "A one-night stand who wants to meet my parents.",
+    "Waking up next to a mime.",
+    "Waking up in a bed shaped like a race car.",
+    "A hookup in a bouncy castle.",
+    "A hookup in a corn maze.",
+    "Sex on a trampoline.",
+    "Hot tub sex and a UTI.",
+    "Car sex with the parking brake off.",
+    "Steamy windows in a minivan.",
+    "Joining the mile-high club in coach.",
+    "Airplane bathroom sex during turbulence.",
+    "Beach sex and sand in the urethra.",
+    "A hookup behind a dumpster at a wedding.",
+    "Getting freaky in a photo booth.",
+    "A booty call that turned into a sleepover.",
+    "A booty call during a thunderstorm.",
+    "Spooning that turned into forking.",
+    "The little spoon.",
+    "A post-coital cigarette.",
+    "Post-nut clarity.",
+    "Pillow talk about taxes.",
+    "A hoodie I stole from someone named Brett.",
+    "Going home in last night's dress.",
+    "Heels in hand at 7 a.m.",
+    "A hookup's roommate making eye contact.",
+    "A hookup's mom making pancakes.",
+    "A hookup who lives with his parents.",
+    "A futon that screams.",
+    "A headboard banging against the wall.",
+    "Sex noises in a quiet library.",
+    "Foot stuff.",
+    "A foot fetish with dental benefits.",
+    "Toe sucking.",
+    "A furry convention.",
+    "A fursuit that needs dry cleaning.",
+    "Heavy bondage with a light snack.",
+    "A dominatrix who also does my taxes.",
+    "A dom who keeps apologizing.",
+    "A sub with notes.",
+    "Role-playing as the cable guy.",
+    "A sexy nurse costume with real medical knowledge.",
+    "A sexy Founding Father costume.",
+    "A sexy pizza costume.",
+    "Role-playing as tax auditors.",
+    "Golden showers.",
+    "Cuckolding.",
+    "A tickle fetish.",
+    "Being sat on.",
+    "Wax play with a pumpkin spice candle.",
+    "Ice cubes in unexpected places.",
+    "Pet play with a squeaky toy.",
+    "A praise kink.",
+    "A degradation kink, but only about my spelling.",
+    "Sensory deprivation.",
+    "A sex dungeon in a timeshare.",
+    "Forgetting the safe word.",
+    "A consent form with footnotes.",
+    "Aftercare with soup.",
+    "A sex contract with a non-compete clause.",
+    "The kinky neighbor's garage sale.",
+    "A glory hole at a rest stop.",
+    "Bukkake.",
+    "A gangbang with a sign-up sheet.",
+    "An orgy with assigned seating.",
+    "An orgy at a timeshare presentation.",
+    "A threesome where I'm clearly the third wheel.",
+    "A threesome with a cardboard cutout.",
+    "A couple hunting for a unicorn.",
+    "Swingers in matching visors.",
+    "A key party.",
+    "A sex club with a cover charge.",
+    "A sex-positive yoga class.",
+    "Naked Twister.",
+    "Strip poker with a cheater.",
+    "Strip Monopoly that lasted nine hours.",
+    "Spin the bottle with tequila.",
+    "Truth or dare at thirty-eight.",
+    "Seven minutes in heaven at a retirement home.",
+    "Body shots off a stranger.",
+    "Licking salt off someone's neck.",
+    "A tongue piercing with a purpose.",
+    "A gag reflex with ambition.",
+    "Swallowing.",
+    "A facial, but not the spa kind.",
+    "Going down on someone with a beard.",
+    "Beard burn.",
+    "A mustache ride.",
+    "Eating ass.",
+    "A blowjob during a podcast recording.",
+    "A hand job with lotion that smells like a hospital.",
+    "A handy with way too much grip.",
+    "Scissoring.",
+    "Fisting.",
+    "Titty fucking.",
+    "Teabagging.",
+    "Motorboating.",
+    "A hickey shaped like a state.",
+    "A love bite on the butt.",
+    "Tan lines from a mankini.",
+    "A grower, not a shower.",
+    "Balls on the steering wheel.",
+    "Tucking it between my legs and dancing.",
+    "Free-balling in linen pants.",
+    "Going commando in a kilt.",
+    "A sheer mesh shirt from the sex store.",
+    "Bedroom eyes from across a waffle house.",
+    "Sending nudes to the wrong Jessica.",
+    "Accidentally sending a nude to my dentist.",
+    "A nude on the jumbotron.",
+    "The kiss cam catching me with the wrong person.",
+    "A boyfriend who calls it \"making love.\"",
+    "A partner who narrates the sex.",
+    "A man who thinks the clitoris is a myth.",
+    "A man who goes down like he's paying a parking ticket.",
+    "A woman who talks dirty about real estate.",
+    "Someone who says \"mmm, delicious\" during sex.",
+    "Saying \"I love you\" too early during a hookup.",
+    "A sex playlist with one sad song.",
+    "A sex playlist that shuffled to a true crime podcast.",
+    "A sexy saxophone solo.",
+    "Rose petals stuck to my butt.",
+    "A heart-shaped hot tub in a sketchy motel.",
+    "A honeymoon in a mobile home.",
+    "A love motel with an hourly rate.",
+    "A water bed with a slow leak.",
+    "Silk sheets I keep sliding off of.",
+    "A sex sling, a stepladder, and a dream.",
+    "A bed that collapses mid-act.",
+    "A concussion from a headboard.",
+    "An ER visit I can't explain to my insurance.",
+    "A foreign-object X-ray.",
+    "A sex injury with a long Latin name.",
+    "A penis fracture.",
+    "A sprained tongue.",
+    "Carpal tunnel from solo time.",
+    "Masturbating to a cooking show.",
+    "Masturbating in a tanning bed.",
+    "Self-love on a Sunday afternoon.",
+    "A suspiciously long bathroom break.",
+    "A shower head with multiple settings.",
+    "A microwave burrito used incorrectly.",
+    "A warm apple pie with a hole in it.",
+    "A \"massager\" from the drugstore.",
+    "A back massager that has never touched a back.",
+    "An electric toothbrush with a second job.",
+    "A washing machine on spin cycle.",
+    "A phone vibrating in my pocket at just the right moment.",
+    "A massage therapist who says \"relax\" way too much.",
+    "A sugar daddy with a gym membership.",
+    "A sugar mommy who pays in groceries.",
+    "A sugar baby with a business plan.",
+    "A cougar in a Pilates class.",
+    "A silver fox at the early-bird special.",
+    "A MILF with a minivan.",
+    "A DILF with a lawnmower.",
+    "The hot dad at the hardware store.",
+    "The hot barista who writes his number on cups.",
+    "The delivery guy's calves.",
+    "A firefighter calendar.",
+    "A pool boy with a podcast.",
+    "A sexy librarian who shushes during sex.",
+    "A sexy accountant who talks dirty about deductions.",
+    "A hot lumberjack.",
+    "A contortionist with a dating profile.",
+    "A cowboy hat and nothing else.",
+    "Keeping my socks on during sex.",
+    "Sex during a true crime documentary.",
+    "Sex with the big game on mute.",
+    "A partner who checks fantasy football mid-act.",
+    "Faking a headache.",
+    "Not tonight, honey.",
+    "Scheduled sex on a shared calendar.",
+    "Sex on Tuesdays at 9:15 sharp.",
+    "Anniversary sex in a parked car.",
+    "Pity sex.",
+    "Revenge sex with a podcaster.",
+    "Sleepy sex.",
+    "Lazy Sunday morning sex.",
+    "A quickie in the walk-in closet.",
+    "Booty-call texts written in haiku.",
+    "A sext with a typo that changed everything.",
+    "A seven-minute voice memo of moaning.",
+    "Moaning like a haunted house.",
+    "A moan that sounded like a dial-up modem.",
+    "A grunt like a tennis player.",
+    "A climax face that looks like a sneeze.",
+    "My O face.",
+    "Post-sex ugly crying.",
+    "Saying \"Nailed it\" after sex.",
+    "A fist bump after sex.",
+    "A customer satisfaction survey after sex.",
+    "Online reviews of my ex-lovers.",
+    "A sex diary with spreadsheets.",
+    "An erotic novel about tractors.",
+    "Erotic fan fiction about two mailboxes.",
+    "Monster erotica.",
+    "A romance novel cover model with a mullet.",
+    "A shirtless pirate on a paperback cover.",
+    "Reading smut on an e-reader at church.",
+    "An erotic audiobook narrated by a robot.",
+    "A phone sex operator eating chips.",
+    "An adult chat line with hold music.",
+    "An adult store that's also a bait shop.",
+    "An adult superstore off the interstate.",
+    "A sex shop employee who gives motivational speeches.",
+    "A sex toy party at my aunt's house.",
+    "A sex toy subscription box.",
+    "A remote-control vibrator with a dead battery.",
+    "A remote vibrator at a dinner party.",
+    "Kegel balls falling out at the grocery store.",
+    "A dildo shaped like a corn cob.",
+    "A glass dildo that's also a paperweight.",
+    "A vibrator in the dishwasher.",
+    "A sex toy charger tangled with my phone charger.",
+    "A fleshlight that smells like strawberries.",
+    "A penis pump.",
+    "A penis pump accident.",
+    "A penis enlargement email.",
+    "Measuring it with a ruler.",
+    "Rounding up.",
+    "A banana for scale.",
+    "A wand massager that dims the lights.",
+    "A cock cage.",
+    "Chastity with a lost key.",
+    "Fifty shades of beige.",
+    "A kink negotiation over brunch.",
+    "A pervert in a cardigan.",
+    "A respectable pervert.",
+    "Being horny at the tax office.",
+    "A horny ghost.",
+    "Getting railed.",
+    "Getting eaten out at a picnic.",
+    "Clapping cheeks.",
+    "Bumping uglies.",
+    "Hiding the salami.",
+    "Making the beast with two backs.",
+    "Coming over to \"watch a movie.\"",
+    "A booty call disguised as a book club.",
+    "\"Wanna see my etchings?\"",
+    "A \"massage\" that's clearly a seduction.",
+    "A cold speculum.",
+    "Sex in front of a mirror.",
+    "Sex on a waterbed during a heatwave.",
+    "A sauna hookup.",
+    "Steam room eye contact.",
+    "Locker room confidence.",
+    "A naked old man in the gym locker room.",
+    "Swinging dicks.",
+    "A dick-measuring contest.",
+    "Big dick energy.",
+    "Hot girl summer.",
+    "My hoe phase.",
+    "A naughty elf costume.",
+    "A sexy Santa with a bad back.",
+    "Valentine's Day lingerie in the wrong size.",
+    "Lingerie that takes two people to remove.",
+    "Unhooking a bra one-handed.",
+    "Pants that won't come off over shoes.",
+    "Getting stuck in skinny jeans during foreplay.",
+    "Taking off my socks seductively.",
+    "A striptease to elevator music.",
+    "A striptease that pulled a muscle.",
+    "A wink that looks like a twitch.",
+    "Seductive finger guns.",
+    "Pickup lines from a fortune cookie.",
+    "A pickup line about mortgage rates.",
+    "Flirting via spreadsheet.",
+    "Flirting with the bartender for free nachos.",
+    "A dating show contestant with a body oil sponsorship.",
+    "A villa full of influencers who have never read a book.",
+    "A sex scene in a period drama.",
+    "An intimacy coordinator.",
+    "A movie sex scene with my parents in the room.",
+    "Watching a sex scene with my in-laws.",
+    "Retirement home hookups.",
+    "A senior citizen with a fresh prescription and a dream.",
+    "Boomers discovering sexting.",
+    "A hookup who says \"slay\" during sex.",
+    "A millennial who apologizes during sex.",
+    "An emotionally unavailable bartender.",
+    "An emotionally unavailable fuckboy.",
+    "A fuckboy with an acoustic guitar.",
+    "A fuckboy with a ten-step skincare routine.",
+    "A softboi with a poetry blog.",
+    "A walking red flag with great abs.",
+    "A green flag who's bad in bed.",
+    "A beige flag.",
+    "Red flags I mistook for kinks.",
+    "A hot ex with a cold heart.",
+    "An ex who became a monk.",
+    "Hooking up with my ex's barber.",
+    "Running into a one-night stand at a job interview.",
+    "Seeing my hookup on a billboard.",
+    "My hookup's wedding invitation.",
+    "A hookup who turned out to be my landlord.",
+    "A hookup that ended in a pyramid scheme pitch.",
+    "A hookup with a sword collection.",
+    "A date with a pet snake in his backpack.",
+    "A tongue that won't stop.",
+    "Too much tongue, not enough plan.",
+    "A sloppy drunk make-out in a cab.",
+    "Making out at a red light.",
+    "Heavy petting at a petting zoo.",
+    "Fogging up the windows at a drive-in.",
+    "A naughty text from an unknown number.",
+    "A wrong-number sext that turned into a relationship.",
+    "Nudes sent via fax.",
+    "Nudes sent over carrier pigeon.",
+    "A dick pic with a timestamp from 2009.",
+    "A dick pic in landscape mode.",
+    "Rating dick pics for charity.",
+    "A crotch selfie with a dog photobombing.",
+    "A booty pic with a houseplant in the background.",
+    "Underwear selfies in a public restroom.",
+    "A thirst trap at a funeral.",
+    "A thirst trap that got 2 likes.",
+    "A hookup app notification during a eulogy.",
+    "A dating app notification during a wedding.",
+    "Swiping during sex.",
+    "A match who only communicates in GIFs.",
+    "A sexy voice that's just my allergy voice.",
+    "A bedroom voice that sounds like a cartoon villain.",
+    "Talking dirty in a fake accent.",
+    "A Shakespearean dirty talker.",
+    "Dirty talk from a sports announcer.",
+    "Dirty talk about the stock market.",
+    "Yelling \"Who's your daddy?\" and getting an actual answer.",
+    "A partner who keeps saying \"neat.\"",
+    "Accidentally calling my partner \"bro\" mid-act.",
+    "A lover who says \"giddy-up.\"",
+    "A cowboy yell at the big finish.",
+    "A climax that set off the car alarm.",
+    "An orgasm that registered on the Richter scale.",
+    "An earthquake that was just the neighbors.",
+    "Neighbors who leave a review of our sex life.",
+    "A landlord who knocks during sex.",
+    "A pizza delivery that arrived at the worst moment.",
+    "A smoke alarm chirping during sex.",
+    "A phone call from Mom during sex.",
+    "A smart speaker that started playing the news mid-act.",
+    "A smart speaker that ordered lube on its own.",
+    "A fitness tracker that logged sex as a light jog.",
+    "A smartwatch congratulating me on my heart rate.",
+    "A step counter that judged my performance.",
+    "Burning 11 calories during sex.",
+    "Sex as cardio.",
+    "Sheets that need to be burned.",
+    "A mattress with a history.",
+    "A hotel bedspread under a black light.",
+    "An Airbnb with a sex swing and a five-star rating.",
+    "A sex swing on the clearance rack.",
+    "A wedge pillow with a purpose.",
+    "A massage table with a second purpose.",
+    "Slipping on lube in the bathroom.",
+    "Lube in my hair.",
+    "A lube stain on the couch cushions.",
+    "Explaining the stain to the dry cleaner.",
+    "A carpet-cleaning bill after date night.",
+    "A security deposit lost to passion.",
+    "Handcuffing myself to the bedpost and losing the key.",
+    "A locksmith with a knowing smile.",
+    "The paramedics who've seen everything.",
+    "A firefighter with a pair of bolt cutters.",
+    "An ER nurse trying not to laugh.",
+    "An awkward follow-up appointment.",
+    "A urologist with a sense of humor.",
+    "A sex education video from the 1980s.",
+    "Sex advice from a crumpled magazine.",
+    "Sex advice from my hairdresser.",
+    "Sex advice from a guy at the gym.",
+    "Sex tips from a nature documentary.",
+    "A sex podcast with two divorced hosts.",
+    "A sex coach named Crystal.",
+    "A tantric guru from Ohio.",
+    "Breathing into each other's mouths.",
+    "Eye gazing for forty-five minutes.",
+    "An orgasm that lasted an entire song.",
+    "A four-hour sex marathon with snack breaks.",
+    "Crumbs in the sheets.",
+    "A post-sex sandwich.",
+    "Cold pizza in bed, naked.",
+    "A sex hangover.",
+    "Walking funny the next day.",
+    "Sitting on a donut pillow the next morning.",
+    "A limp I have to explain at work.",
+    "A sore jaw at the office.",
+    "Wearing a turtleneck in August.",
+    "Concealer on a hickey.",
+    "Scratches down my back.",
+    "Bite marks with a story.",
+    "A bruise shaped like a headboard.",
+    "Glitter on my junk.",
+    "Body oil on everything I own.",
+    "A cucumber face mask in a sexy context.",
+    "Whipped cream on a hairy chest.",
+    "Honey in the chest hair.",
+    "Chest hair you could get lost in.",
+    "A happy trail.",
+    "A treasure trail with no treasure.",
+    "An unruly bush.",
+    "A vajazzle.",
+    "Bedazzled underwear.",
+    "A thong on a guy named Kevin.",
+    "Leopard-print briefs.",
+    "A man in a satin robe.",
+    "A silk robe and an agenda.",
+    "Ankle socks and a garter belt.",
+    "A teddy, but not the bear kind.",
+    "Edible lingerie that tastes like a gym bag.",
+    "Lingerie from a gas station.",
+    "A sex shop gift card.",
+    "A sex shop's clearance bin.",
+    "Bulk lube from a warehouse store.",
+    "A family-size box of condoms.",
+    "A condom wrapper in the couch.",
+    "A condom wrapper at Grandma's house.",
+    "A condom that fell out of my wallet at the bank.",
+    "A condom in a birthday card.",
+    "A free condom from a clinic fishbowl.",
+    "A condom with a hole and a prayer.",
+    "A condom on a cucumber, for science."
+  ]
+}

@@ -11,6 +11,9 @@ import {
   type PackData,
   type Player,
   type PromptCard,
+  type SharedPack,
+  type CustomCard,
+  CARD_COST,
   type PublicView,
   type ResponseCard,
 } from "./types";
@@ -112,10 +115,87 @@ export function updateSettings(s: S, byId: string, patch: Partial<GameSettings>)
   next.judgeSeconds = clamp(Math.round(next.judgeSeconds), 0, 600);
   next.revealSeconds = clamp(Math.round(next.revealSeconds), 2, 30);
   next.maxPlayers = clamp(Math.round(next.maxPlayers), MIN_PLAYERS, 12);
+  next.choosePrompt = next.choosePrompt !== false;
   if (!Array.isArray(next.packIds) || next.packIds.length === 0) throw new GameError("Pick at least one pack.");
   next.packIds = [...new Set(next.packIds.map(String))].slice(0, 30);
   s.settings = next;
   bump(s);
+}
+
+const ROUND_POINT_CHANCE = 0.4;
+const MAX_CUSTOM_CARDS = 200;
+
+function award(s: S, p: Player, amount: number, reason: "round" | "game") {
+  p.cardPoints = (p.cardPoints ?? 0) + amount;
+  s.lastAward = { playerId: p.id, amount, reason, seq: (s.lastAward?.seq ?? 0) + 1 };
+}
+
+/** Spend Card Points on a card of your own. In the lobby (or after a game) it's added to the
+ *  room's decks for the next game; during a game it's shuffled into the live deck. Either way
+ *  it stays in the room for later games. */
+export function writeCard(s: S, byId: string, kind: "prompt" | "response", rawText: string) {
+  const p = getPlayer(s, byId);
+  if (!p || p.isBot) throw new GameError("You're not in this game.");
+  const text = String(rawText ?? "").replace(/\s+/g, " ").trim().replace(/_+/g, "_");
+  if (text.length < 2 || text.length > 140) throw new GameError("Cards need 2 to 140 characters.");
+  const blanks = (text.match(/_/g) ?? []).length;
+  if (kind === "prompt" && blanks > 3) throw new GameError("A prompt can have at most 3 blanks.");
+  if (kind === "response" && blanks > 0) throw new GameError("Answers can't have blanks.");
+  const cost = CARD_COST[kind];
+  if ((p.cardPoints ?? 0) < cost) throw new GameError(`You need ${cost} Card Point${cost > 1 ? "s" : ""} for that.`);
+  const list = (s.customCards ??= []);
+  if (list.length >= MAX_CUSTOM_CARDS) throw new GameError("This room has all the custom cards it can hold.");
+  const card: CustomCard = { kind, text, pick: Math.max(1, blanks), by: byId, byName: p.name };
+  p.cardPoints = (p.cardPoints ?? 0) - cost;
+  list.push(card);
+  const id = `custom:${list.length}:${Math.random().toString(36).slice(2, 8)}`;
+  // Mid-game, the card joins the live decks right away, shuffled into the top third
+  // (decks are drawn from the end) so it turns up this game for whoever draws it.
+  const inGame = s.phase !== "lobby" && s.phase !== "gameOver";
+  if (inGame && kind === "response") insertNearTop(s, s.responseDeck, { id, text, packId: "custom" });
+  if (inGame && kind === "prompt") insertNearTop(s, s.promptDeck, { id, text, pick: card.pick, packId: "custom" }, 1);
+  bump(s);
+}
+
+/** Put a custom card where it'll be drawn soon (within the next couple of rounds). */
+function insertNearTop<T>(s: S, deck: T[], card: T, spread = 4) {
+  const span = Math.max(1, Math.min(deck.length, s.players.length * spread));
+  deck.splice(deck.length - Math.floor(Math.random() * span), 0, card);
+}
+
+const MAX_SHARED_PER_PLAYER = 10;
+
+/** Any player can bring their own packs (public or private) into the lobby. Sharing a pack
+ *  also switches it on; the host can still switch it off. */
+export function sharePack(s: S, byId: string, pack: Omit<SharedPack, "sharedBy" | "sharedByName">) {
+  if (s.phase !== "lobby" && s.phase !== "gameOver") throw new GameError("Packs are locked during a game.");
+  const p = getPlayer(s, byId);
+  if (!p) throw new GameError("You're not in this room.");
+  const list = (s.sharedPacks ??= []);
+  const existing = list.find((x) => x.id === pack.id);
+  if (existing && existing.sharedBy !== byId) throw new GameError(`${existing.sharedByName} already shared that pack.`);
+  if (!existing && list.filter((x) => x.sharedBy === byId).length >= MAX_SHARED_PER_PLAYER)
+    throw new GameError(`You can share up to ${MAX_SHARED_PER_PLAYER} packs.`);
+  const entry: SharedPack = { ...pack, sharedBy: byId, sharedByName: p.name };
+  if (existing) Object.assign(existing, entry);
+  else list.push(entry);
+  if (!s.settings.packIds.includes(pack.id)) s.settings.packIds = [...s.settings.packIds, pack.id].slice(0, 30);
+  bump(s);
+}
+
+export function unsharePack(s: S, byId: string, packId: string) {
+  if (s.phase !== "lobby" && s.phase !== "gameOver") throw new GameError("Packs are locked during a game.");
+  const sp = (s.sharedPacks ?? []).find((x) => x.id === packId);
+  if (!sp) return;
+  if (sp.sharedBy !== byId && s.hostId !== byId) throw new GameError("Only the host or whoever shared it can remove that pack.");
+  dropShared(s, packId);
+  bump(s);
+}
+
+function dropShared(s: S, packId: string) {
+  s.sharedPacks = (s.sharedPacks ?? []).filter((x) => x.id !== packId);
+  s.settings.packIds = s.settings.packIds.filter((id) => id !== packId);
+  if (s.settings.packIds.length === 0) s.settings.packIds = ["base"];
 }
 
 function clamp(n: number, lo: number, hi: number) {
@@ -128,6 +208,7 @@ export function addPlayer(s: S, player: Omit<Player, "score" | "connected"> & Pa
   if (existing) {
     existing.connected = true;
     existing.name = player.name || existing.name;
+    if (player.photo !== undefined) existing.photo = player.photo;
     bump(s);
     return existing;
   }
@@ -137,6 +218,8 @@ export function addPlayer(s: S, player: Omit<Player, "score" | "connected"> & Pa
     name: player.name.slice(0, 24) || "Player",
     isBot: !!player.isBot,
     avatar: player.avatar ?? s.players.length,
+    photo: player.photo ?? null,
+    cardPoints: player.isBot ? 0 : Math.max(0, Math.floor(player.cardPoints ?? 0)),
     score: 0,
     connected: true,
   };
@@ -165,6 +248,8 @@ export function removePlayer(s: S, id: string, now = Date.now()) {
   delete s.submissions[id];
   s.revealOrder = s.revealOrder.filter((p) => p !== id);
   if (s.botTimers) delete s.botTimers[id];
+  // packs they shared leave with them
+  for (const sp of (s.sharedPacks ?? []).filter((p) => p.sharedBy === id)) dropShared(s, sp.id);
   s.lastEvent = { type: "playerLeft", playerId: id };
 
   if (s.hostId === id) {
@@ -175,11 +260,13 @@ export function removePlayer(s: S, id: string, now = Date.now()) {
   if (s.phase !== "lobby" && s.phase !== "gameOver") {
     if (s.players.length < MIN_PLAYERS) {
       backToLobby(s);
-    } else if (wasCzar && (s.phase === "submitting" || s.phase === "judging")) {
+    } else if (wasCzar && (s.phase === "choosing" || s.phase === "submitting" || s.phase === "judging")) {
       // Void the round: return played cards to their owners and start over.
       for (const [pid, cards] of Object.entries(s.submissions)) s.hands[pid]?.push(...cards);
       s.submissions = {};
       if (s.prompt) s.promptDeck.push(s.prompt);
+      for (const p of s.promptChoices ?? []) s.promptDeck.push(p);
+      s.promptChoices = [];
       startRound(s, now, idx);
     } else if (s.phase === "submitting") {
       maybeStartJudging(s, now);
@@ -204,6 +291,7 @@ function backToLobby(s: S) {
   s.round = 0;
   s.czarId = null;
   s.prompt = null;
+  s.promptChoices = [];
   s.hands = {};
   s.submissions = {};
   s.revealOrder = [];
@@ -222,6 +310,7 @@ export function startGame(s: S, byId: string, packs: PackData[], now = Date.now(
   if (s.phase !== "lobby" && s.phase !== "gameOver") throw new GameError("The game has already started.");
   if (s.players.length < MIN_PLAYERS) throw new GameError(`You need at least ${MIN_PLAYERS} players (add some bots!).`);
   const { prompts, responses } = buildDecks(packs);
+
   const needed = s.players.length * s.settings.handSize + 20;
   if (prompts.length < 5) throw new GameError("The selected packs need at least 5 prompt cards.");
   if (responses.length < needed)
@@ -229,6 +318,12 @@ export function startGame(s: S, byId: string, packs: PackData[], now = Date.now(
 
   s.promptDeck = shuffle(prompts);
   s.responseDeck = shuffle(responses);
+  // Cards players wrote with Card Points: mixed into the opening hands and early prompts,
+  // so they actually come up this game.
+  (s.customCards ?? []).forEach((c, i) => {
+    if (c.kind === "prompt") insertNearTop(s, s.promptDeck, { id: `custom:p${i}`, text: c.text, pick: c.pick, packId: "custom" }, 2);
+    else insertNearTop(s, s.responseDeck, { id: `custom:r${i}`, text: c.text, packId: "custom" }, s.settings.handSize + 3);
+  });
   s.responseDiscard = [];
   s.hands = {};
   s.submissions = {};
@@ -268,10 +363,14 @@ function scheduleBot(s: S, id: string, now: number) {
   s.botTimers[id] = now + BOT_SUBMIT_MIN_MS + Math.random() * (BOT_SUBMIT_MAX_MS - BOT_SUBMIT_MIN_MS);
 }
 
-/** Begin a new round. `czarIndex` forces the judge seat, otherwise rotate. */
+export const PROMPT_CHOICES = 3;
+const CHOOSE_SECONDS = 25;
+const BOT_CHOOSE_MS = 2200;
+
+/** Begin a new round. `czarIndex` forces the judge seat, otherwise rotate.
+ *  The judge first picks the prompt from three (unless the room turned that off). */
 function startRound(s: S, now: number, czarIndex?: number) {
-  const prompt = s.promptDeck.pop();
-  if (!prompt) {
+  if (s.promptDeck.length === 0) {
     endGame(s, leader(s));
     return;
   }
@@ -291,12 +390,43 @@ function startRound(s: S, now: number, czarIndex?: number) {
     idx = (cur + 1) % s.players.length;
   }
   s.czarId = s.players[idx].id;
+  for (const p of s.players) refill(s, p.id);
+  s.lastEvent = { type: "roundStart", round: s.round, czarId: s.czarId };
+
+  const choose = s.settings.choosePrompt !== false && s.promptDeck.length >= 2;
+  if (!choose) return beginSubmitting(s, s.promptDeck.pop()!, now);
+  s.phase = "choosing";
+  s.prompt = null;
+  s.promptChoices = s.promptDeck.splice(-Math.min(PROMPT_CHOICES, s.promptDeck.length)).reverse();
+  // Always timed, so an away judge can't stall the room (longer when the room has no timers).
+  // Offline games run the clock only for bots; the local player is never rushed there.
+  s.deadline = s.settings.judgeSeconds > 0 ? now + CHOOSE_SECONDS * 1000 : s.settings.submitSeconds > 0 ? now + 60_000 : null;
+  const czar = getPlayer(s, s.czarId);
+  s.botActAt = czar?.isBot ? now + BOT_CHOOSE_MS : null;
+}
+
+/** The judge picks this round's prompt; the other choices go to the bottom of the deck. */
+export function choosePrompt(s: S, czarId: string, index: number, now = Date.now()) {
+  if (s.phase !== "choosing") throw new GameError("It's not time to pick a prompt.");
+  if (czarId !== s.czarId) throw new GameError("Only the judge picks the prompt.");
+  const choices = s.promptChoices ?? [];
+  const prompt = choices[index];
+  if (!prompt) throw new GameError("No such prompt.");
+  s.promptDeck.unshift(...choices.filter((_, i) => i !== index));
+  s.promptChoices = [];
+  beginSubmitting(s, prompt, now);
+  s.lastEvent = { type: "promptChosen", round: s.round };
+  bump(s);
+}
+
+function beginSubmitting(s: S, prompt: PromptCard, now: number) {
   s.prompt = prompt;
+  s.promptChoices = [];
   s.phase = "submitting";
+  s.botActAt = null;
 
   // Extra cards for pick-3 prompts (classic house rule: draw pick-1 extra).
   for (const p of s.players) {
-    refill(s, p.id);
     if (prompt.pick >= 3 && p.id !== s.czarId) {
       for (let i = 0; i < prompt.pick - 1; i++) {
         const c = drawResponse(s);
@@ -306,7 +436,6 @@ function startRound(s: S, now: number, czarIndex?: number) {
   }
   s.deadline = s.settings.submitSeconds > 0 ? now + s.settings.submitSeconds * 1000 : null;
   for (const p of s.players) if (p.isBot && p.id !== s.czarId) scheduleBot(s, p.id, now);
-  s.lastEvent = { type: "roundStart", round: s.round, czarId: s.czarId };
 }
 
 function leader(s: S): string | null {
@@ -316,6 +445,9 @@ function leader(s: S): string | null {
 }
 
 function endGame(s: S, winnerId: string | null) {
+  // Card Points: winning the game always pays out 1-3
+  const w = winnerId ? getPlayer(s, winnerId) : undefined;
+  if (w && !w.isBot && s.phase !== "gameOver") award(s, w, 1 + Math.floor(Math.random() * 3), "game");
   s.phase = "gameOver";
   s.gameWinnerId = winnerId;
   s.deadline = null;
@@ -377,6 +509,8 @@ export function judge(s: S, czarId: string, index: number, now = Date.now()) {
   if (!winnerId) throw new GameError("No such submission.");
   const winner = getPlayer(s, winnerId);
   if (winner) winner.score += 1;
+  // Card Points: winning a round sometimes pays out one
+  if (winner && !winner.isBot && Math.random() < ROUND_POINT_CHANCE) award(s, winner, 1, "round");
   s.roundWinnerId = winnerId;
   s.phase = "reveal";
   s.botActAt = null;
@@ -392,7 +526,13 @@ function randomPick<T>(arr: T[], n: number): T[] {
 /** Advance timers: bot moves, AFK auto-play, phase transitions. Returns true if state changed. */
 export function tick(s: S, now = Date.now()): boolean {
   const before = s.version;
-  if (s.phase === "submitting") {
+  if (s.phase === "choosing") {
+    const botDue = s.botActAt && now >= s.botActAt;
+    const timedOut = s.deadline && now >= s.deadline;
+    if ((botDue || timedOut) && s.czarId && s.promptChoices?.length) {
+      choosePrompt(s, s.czarId, Math.floor(Math.random() * s.promptChoices.length), now);
+    }
+  } else if (s.phase === "submitting") {
     // bots
     for (const [id, at] of Object.entries(s.botTimers ?? {})) {
       if (now >= at && s.phase === "submitting" && !s.submissions[id] && s.hands[id]) {
@@ -454,6 +594,10 @@ export function toPublicView(s: S): PublicView {
     players: s.players.map((p) => ({ ...p, submitted: !!s.submissions[p.id] })),
     czarId: s.czarId,
     prompt: s.prompt,
+    promptChoices: s.phase === "choosing" ? (s.promptChoices ?? []) : [],
+    sharedPacks: s.sharedPacks ?? [],
+    customCards: s.customCards ?? [],
+    lastAward: s.lastAward ?? null,
     submissions: order.map((pid, index) => ({
       index,
       cards: showCards ? (s.submissions[pid] ?? []) : null,

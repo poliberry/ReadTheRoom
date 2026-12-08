@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import type { PackData, PackSummary } from "../../shared/types";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { BUNDLED_PACKS, bundledSummary, loadPacks } from "../lib/packs";
+import { BUNDLED, isNsfw, loadPacks } from "../lib/packs";
 import { errorMessage, useUI } from "../lib/ui";
-import { MenuBackdrop } from "../three/MenuBackdrop";
+import { BackdropSlot } from "../ui/Backdrop";
 import { Modal, Spinner } from "../ui/common";
 import { Icon } from "../ui/icons";
 import { TopRight } from "./Home";
@@ -43,7 +43,7 @@ export function Packs() {
         if (alive) setPacks(list);
       } catch (e) {
         if (!alive) return;
-        if (tab === "browse") setPacks(BUNDLED_PACKS.map(bundledSummary).filter((p) => p.name.toLowerCase().includes(q.toLowerCase())));
+        if (tab === "browse") setPacks(BUNDLED.filter((p) => p.name.toLowerCase().includes(q.toLowerCase())));
         else setPacks([]);
         if (signedIn) ui.showToast(errorMessage(e));
       }
@@ -58,7 +58,7 @@ export function Packs() {
 
   return (
     <div className="screen">
-      <MenuBackdrop />
+      <BackdropSlot />
       <PageHeader eyebrow="Packs" title="Card packs" onBack={() => ui.go("home")}>
         <div className="tabs-dark" style={{ marginLeft: 18 }}>
           <button className={tab === "browse" ? "on" : ""} onClick={() => (setTab("browse"))}>
@@ -100,7 +100,7 @@ export function Packs() {
             )}
           </div>
         ) : (
-          <div className="grid stagger" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(360px, 1fr))", gap: 18 }}>
+          <div className="grid stagger" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(360px, 100%), 1fr))", gap: 18 }}>
             {packs.map((p) => (
               <div key={p.id} className="tile click pack" onClick={() => (setPreview(p))}>
                 <div className="deck">
@@ -110,6 +110,7 @@ export function Packs() {
                 </div>
                 <div className="col" style={{ gap: 6, minWidth: 0 }}>
                   <div className="row" style={{ gap: 6 }}>
+                    {isNsfw(p) && <span className="tag nsfw">18+</span>}
                     {p.isOfficial ? <span className="tag accent">Official</span> : p.isPublic ? <span className="tag">Community</span> : <span className="tag outline">Private</span>}
                   </div>
                   <div className="h2" style={{ fontSize: 21 }}>

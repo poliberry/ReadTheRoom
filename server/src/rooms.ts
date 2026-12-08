@@ -2,8 +2,9 @@ import type pg from "pg";
 import { HTTPException } from "hono/http-exception";
 import { createRealtime, rawSql } from "@neon/realtime/server";
 import * as engine from "../../shared/engine";
-import type { GameSettings, GameState, PublicView, ResponseCard, RoomInfo } from "../../shared/types";
+import type { GameSettings, GameState, PackData, PublicView, ResponseCard, RoomInfo } from "../../shared/types";
 import { loadPackData, pool, tx } from "./db";
+import { photoPath } from "./photos";
 import type { AuthUser } from "./auth";
 
 const STALE_SECONDS = 45; // a member who hasn't pinged for this long is shown as disconnected
@@ -42,10 +43,11 @@ async function profileOf(c: pg.PoolClient | pg.Pool, user: AuthUser) {
   const { rows } = await c.query(
     `INSERT INTO profiles (user_id, name) VALUES ($1, $2)
      ON CONFLICT (user_id) DO UPDATE SET updated_at = profiles.updated_at
-     RETURNING name, avatar`,
+     RETURNING name, avatar, photo_version, card_points`,
     [user.id, user.name],
   );
-  return rows[0] as { name: string; avatar: number };
+  const r = rows[0] as { name: string; avatar: number; photo_version: number; card_points: number };
+  return { name: r.name, avatar: r.avatar, photo: photoPath(user.id, r.photo_version), cardPoints: r.card_points };
 }
 
 async function packNames(c: pg.PoolClient, ids: string[]) {
@@ -129,8 +131,16 @@ export async function mutate(
     );
     for (const r of stale) engine.setConnected(s, r.id, !r.stale);
 
+    const pointsBefore = new Map(s.players.filter((p) => !p.isBot).map((p) => [p.id, p.cardPoints ?? 0]));
     await fn(s, c);
     asGameError(() => engine.tick(s));
+    // Card Points live on the player's profile: apply what was won or spent here.
+    for (const p of s.players) {
+      const was = pointsBefore.get(p.id);
+      const delta = (p.cardPoints ?? 0) - (was ?? 0);
+      if (was !== undefined && delta !== 0)
+        await c.query("UPDATE profiles SET card_points = GREATEST(0, card_points + $2) WHERE user_id = $1", [p.id, delta]);
+    }
 
     if (s.version !== before) {
       await persist(c, roomId, s);
@@ -175,7 +185,7 @@ export async function createRoom(user: AuthUser, body: { isPublic?: boolean; set
 
   return tx(async (c) => {
     const prof = await profileOf(c, user);
-    engine.addPlayer(s, { id: user.id, name: prof.name, isBot: false, avatar: prof.avatar });
+    engine.addPlayer(s, { id: user.id, name: prof.name, isBot: false, avatar: prof.avatar, photo: prof.photo, cardPoints: prof.cardPoints });
     let roomId = "";
     let code = "";
     for (let attempt = 0; attempt < 8 && !roomId; attempt++) {
@@ -206,7 +216,10 @@ export async function joinRoom(user: AuthUser, roomId: string) {
         const used = new Set(s.players.map((p) => p.avatar));
         let avatar = prof.avatar;
         while (used.has(avatar)) avatar = (avatar + 1) % 12;
-        asGameError(() => engine.addPlayer(s, { id: user.id, name: prof.name, isBot: false, avatar }));
+        asGameError(() => engine.addPlayer(s, { id: user.id, name: prof.name, isBot: false, avatar, photo: prof.photo, cardPoints: prof.cardPoints }));
+      } else {
+        existing.name = prof.name;
+        existing.photo = prof.photo;
       }
       await c.query(
         `INSERT INTO room_members (room_id, user_id) VALUES ($1, $2)
@@ -254,10 +267,23 @@ export async function kick(roomId: string, user: AuthUser, targetId: string) {
   });
 }
 
+/** The room's packs, each loaded with the right permission: shared packs as the player who
+ *  shared them (so private packs work), everything else as the host. Keeps the room's order. */
+async function roomPacks(s: GameState, hostId: string) {
+  const sharer = new Map((s.sharedPacks ?? []).map((p) => [p.id, p.sharedBy]));
+  const byUser = new Map<string, string[]>();
+  for (const id of s.settings.packIds) {
+    const u = sharer.get(id) ?? hostId;
+    byUser.set(u, [...(byUser.get(u) ?? []), id]);
+  }
+  const loaded = (await Promise.all([...byUser].map(([u, ids]) => loadPackData(ids, u)))).flat();
+  return s.settings.packIds.map((id) => loaded.find((p) => p.id === id)).filter((p): p is PackData => !!p);
+}
+
 export async function start(roomId: string, user: AuthUser) {
   await mutate(roomId, user.id, async (s, c) => {
     if (s.hostId !== user.id) throw new HTTPException(403, { message: "Only the host can start the game." });
-    const packs = await loadPackData(s.settings.packIds, user.id);
+    const packs = await roomPacks(s, user.id);
     asGameError(() => engine.startGame(s, user.id, packs));
     await c.query("UPDATE packs SET play_count = play_count + 1 WHERE id = ANY($1::text[])", [packs.map((p) => p.id)]);
   });
@@ -268,7 +294,7 @@ export async function updateSettings(roomId: string, user: AuthUser, patch: Part
     const { isPublic, ...rest } = patch;
     asGameError(() => engine.updateSettings(s, user.id, rest));
     if (rest.packIds) {
-      const packs = await loadPackData(s.settings.packIds, user.id);
+      const packs = await roomPacks(s, user.id);
       if (!packs.length) throw new HTTPException(400, { message: "Pick at least one pack." });
       s.settings.packIds = packs.map((p) => p.id);
       await c.query("UPDATE rooms SET pack_names = $2 WHERE id = $1", [roomId, packs.map((p) => p.name)]);
@@ -282,6 +308,25 @@ export const actions = {
     mutate(roomId, user.id, (s) => asGameError(() => engine.submit(s, user.id, cardIds))),
   judge: (roomId: string, user: AuthUser, index: number) =>
     mutate(roomId, user.id, (s) => asGameError(() => engine.judge(s, user.id, Number(index)))),
+  choosePrompt: (roomId: string, user: AuthUser, index: number) =>
+    mutate(roomId, user.id, (s) => asGameError(() => engine.choosePrompt(s, user.id, Number(index)))),
+  writeCard: (roomId: string, user: AuthUser, kind: string, text: string) =>
+    mutate(roomId, user.id, (s) => asGameError(() => engine.writeCard(s, user.id, kind === "prompt" ? "prompt" : "response", text))),
+  sharePack: (roomId: string, user: AuthUser, packId: string) =>
+    mutate(roomId, user.id, async (s, c) => {
+      const { rows } = await c.query(
+        `SELECT id, name, is_public, owner_id, prompt_count, response_count FROM packs WHERE id = $1 AND (is_public OR owner_id = $2)`,
+        [packId, user.id],
+      );
+      const p = rows[0];
+      if (!p) throw new HTTPException(404, { message: "That pack doesn't exist or isn't yours to share." });
+      asGameError(() =>
+        engine.sharePack(s, user.id, { id: p.id, name: p.name, isPublic: p.is_public, promptCount: p.prompt_count, responseCount: p.response_count }),
+      );
+      await c.query("UPDATE rooms SET pack_names = $2 WHERE id = $1", [roomId, (await roomPacks(s, s.hostId)).map((x) => x.name)]);
+    }),
+  unsharePack: (roomId: string, user: AuthUser, packId: string) =>
+    mutate(roomId, user.id, (s) => asGameError(() => engine.unsharePack(s, user.id, packId))),
   addBot: (roomId: string, user: AuthUser) =>
     mutate(roomId, user.id, (s) => {
       if (s.hostId !== user.id) throw new HTTPException(403, { message: "Only the host can add bots." });

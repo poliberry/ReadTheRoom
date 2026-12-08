@@ -1,6 +1,6 @@
 # Read The Room
 
-A fill-in-the-blank party card game for desktop. One player is the judge and flips a prompt card. Everyone else plays their funniest answer from their hand, and the judge picks a winner. Play offline against bots or online with friends, and write your own card packs.
+A fill-in-the-blank party card game for desktop and the web. One player is the judge and flips a prompt card. Everyone else plays their funniest answer from their hand, and the judge picks a winner. Play offline against bots or online with friends, and write your own card packs.
 
 ![Main menu](screenshots/04-home.jpg)
 
@@ -8,13 +8,29 @@ Built with **Tauri 2 + React 19 + three.js** (via @react-three/fiber). The backe
 
 ## Features
 
-- A 3D card table: your hand fans along the bottom, the prompt is dealt from its deck, and answers land face down in a pile before being flipped for the judge.
+- A 3D card table: your hand fans along the bottom, the prompt is dealt from its deck, and answers land face down in a pile before being flipped for the judge. Answers to "pick 2" and "pick 3" prompts sit side by side, and once they are revealed each pile is labelled with the player who played it.
+- The judge picks the round's prompt from three cards. A lobby setting turns this off.
 - Offline games against bots, plus online rooms (private with a code, or public with quick match and a room browser).
-- Two original card packs (`shared/packs/`), a pack workshop for writing and publishing your own, and import of the common `{ "black": [...], "white": [...] }` JSON format or plain text.
+- Four original card packs (`shared/packs/`). Two of them, **After Dark** and **The Morning After**, are NSFW and tagged as such in the lobby.
+- A pack workshop for writing and publishing your own packs, and import of the common `{ "black": [...], "white": [...] }` JSON format or plain text.
+- Shared packs: anyone in a lobby can add one of their own packs, private ones included, and the whole table plays with it for that game.
+- **Card Points**: winning a round sometimes earns a point, and winning a game earns 1–3. Spend them to write your own cards before, during or after a game. Answers cost 1 point and prompts cost 2. Cards written mid-game go into the deck near the top, so they come up soon.
+- Profile photos, shown on the player plates, in lobbies and on results.
+- Card themes (Classic, Ink, Pastel, Neon, Kraft, Ocean, Skyline), table themes (Navy, Casino, Burgundy, Slate, Midnight, Walnut), card fonts, card layouts and an interface font, all under **Settings → Look**.
 - Accounts with stats (games, wins, rounds won). Guests can play offline.
-- Settings for audio (volume, music, mute), graphics (quality, fullscreen, reduced motion) and gameplay (double-click to play, tips, confirm on leave). Keyboard shortcuts: `1`–`9` to select a card, `Enter` to play or crown, `Esc` for the pause menu.
+- Settings for audio (volume, music, mute), graphics (quality, fullscreen, reduced motion) and gameplay (double-click to play, tips, confirm on leave). Keyboard shortcuts: `1`–`9` to select a card (or one of the three prompts), `Enter` to play or crown, `Esc` for the pause menu.
 - Procedural music: a groove during rounds (it thins out while the judge decides), a lounge track for the lobby and results, and a slow one for the pause menu. Menu and card sounds are synthesized too, so the game ships with no audio files.
 - Auto-updates and Discord Rich Presence in the desktop app (see below for the one-time setup).
+
+## Web version
+
+The same app runs in the browser. `npm run build` writes a static site to `dist/`, which works from any path because asset URLs are relative. It works on phones too: the layout adapts to small screens, and in portrait the game asks you to rotate.
+
+`.github/workflows/web.yml` builds the site and deploys it to GitHub Pages on every push to `main`. Turn it on once under **Settings → Pages → Source: GitHub Actions**. The API accepts requests from any origin, so no server change is needed.
+
+## Performance
+
+The table renders on demand: the GPU only draws while cards are moving, so an idle table costs almost nothing. Card textures are shared and reference-counted, with a small cache that disposes of old ones. The menu background runs at 30 fps and pauses while a modal is open or the window is hidden. three.js, the pack editor and the realtime client load only when they are first needed, and card packs load lazily.
 
 ## Project layout
 

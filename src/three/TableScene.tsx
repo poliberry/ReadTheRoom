@@ -1,10 +1,21 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { qualityDpr, useSettings } from "../lib/settings";
 import { Card3D } from "./Card3D";
-import { backTexture, cardGeometry } from "./cardTextures";
+import { backTexture, CARD_H, CARD_W, cardGeometry } from "./cardTextures";
+import { useLook, type Look, type TableTheme } from "./look";
 import { CAMERA_FOV, computeLayout, PROMPT_DECK, RESPONSE_DECK, type LayoutInput } from "./layout";
+
+function SceneColors() {
+  const bg = useLook((l) => l.table.bg);
+  return (
+    <>
+      <color attach="background" args={[bg]} />
+      <fog attach="fog" args={[bg, 13, 28]} />
+    </>
+  );
+}
 
 function CameraRig() {
   const { camera } = useThree();
@@ -16,16 +27,26 @@ function CameraRig() {
   return null;
 }
 
-/** Navy baize with a soft lamp falloff and fibre noise. */
-export function feltTexture() {
+let felt: { id: string; tex: THREE.CanvasTexture } | null = null;
+/** Baize in the current table theme, with a soft lamp falloff and fibre noise
+ *  (drawn once per theme, shared by both scenes). */
+export function feltTexture(theme: TableTheme) {
+  if (felt?.id !== theme.name) {
+    felt?.tex.dispose();
+    felt = { id: theme.name, tex: drawFelt(theme) };
+  }
+  return felt.tex;
+}
+
+function drawFelt(theme: TableTheme) {
   const size = 1024;
   const c = document.createElement("canvas");
   c.width = c.height = size;
   const ctx = c.getContext("2d")!;
   const g = ctx.createRadialGradient(size / 2, size / 2, 40, size / 2, size / 2, size / 2);
-  g.addColorStop(0, "#2a3c52");
-  g.addColorStop(0.65, "#1d2b3c");
-  g.addColorStop(1, "#141e2a");
+  g.addColorStop(0, theme.felt[0]);
+  g.addColorStop(0.65, theme.felt[1]);
+  g.addColorStop(1, theme.felt[2]);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
   const img = ctx.getImageData(0, 0, size, size);
@@ -37,7 +58,7 @@ export function feltTexture() {
   }
   ctx.putImageData(img, 0, 0);
   // printed play-area line
-  ctx.strokeStyle = "rgba(243, 237, 226, 0.07)";
+  ctx.strokeStyle = theme.line;
   ctx.lineWidth = 5;
   ctx.setLineDash([22, 16]);
   ctx.beginPath();
@@ -50,17 +71,18 @@ export function feltTexture() {
 }
 
 function Table() {
-  const felt = useMemo(feltTexture, []);
+  const table = useLook((l) => l.table);
+  const felt = feltTexture(table);
   return (
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.2, 0]} receiveShadow>
         <planeGeometry args={[80, 80]} />
-        <meshStandardMaterial color="#0b1017" roughness={1} />
+        <meshStandardMaterial color={table.floor} roughness={1} />
       </mesh>
       {/* walnut body */}
       <mesh position={[0, -0.28, 0]} receiveShadow castShadow>
         <cylinderGeometry args={[6.7, 6.5, 0.52, 96]} />
-        <meshStandardMaterial color="#3b2418" roughness={0.55} metalness={0.05} />
+        <meshStandardMaterial color={table.body} roughness={0.55} metalness={0.05} />
       </mesh>
       <mesh position={[0, 0.005, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <circleGeometry args={[6.15, 96]} />
@@ -69,34 +91,45 @@ function Table() {
       {/* padded rail */}
       <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} castShadow>
         <torusGeometry args={[6.35, 0.2, 20, 128]} />
-        <meshStandardMaterial color="#5a3422" roughness={0.38} metalness={0.08} />
+        <meshStandardMaterial color={table.rim} roughness={0.38} metalness={0.08} />
       </mesh>
     </group>
   );
 }
 
+const pileMats = new Map<string, { edge: THREE.MeshStandardMaterial; back: THREE.MeshStandardMaterial }>();
+function pileMaterials(kind: "prompt" | "response", look: Look) {
+  const key = `${kind}|${look.theme.name}`;
+  let m = pileMats.get(key);
+  if (!m) {
+    for (const [k, old] of pileMats) if (k.startsWith(kind + "|")) (old.edge.dispose(), old.back.dispose(), pileMats.delete(k));
+    m = {
+      edge: new THREE.MeshStandardMaterial({ color: kind === "prompt" ? look.theme.prompt.edge : look.theme.response.edge }),
+      back: new THREE.MeshStandardMaterial({ map: backTexture(kind), roughness: 0.6 }),
+    };
+    pileMats.set(key, m);
+  }
+  return m;
+}
+
+/** A deck: one block for the stack plus a slightly skewed top card (4 draws instead of ~28). */
 function DeckPile({ pos, kind, count }: { pos: [number, number, number]; kind: "prompt" | "response"; count: number }) {
   const geo = cardGeometry();
-  const back = backTexture(kind);
-  const layers = Math.max(1, Math.min(14, Math.ceil(count / 8)));
+  const mats = pileMaterials(kind, useLook());
+  const height = Math.max(1, Math.min(14, Math.ceil(count / 8))) * 0.014;
   return (
-    <group position={pos}>
-      {Array.from({ length: layers }).map((_, i) => (
-        <group key={i} position={[Math.sin(i * 1.7) * 0.012, i * 0.014, Math.cos(i * 2.3) * 0.012]} rotation={[-Math.PI / 2, 0, Math.sin(i) * 0.03]}>
-          <mesh geometry={geo.edge} castShadow receiveShadow>
-            <meshStandardMaterial color={kind === "prompt" ? "#b8361f" : "#e4dccb"} />
-          </mesh>
-          <mesh geometry={geo.face} position={[0, 0, 0.0065]}>
-            <meshStandardMaterial map={back} roughness={0.6} />
-          </mesh>
-        </group>
-      ))}
+    <group position={pos} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh geometry={geo.edge} material={mats.edge} position={[0, 0, height / 2 - 0.007]} scale={[1, 1, height / 0.012]} castShadow receiveShadow />
+      <group position={[0.012, -0.01, height]} rotation={[0, 0, 0.03]}>
+        <mesh geometry={geo.edge} material={mats.edge} castShadow />
+        <mesh geometry={geo.face} material={mats.back} position={[0, 0, 0.0065]} />
+      </group>
     </group>
   );
 }
 
 /** Warm overhead "card-room lamp" lighting shared by the table and the menu. */
-export function Lighting({ shadows }: { shadows: boolean }) {
+export function Lighting({ shadows, mapSize = 2048 }: { shadows: boolean; mapSize?: number }) {
   return (
     <>
       <ambientLight intensity={0.5} color="#fff4e6" />
@@ -108,13 +141,21 @@ export function Lighting({ shadows }: { shadows: boolean }) {
         intensity={300}
         decay={2}
         castShadow={shadows}
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[mapSize, mapSize]}
         shadow-bias={-0.0004}
         color="#ffe7c7"
       />
       <directionalLight position={[0, 5, 10]} intensity={0.85} color="#fff8ee" />
     </>
   );
+}
+
+/** Where to draw a player's name tag on a submission, in CSS pixels of the table view. */
+export interface PileTag {
+  index: number;
+  x: number;
+  y: number;
+  width: number;
 }
 
 export interface TableSceneProps extends Omit<LayoutInput, "aspect"> {
@@ -124,13 +165,46 @@ export interface TableSceneProps extends Omit<LayoutInput, "aspect"> {
   onJudgeDoubleClick: (index: number) => void;
 }
 
-function Cards(props: TableSceneProps) {
-  const { size } = useThree();
+function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void }) {
+  const size = useThree((s) => s.size);
   const [hovered, setHovered] = useState<string | null>(null);
-  const specs = computeLayout({ ...props, aspect: size.width / Math.max(1, size.height) });
+  const aspect = size.width / Math.max(1, size.height);
+  const specs = computeLayout({ ...props, aspect });
+
+  // After the judge picks, label every submission with who played it.
+  const showTags = props.view.phase === "reveal" && props.view.submissions.some((s) => s.playerId);
+  const tagKey = showTags ? specs.filter((s) => s.key.startsWith("pile-")).map((s) => `${s.key}:${s.pose.pos.join(",")}:${s.pose.scale}`).join("|") + size.width + "x" + size.height : "";
+  useLayoutEffect(() => {
+    if (!showTags) return props.onTags([]);
+    const tan = Math.tan(((CAMERA_FOV / 2) * Math.PI) / 180);
+    const groups = new Map<number, { minX: number; maxX: number; bottom: number; d: number }>();
+    for (const s of specs) {
+      if (!s.key.startsWith("pile-") || s.pose.space !== "camera") continue;
+      const i = Number(s.key.split("-")[2]);
+      const sc = s.pose.scale ?? 1;
+      const [x, y, z] = s.pose.pos;
+      const g = groups.get(i) ?? { minX: Infinity, maxX: -Infinity, bottom: Infinity, d: -z };
+      g.minX = Math.min(g.minX, x - (CARD_W * sc) / 2);
+      g.maxX = Math.max(g.maxX, x + (CARD_W * sc) / 2);
+      g.bottom = Math.min(g.bottom, y - (CARD_H * sc) / 2);
+      groups.set(i, g);
+    }
+    const toPx = (vx: number, d: number) => ((vx / (d * tan * aspect) + 1) / 2) * size.width;
+    const toPy = (vy: number, d: number) => ((1 - vy / (d * tan)) / 2) * size.height;
+    props.onTags(
+      [...groups].map(([index, g]) => ({
+        index,
+        x: (toPx(g.minX, g.d) + toPx(g.maxX, g.d)) / 2,
+        y: toPy(g.bottom, g.d),
+        width: toPx(g.maxX, g.d) - toPx(g.minX, g.d),
+      })),
+    );
+  }, [tagKey]);
 
   const resolve = (key: string): { kind: "hand"; id: string } | { kind: "judge"; index: number } | null => {
     if (key.startsWith("pile-")) return { kind: "judge", index: Number(key.split("-")[2]) };
+    // prompt choices reuse the judge handlers (index = which prompt)
+    if (key.startsWith("choice-")) return { kind: "judge", index: props.view.promptChoices.findIndex((p) => `choice-${p.id}` === key) };
     if (props.hand.some((c) => c.id === key)) return { kind: "hand", id: key };
     return null;
   };
@@ -162,25 +236,29 @@ function Cards(props: TableSceneProps) {
   );
 }
 
-export function TableScene(props: TableSceneProps) {
+export function TableScene(props: TableSceneProps & { renderTags?: (tags: PileTag[]) => ReactNode }) {
   const quality = useSettings((s) => s.quality);
   const shadows = quality !== "low";
+  const [tags, setTags] = useState<PileTag[]>([]);
   return (
+    <>
     <Canvas
+      frameloop="demand"
       shadows={shadows ? "percentage" : false}
       dpr={qualityDpr(quality)}
       camera={{ fov: CAMERA_FOV, near: 0.1, far: 100, position: [0, 7.4, 7.6] }}
       gl={{ antialias: quality !== "low" }}
       onPointerMissed={() => (document.body.style.cursor = "")}
     >
-      <color attach="background" args={["#0b1017"]} />
-      <fog attach="fog" args={["#0b1017", 13, 28]} />
+      <SceneColors />
       <CameraRig />
-      <Lighting shadows={shadows} />
+      <Lighting shadows={shadows} mapSize={quality === "high" ? 2048 : 1024} />
       <Table />
       <DeckPile pos={PROMPT_DECK} kind="prompt" count={props.view.promptsLeft} />
       <DeckPile pos={RESPONSE_DECK} kind="response" count={props.view.responsesLeft} />
-      <Cards {...props} />
+      <Cards {...props} onTags={setTags} />
     </Canvas>
+    {tags.length > 0 && props.renderTags?.(tags)}
+    </>
   );
 }

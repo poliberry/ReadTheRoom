@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { useGame } from "./game/store";
 import { bootstrapAuth, useAuth } from "./lib/auth";
 import { applyStoredSettings } from "./lib/settings";
@@ -9,27 +9,37 @@ import { UpdateNotice } from "./ui/UpdateNotice";
 import { setMusic, setMusicMood, type Track } from "./ui/music";
 import { sfx } from "./ui/sound";
 import { AuthScreen } from "./screens/AuthScreen";
-import { Game } from "./screens/Game";
 import { Home } from "./screens/Home";
 import { Lobby } from "./screens/Lobby";
 import { Overlays } from "./screens/Overlays";
-import { PackEditor } from "./screens/PackEditor";
 import { Packs } from "./screens/Packs";
 import { Rooms } from "./screens/Rooms";
 import { Spinner, Wordmark } from "./ui/common";
+import { Backdrop } from "./ui/Backdrop";
+import { NopeOverlay } from "./ui/Nope";
+
+// The game table (three.js scene) and the pack editor load when first needed.
+const Game = lazy(() => import("./screens/Game").then((m) => ({ default: m.Game })));
+const PackEditor = lazy(() => import("./screens/PackEditor").then((m) => ({ default: m.PackEditor })));
+// Start fetching the table as soon as the menus are up, so starting a game is instant.
+const preloadGame = () => import("./screens/Game");
 
 export default function App() {
   const status = useAuth((s) => s.status);
   const phase = useGame((s) => s.view?.phase);
   const inGame = useGame((s) => !!s.ctl);
   const gameError = useGame((s) => s.error);
-  const { screen, toast, showToast } = useUI();
+  const screen = useUI((s) => s.screen);
+  const toast = useUI((s) => s.toast);
+  const showToast = useUI((s) => s.showToast);
 
   useEffect(() => {
     applyStoredSettings();
     bootstrapAuth();
     initUpdates();
     initDiscord();
+    const idle = window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500));
+    idle(() => void preloadGame());
   }, []);
 
   // background music: pause menu, the in-game loop during rounds, "intermission" in the lobby and on results
@@ -71,11 +81,14 @@ export default function App() {
   else if (screen === "rooms") content = <Rooms />;
   else content = <Home />;
 
+  const menus = status !== "loading" && !(inGame && phase && phase !== "lobby");
   return (
     <>
-      {content}
+      {menus && <Backdrop />}
+      <Suspense fallback={<div className="screen center"><Spinner /></div>}>{content}</Suspense>
       {!inGame && status !== "loading" && <UpdateNotice />}
       <Overlays />
+      <NopeOverlay />
       {toast && (
         <div className="toast" key={toast} onClick={() => useUI.setState({ toast: null })}>
           <span className="bar" />

@@ -2,12 +2,14 @@ import pg from "pg";
 import { attachDatabasePool } from "@neon/functions";
 import base from "../../shared/packs/base.json";
 import office from "../../shared/packs/office.json";
+import afterdark from "../../shared/packs/afterdark.json";
+import hangover from "../../shared/packs/hangover.json";
 import type { PackData } from "../../shared/types";
 
 export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 5 });
 attachDatabasePool(pool);
 
-export const OFFICIAL_PACKS: PackData[] = [base as PackData, office as PackData];
+export const OFFICIAL_PACKS: PackData[] = [base as PackData, office as PackData, afterdark as PackData, hangover as PackData];
 
 export async function tx<T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();

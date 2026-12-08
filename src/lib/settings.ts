@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { CARD_FONTS, setLook } from "../three/look";
 
 export type Quality = "low" | "medium" | "high";
 
@@ -16,6 +17,12 @@ export interface Settings {
   doubleClickPlay: boolean;
   confirmLeave: boolean;
   tableHints: boolean;
+  // appearance
+  cardTheme: string; // see CARD_THEMES
+  cardFont: string; // see CARD_FONTS
+  cardStyle: string; // see CARD_STYLES
+  tableTheme: string; // see TABLE_THEMES
+  uiFont: string; // menus and HUD (a CARD_FONTS id)
 }
 
 const DEFAULTS: Settings = {
@@ -32,6 +39,11 @@ const DEFAULTS: Settings = {
   doubleClickPlay: true,
   confirmLeave: true,
   tableHints: true,
+  cardTheme: "classic",
+  cardFont: "archivo",
+  cardStyle: "classic",
+  tableTheme: "navy",
+  uiFont: "archivo",
 };
 
 const KEY = "rtr.settings";
@@ -65,7 +77,18 @@ export const useSettings = create<SettingsStore>((set, get) => ({
 }));
 
 /** Side effects for settings that touch the OS window / document. */
+const LOOK_KEYS = ["cardTheme", "cardFont", "cardStyle", "tableTheme"] as const;
+
+/** Apply the card/table look and the interface font. */
+export async function applyLook(s: Settings = useSettings.getState()) {
+  const ui = CARD_FONTS[s.uiFont as keyof typeof CARD_FONTS] ?? CARD_FONTS.archivo;
+  if ("load" in ui) await ui.load().catch(() => {});
+  document.documentElement.style.setProperty("--ui-font", ui.family);
+  await setLook(s);
+}
+
 async function apply(patch: Partial<Settings>) {
+  if (LOOK_KEYS.some((k) => k in patch) || "uiFont" in patch) applyLook();
   if (patch.reduceMotion !== undefined) document.body.classList.toggle("reduce-motion", patch.reduceMotion);
   if (patch.fullscreen !== undefined) await setFullscreen(patch.fullscreen);
 }

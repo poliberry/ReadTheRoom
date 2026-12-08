@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { CARD_FONTS, CARD_STYLES, CARD_THEMES, TABLE_THEMES } from "../three/look";
 import { AVATAR_COLORS } from "../../shared/types";
-import { displayAvatar, displayName, useAuth } from "../lib/auth";
+import { displayAvatar, displayName, displayPhoto, useAuth } from "../lib/auth";
+import { squarePhoto } from "../lib/photo";
 import { useSettings, type Quality } from "../lib/settings";
 import { errorMessage, useUI } from "../lib/ui";
 import { Avatar, Modal, Seg, SettingRow, Switch } from "../ui/common";
@@ -10,7 +12,8 @@ import { useDiscord } from "../lib/discord";
 
 /** Renders whichever global overlay is open (settings / how to play / profile). */
 export function Overlays() {
-  const { overlay, open } = useUI();
+  const overlay = useUI((s) => s.overlay);
+  const open = useUI((s) => s.open);
   const close = () => open(null);
   if (overlay === "settings") return <SettingsModal onClose={close} />;
   if (overlay === "help") return <HowToPlay onClose={close} />;
@@ -20,7 +23,7 @@ export function Overlays() {
 
 function SettingsModal({ onClose }: { onClose: () => void }) {
   const s = useSettings();
-  const [tab, setTab] = useState<"audio" | "graphics" | "gameplay" | "system">("audio");
+  const [tab, setTab] = useState<"audio" | "look" | "graphics" | "gameplay" | "system">("audio");
   return (
     <Modal onClose={onClose} title="Settings" eyebrow="Options">
       <Seg
@@ -29,6 +32,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
         onChange={setTab}
         options={[
           { value: "audio", label: "Audio" },
+          { value: "look", label: "Look" },
           { value: "graphics", label: "Graphics" },
           { value: "gameplay", label: "Gameplay" },
           { value: "system", label: "System" },
@@ -118,6 +122,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
           </>
         )}
         {tab === "system" && <SystemTab />}
+        {tab === "look" && <LookTab />}
       </div>
       <div className="row" style={{ marginTop: 14 }}>
         <button className="link" onClick={s.reset}>
@@ -132,6 +137,84 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** Card + table themes, fonts and card layout, with little previews. */
+function LookTab() {
+  const s = useSettings();
+  // make every font available for the previews
+  useEffect(() => {
+    for (const f of Object.values(CARD_FONTS)) if ("load" in f) f.load().catch(() => {});
+  }, []);
+  const theme = CARD_THEMES[s.cardTheme as keyof typeof CARD_THEMES] ?? CARD_THEMES.classic;
+  const font = CARD_FONTS[s.cardFont as keyof typeof CARD_FONTS] ?? CARD_FONTS.archivo;
+  return (
+    <div className="col look-tab" style={{ gap: 14, paddingTop: 6 }}>
+      <div>
+        <div className="eyebrow">Cards</div>
+        <div className="look-grid">
+          {Object.entries(CARD_THEMES).map(([id, t]) => (
+            <button key={id} className={`look-swatch ${s.cardTheme === id ? "on" : ""}`} onClick={() => s.set({ cardTheme: id, ...("font" in t ? { cardFont: t.font } : {}) })} title={t.name}>
+              <span className="look-cards">
+                <i style={{ background: t.prompt.bg, color: t.prompt.fg }}>Aa</i>
+                <i style={{ background: t.response.bg, color: t.response.fg }}>Aa</i>
+              </span>
+              <span className="look-name">{t.name}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <div className="eyebrow">Table</div>
+        <div className="look-grid">
+          {Object.entries(TABLE_THEMES).map(([id, t]) => (
+            <button key={id} className={`look-swatch ${s.tableTheme === id ? "on" : ""}`} onClick={() => s.set({ tableTheme: id })} title={t.name}>
+              <span className="look-felt" style={{ background: `radial-gradient(circle at 50% 45%, ${t.felt[0]}, ${t.felt[2]} 72%)`, boxShadow: `inset 0 0 0 5px ${t.rim}` }} />
+              <span className="look-name">{t.name}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="look-bottom">
+        <div className="col" style={{ gap: 10, minWidth: 0 }}>
+          <label className="field">
+            <span>Card font</span>
+            <select value={s.cardFont} onChange={(e) => s.set({ cardFont: e.target.value })} style={{ fontFamily: font.family }}>
+              {Object.entries(CARD_FONTS).map(([id, f]) => (
+                <option key={id} value={id} style={{ fontFamily: f.family }}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Interface font</span>
+            <select value={s.uiFont} onChange={(e) => s.set({ uiFont: e.target.value })}>
+              {Object.entries(CARD_FONTS).map(([id, f]) => (
+                <option key={id} value={id} style={{ fontFamily: f.family }}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className={`look-preview style-${s.cardStyle}`} style={{ fontFamily: font.family }}>
+          <div className="mini-card" style={{ background: theme.prompt.bg, color: theme.prompt.fg, fontWeight: font.weight }}>
+            <div className="mini-text">The group chat went silent after I sent _____.</div>
+            {s.cardStyle !== "minimal" && <div className="mini-foot">READ THE ROOM</div>}
+          </div>
+          <div className="mini-card" style={{ background: theme.response.bg, color: theme.response.fg, fontWeight: font.weight }}>
+            <div className="mini-text">A voice memo, eleven minutes long.</div>
+            {s.cardStyle !== "minimal" && <div className="mini-foot">READ THE ROOM</div>}
+          </div>
+        </div>
+      </div>
+      <div>
+        <div className="eyebrow" style={{ marginBottom: 8 }}>Card layout</div>
+        <Seg block value={s.cardStyle} onChange={(v) => s.set({ cardStyle: v })} options={Object.entries(CARD_STYLES).map(([value, st]) => ({ value, label: st.name }))} />
+      </div>
+    </div>
+  );
+}
+
 function SystemTab() {
   const s = useSettings();
   const u = useUpdates();
@@ -140,7 +223,9 @@ function SystemTab() {
   const busy = u.status === "checking" || u.status === "downloading" || u.status === "installing";
 
   let hint = "You're up to date.";
-  if (!desktop) hint = "This build doesn't update itself. Grab new versions from the releases page.";
+  const web = !("__TAURI_INTERNALS__" in window);
+  if (web) hint = "You're playing in the browser, so you always have the latest version.";
+  else if (!desktop) hint = "This build doesn't update itself. Grab new versions from the releases page.";
   else if (u.status === "idle") hint = "Checks for new versions when the game starts.";
   else if (u.status === "checking") hint = "Checking…";
   else if (u.status === "available") hint = `Version ${u.version} is available.`;
@@ -152,7 +237,7 @@ function SystemTab() {
   return (
     <>
       <SettingRow label={`Version ${u.current}`} hint={hint}>
-        {u.status === "ready" ? (
+        {web ? null : u.status === "ready" ? (
           <button className="btn primary sm" onClick={installAndRestart}>
             Restart now
           </button>
@@ -167,6 +252,19 @@ function SystemTab() {
           </button>
         )}
       </SettingRow>
+      {web && (
+        <>
+          <hr className="divider" />
+          <SettingRow label="Get the desktop app" hint="Windows, macOS and Linux, with Discord status">
+            <a className="btn sm" href="https://github.com/poliberry/ReadTheRoom/releases/latest" target="_blank" rel="noreferrer">
+              <Icon name="download" size={16} />
+              Download
+            </a>
+          </SettingRow>
+        </>
+      )}
+      {!web && (
+        <>
       <hr className="divider" />
       <SettingRow label="Download updates automatically" hint="You'll still choose when to restart">
         <Switch on={s.autoUpdate} disabled={!desktop} onChange={(v) => s.set({ autoUpdate: v })} />
@@ -175,6 +273,8 @@ function SystemTab() {
       <SettingRow label="Discord status" hint={discord ? "Show what you're playing on your Discord profile" : "Only in the desktop app"}>
         <Switch on={s.discordPresence && discord} disabled={!discord} onChange={(v) => s.set({ discordPresence: v })} />
       </SettingRow>
+        </>
+      )}
     </>
   );
 }
@@ -205,7 +305,7 @@ const STEPS = [
 function HowToPlay({ onClose }: { onClose: () => void }) {
   return (
     <Modal onClose={onClose} title="How to play" eyebrow="Rules" wide>
-      <div className="grid stagger" style={{ gridTemplateColumns: "1fr 1fr" }}>
+      <div className="grid stagger steps-grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
         {STEPS.map((s) => (
           <div key={s.n} className="tile flat" style={{ display: "grid", gridTemplateColumns: "48px 1fr", gap: 12 }}>
             <div className="display" style={{ fontSize: 38, color: "var(--accent)" }}>
@@ -241,12 +341,24 @@ function ProfileModal({ onClose }: { onClose: () => void }) {
   const ui = useUI();
   const [name, setName] = useState(displayName());
   const [avatar, setAvatar] = useState(displayAvatar());
+  const [photo, setPhoto] = useState<string | null>(displayPhoto());
   const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const me = auth.me;
+
+  const pickPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      setPhoto(await squarePhoto(file));
+    } catch (e) {
+      ui.showToast(errorMessage(e));
+    }
+  };
 
   const save = async () => {
     setBusy(true);
     try {
+      if (photo !== displayPhoto()) await auth.setPhoto(photo);
       await auth.updateProfile({ name: name.trim(), avatar });
       onClose();
     } catch (e) {
@@ -259,16 +371,34 @@ function ProfileModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal onClose={onClose} title="Profile" eyebrow={me ? me.email : "Guest"}>
       <div className="row" style={{ gap: 16, marginBottom: 16 }}>
-        <Avatar index={avatar} name={name || "?"} size={72} />
-        <div className="col grow" style={{ gap: 6 }}>
+        <div className="col" style={{ gap: 6, alignItems: "center" }}>
+          <button className="avatar-pick" title="Change photo" onClick={() => fileRef.current?.click()}>
+            <Avatar index={avatar} name={name || "?"} photo={photo} size={72} />
+            <span className="avatar-pick-badge">
+              <Icon name="edit" size={13} />
+            </span>
+          </button>
+          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => (pickPhoto(e.target.files?.[0]), (e.target.value = ""))} />
+        </div>
+        <div className="col grow" style={{ gap: 8 }}>
           <label className="field">
             <span>Display name</span>
             <input value={name} maxLength={24} onChange={(e) => setName(e.target.value)} />
           </label>
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn sm" onClick={() => fileRef.current?.click()}>
+              {photo ? "Change photo" : "Add a photo"}
+            </button>
+            {photo && (
+              <button className="btn sm" onClick={() => setPhoto(null)}>
+                Remove
+              </button>
+            )}
+          </div>
         </div>
       </div>
       <div className="field" style={{ marginBottom: 16 }}>
-        <span>Colour</span>
+        <span>{photo ? "Colour (shows behind your photo and on your plate)" : "Colour"}</span>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(12, 1fr)", gap: 6 }}>
           {AVATAR_COLORS.map((c, i) => (
             <button

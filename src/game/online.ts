@@ -1,4 +1,4 @@
-import { createRealtimeClient, type RealtimeClient, type SealedLiveQuery } from "@neon/realtime/client";
+import type { RealtimeClient, SealedLiveQuery } from "@neon/realtime/client";
 import type { PublicView, ResponseCard } from "../../shared/types";
 import { api, ApiError, serverOffset, type Snapshot } from "../lib/api";
 import { useGame, type Controller } from "./store";
@@ -17,6 +17,8 @@ async function realtimeClient() {
     }
   }
   if (!rtUrl) return null;
+  // loaded on first online game: keeps the realtime client out of the startup bundle
+  const { createRealtimeClient } = await import("@neon/realtime/client");
   rtClient ??= createRealtimeClient({ url: rtUrl.replace(/^http/, "ws"), logLevel: import.meta.env.DEV ? "warn" : "silent" });
   return rtClient;
 }
@@ -129,6 +131,10 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
     mode: "online",
     submit: (cardIds) => run("submit", { cardIds }),
     judge: (index) => run("judge", { index }),
+    choosePrompt: (index) => run("prompt", { index }),
+    sharePack: (pack) => run("share", { packId: pack.id }),
+    unsharePack: (packId) => run("unshare", { packId }),
+    writeCard: (kind, text) => run("write", { kind, text }),
     start: () => run("start"),
     addBot: () => run("bot"),
     kick: (playerId) => run("kick", { playerId }),

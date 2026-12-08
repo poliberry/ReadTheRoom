@@ -7,6 +7,7 @@ import * as auth from "./auth";
 import { ensureSeeded, loadPackData, pool, replaceCards, tx } from "./db";
 import * as rooms from "./rooms";
 import type { PackSummary } from "../../shared/types";
+import { photoPath } from "./photos";
 
 const app = new Hono();
 
@@ -87,7 +88,7 @@ app.get("/me", async (c) => {
   const u = await auth.requireUser(c);
   const { rows } = await pool.query(
     `INSERT INTO profiles (user_id, name) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id
-     RETURNING name, avatar, games_played, games_won, rounds_won`,
+     RETURNING name, avatar, photo_version, card_points, games_played, games_won, rounds_won`,
     [u.id, u.name],
   );
   const p = rows[0];
@@ -96,6 +97,8 @@ app.get("/me", async (c) => {
     email: u.email,
     name: p.name,
     avatar: p.avatar,
+    photo: photoPath(u.id, p.photo_version),
+    cardPoints: p.card_points,
     gamesPlayed: p.games_played,
     gamesWon: p.games_won,
     roundsWon: p.rounds_won,
@@ -113,6 +116,66 @@ app.put("/me", async (c) => {
     [u.id, name, avatar],
   );
   return c.json({ ok: true });
+});
+
+// Card Points won or spent in offline games (vs bots) on this account.
+app.post("/me/card-points", async (c) => {
+  const u = await auth.requireUser(c);
+  const b = await body<{ delta?: number }>(c);
+  const delta = Math.max(-20, Math.min(3, Math.round(Number(b.delta)) || 0));
+  const { rows } = await pool.query(
+    "UPDATE profiles SET card_points = GREATEST(0, card_points + $2) WHERE user_id = $1 RETURNING card_points",
+    [u.id, delta],
+  );
+  return c.json({ cardPoints: rows[0]?.card_points ?? 0 });
+});
+
+// ---------------------------------------------------------------- profile photos
+const PHOTO_TYPES = ["image/webp", "image/jpeg", "image/png"];
+const PHOTO_MAX = 96 * 1024;
+
+app.put("/me/photo", async (c) => {
+  const u = await auth.requireUser(c);
+  const b = await body<{ data?: string }>(c);
+  const m = /^data:(image\/(?:webp|jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(b.data ?? "");
+  if (!m || !PHOTO_TYPES.includes(m[1])) throw new HTTPException(400, { message: "Pick a PNG, JPEG or WebP image." });
+  const bytes = Buffer.from(m[2], "base64");
+  if (bytes.length > PHOTO_MAX) throw new HTTPException(413, { message: "That image is too big. Try a smaller one." });
+  const { rows } = await tx(async (cl) => {
+    await cl.query(
+      `INSERT INTO profile_photos (user_id, mime, image) VALUES ($1, $2, $3)
+       ON CONFLICT (user_id) DO UPDATE SET mime = EXCLUDED.mime, image = EXCLUDED.image, updated_at = now()`,
+      [u.id, m[1], bytes],
+    );
+    return cl.query(
+      `INSERT INTO profiles (user_id, name, photo_version) VALUES ($1, $2, 1)
+       ON CONFLICT (user_id) DO UPDATE SET photo_version = profiles.photo_version + 1, updated_at = now()
+       RETURNING photo_version`,
+      [u.id, u.name],
+    );
+  });
+  return c.json({ photo: photoPath(u.id, rows[0].photo_version) });
+});
+
+app.delete("/me/photo", async (c) => {
+  const u = await auth.requireUser(c);
+  await tx(async (cl) => {
+    await cl.query("DELETE FROM profile_photos WHERE user_id = $1", [u.id]);
+    await cl.query("UPDATE profiles SET photo_version = 0, updated_at = now() WHERE user_id = $1", [u.id]);
+  });
+  return c.json({ photo: null });
+});
+
+app.get("/photos/:id", async (c) => {
+  const id = c.req.param("id");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HTTPException(404, { message: "Not found." });
+  const { rows } = await pool.query("SELECT mime, image FROM profile_photos WHERE user_id = $1", [id]);
+  if (!rows[0]) throw new HTTPException(404, { message: "Not found." });
+  // URLs carry ?v=<photo_version>, so a given URL never changes.
+  return c.body(new Uint8Array(rows[0].image), 200, {
+    "content-type": rows[0].mime,
+    "cache-control": c.req.query("v") ? "public, max-age=31536000, immutable" : "public, max-age=60",
+  });
 });
 
 // ---------------------------------------------------------------- packs
@@ -273,6 +336,18 @@ app.post("/rooms/:id/:action", async (c) => {
       break;
     case "judge":
       await rooms.actions.judge(id, u, Number(b.index));
+      break;
+    case "prompt":
+      await rooms.actions.choosePrompt(id, u, Number(b.index));
+      break;
+    case "write":
+      await rooms.actions.writeCard(id, u, String(b.kind), String(b.text ?? ""));
+      break;
+    case "share":
+      await rooms.actions.sharePack(id, u, String(b.packId));
+      break;
+    case "unshare":
+      await rooms.actions.unsharePack(id, u, String(b.packId));
       break;
     case "start":
       await rooms.start(id, u);
