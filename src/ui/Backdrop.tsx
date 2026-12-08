@@ -4,11 +4,13 @@ import { lazy, Suspense } from "react";
 // so the 3D table isn't torn down and rebuilt on every screen change.
 const MenuBackdrop = lazy(() => import("../three/MenuBackdrop").then((m) => ({ default: m.MenuBackdrop })));
 
-export function Backdrop() {
+/** `active` is false during a game: the backdrop then stays mounted but hidden and stops rendering,
+ *  so going back to the menus doesn't rebuild its WebGL context, shaders and textures. */
+export function Backdrop({ active = true }: { active?: boolean }) {
   return (
-    <div className="backdrop-layer" aria-hidden>
+    <div className={`backdrop-layer ${active ? "" : "off"}`} aria-hidden>
       <Suspense fallback={null}>
-        <MenuBackdrop />
+        <MenuBackdrop active={active} />
       </Suspense>
     </div>
   );

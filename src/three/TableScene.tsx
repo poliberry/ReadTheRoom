@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { AdaptiveDpr, useDpr } from "./adaptiveDpr";
 import { Canvas, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { qualityDpr, useSettings } from "../lib/settings";
+import { useSettings } from "../lib/settings";
 import { Card3D } from "./Card3D";
 import { backTexture, CARD_H, CARD_W, cardGeometry } from "./cardTextures";
 import { useLook, type Look, type TableTheme } from "./look";
@@ -171,8 +172,9 @@ function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void }) {
   const aspect = size.width / Math.max(1, size.height);
   const specs = computeLayout({ ...props, aspect });
 
-  // After the judge picks, label every submission with who played it.
-  const showTags = props.view.phase === "reveal" && props.view.submissions.some((s) => s.playerId);
+  // Played cards get a tag: reactions while judging, plus who played it once the judge picks.
+  const { phase } = props.view;
+  const showTags = (phase === "judging" || phase === "reveal") && props.view.submissions.some((s) => s.cards);
   const tagKey = showTags ? specs.filter((s) => s.key.startsWith("pile-")).map((s) => `${s.key}:${s.pose.pos.join(",")}:${s.pose.scale}`).join("|") + size.width + "x" + size.height : "";
   useLayoutEffect(() => {
     if (!showTags) return props.onTags([]);
@@ -238,6 +240,7 @@ function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void }) {
 
 export function TableScene(props: TableSceneProps & { renderTags?: (tags: PileTag[]) => ReactNode }) {
   const quality = useSettings((s) => s.quality);
+  const dpr = useDpr();
   const shadows = quality !== "low";
   const [tags, setTags] = useState<PileTag[]>([]);
   return (
@@ -245,11 +248,12 @@ export function TableScene(props: TableSceneProps & { renderTags?: (tags: PileTa
     <Canvas
       frameloop="demand"
       shadows={shadows ? "percentage" : false}
-      dpr={qualityDpr(quality)}
+      dpr={dpr}
       camera={{ fov: CAMERA_FOV, near: 0.1, far: 100, position: [0, 7.4, 7.6] }}
       gl={{ antialias: quality !== "low" }}
       onPointerMissed={() => (document.body.style.cursor = "")}
     >
+      <AdaptiveDpr />
       <SceneColors />
       <CameraRig />
       <Lighting shadows={shadows} mapSize={quality === "high" ? 2048 : 1024} />

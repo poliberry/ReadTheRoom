@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { RoomInfo } from "../../shared/types";
 import { enterOnlineRoom } from "../game/online";
-import { api } from "../lib/api";
+import { api, cachedRooms } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { errorMessage, useUI } from "../lib/ui";
 import { BackdropSlot } from "../ui/Backdrop";
@@ -12,7 +12,7 @@ import { PageHeader } from "./Packs";
 export function Rooms() {
   const ui = useUI();
   const me = useAuth((s) => s.me);
-  const [rooms, setRooms] = useState<RoomInfo[] | null>(null);
+  const [rooms, setRooms] = useState<RoomInfo[] | null>(() => cachedRooms() ?? null);
   const [busy, setBusy] = useState(false);
 
   const load = () =>

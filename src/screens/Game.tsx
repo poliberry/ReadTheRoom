@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { PublicView } from "../../shared/types";
+import { REACTIONS, type CardPointAward, type PublicView, type ResponseCard } from "../../shared/types";
 import { act, useGame } from "../game/store";
 import { serverOffset } from "../lib/api";
 import { useSettings } from "../lib/settings";
@@ -32,15 +32,14 @@ export function Game() {
 
   useSounds(view, meId);
 
-  // "+1 Card Point" when you're lucky
+  // Card Points toasts: everything you were awarded since the last update, in one message
   const awardSeq = useRef(view?.lastAward?.seq ?? 0);
   useEffect(() => {
-    const a = view?.lastAward;
-    if (!a || a.seq === awardSeq.current) return;
-    awardSeq.current = a.seq;
-    if (a.playerId !== meId) return;
-    const pts = `${a.amount} Card Point${a.amount === 1 ? "" : "s"}`;
-    setTimeout(() => ui.showToast(a.reason === "game" ? `You won ${pts}! Spend them on custom cards.` : `Lucky round: +${pts}`), 900);
+    const fresh = (view?.awards ?? (view?.lastAward ? [view.lastAward] : [])).filter((a) => a.seq > awardSeq.current);
+    if (!fresh.length) return;
+    awardSeq.current = Math.max(...fresh.map((a) => a.seq));
+    const msg = awardMessage(fresh.filter((a) => a.playerId === meId));
+    if (msg) setTimeout(() => ui.showToast(msg), 900);
   }, [view?.lastAward?.seq]);
 
   const me = view?.players.find((p) => p.id === meId);
@@ -91,8 +90,30 @@ export function Game() {
   const requestLeave = () => (settings.confirmLeave ? setConfirmLeave(true) : leave());
 
   // keyboard: 1-9 select, Enter play/crown, Esc pause
-  const keyState = useRef({ canPlay, canJudge, canChoose, hand, selected, judgePick, view, paused, overlay: ui.overlay, confirmLeave: confirmLeave || writing });
-  keyState.current = { canPlay, canJudge, canChoose, hand, selected, judgePick, view, paused, overlay: ui.overlay, confirmLeave: confirmLeave || writing };
+  const keyState = useRef({
+    canPlay,
+    canJudge,
+    canChoose,
+    hand,
+    selected,
+    judgePick,
+    view,
+    paused,
+    overlay: ui.overlay,
+    confirmLeave: confirmLeave || writing,
+  });
+  keyState.current = {
+    canPlay,
+    canJudge,
+    canChoose,
+    hand,
+    selected,
+    judgePick,
+    view,
+    paused,
+    overlay: ui.overlay,
+    confirmLeave: confirmLeave || writing,
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const k = keyState.current;
@@ -133,18 +154,37 @@ export function Game() {
         onHandDoubleClick={(id) => settings.doubleClickPlay && pick === 1 && canPlay && playCards([id])}
         onJudgeClick={chooseSubmission}
         onJudgeDoubleClick={(i) => settings.doubleClickPlay && (canJudge || canChoose) && crown(i)}
-        renderTags={(tags) => <PileTags tags={tags} view={view} meId={meId} />}
+        renderTags={(tags) => (
+          <PileTags
+            tags={tags}
+            view={view}
+            meId={meId}
+            mySubmitted={mySubmitted}
+            onReact={(i, e) => act((c) => c.react(i, e))}
+            onFavourite={(i) => {
+              sfx.select();
+              act((c) => c.favourite(i));
+            }}
+          />
+        )}
       />
       <div className="rotate-hint">
         <Icon name="refresh" size={16} /> Turn your phone sideways for a bigger table
       </div>
       <div className="hud">
         <div className="hud-top-left">
-          <button className="icon-btn" title="Menu (Esc)" onClick={() => (setPaused(true))}>
+          <button className="icon-btn" title="Menu (Esc)" onClick={() => setPaused(true)}>
             <Icon name="pause" />
           </button>
           {room && (
-            <span className="tag ghost" style={{ fontSize: 12, padding: "6px 9px", letterSpacing: "0.2em" }}>
+            <span
+              className="tag ghost"
+              style={{
+                fontSize: 12,
+                padding: "6px 9px",
+                letterSpacing: "0.2em",
+              }}
+            >
               {room.code}
             </span>
           )}
@@ -227,9 +267,7 @@ export function Game() {
       {confirmLeave && (
         <Modal onClose={() => setConfirmLeave(false)} title="Leave game?" eyebrow={ctl.mode === "online" ? "Online game" : "Offline game"}>
           <p className="muted" style={{ margin: "0 0 20px", fontWeight: 600, lineHeight: 1.45 }}>
-            {ctl.mode === "online"
-              ? "A bot will play for you. You can rejoin from the main menu."
-              : "Your progress in this game will be lost."}
+            {ctl.mode === "online" ? "A bot will play for you. You can rejoin from the main menu." : "Your progress in this game will be lost."}
           </p>
           <div className="row" style={{ justifyContent: "flex-end" }}>
             <button className="btn" onClick={() => setConfirmLeave(false)}>
@@ -426,29 +464,134 @@ function Timer({ deadline, phase }: { deadline: number | null; phase: string }) 
 
 /* ---------------------------------------------------------------- name tags */
 
-/** After the judge picks, every answer gets a tag with who played it. */
-function PileTags({ tags, view, meId }: { tags: PileTag[]; view: PublicView; meId: string }) {
+/** Every played card gets a tag: reactions and a favourite, and who played it once the judge picks. */
+function PileTags({
+  tags,
+  view,
+  meId,
+  mySubmitted,
+  onReact,
+  onFavourite,
+}: {
+  tags: PileTag[];
+  view: PublicView;
+  meId: string;
+  mySubmitted: ResponseCard[];
+  onReact: (index: number, emoji: string | null) => void;
+  onFavourite: (index: number) => void;
+}) {
+  const [picker, setPicker] = useState<number | null>(null);
+  useEffect(() => setPicker(null), [view.round, view.phase]);
+  // a click anywhere else closes the emoji picker
+  useEffect(() => {
+    if (picker === null) return;
+    const close = (e: PointerEvent) => !(e.target as Element | null)?.closest?.(".pile-tag-wrap") && setPicker(null);
+    window.addEventListener("pointerdown", close);
+    return () => window.removeEventListener("pointerdown", close);
+  }, [picker]);
+  const nameOf = (id: string) => (id === meId ? "You" : (view.players.find((p) => p.id === id)?.name ?? "Someone"));
+  const myFavourite = view.submissions.findIndex((s) => s.favouritedBy?.includes(meId));
   return (
     <div className="pile-tags" aria-live="polite">
       {tags.map((t) => {
-        const pid = view.submissions[t.index]?.playerId;
-        const p = view.players.find((x) => x.id === pid);
-        if (!p) return null;
+        const sub = view.submissions[t.index];
+        if (!sub?.cards) return null;
+        // servers from before reactions send no reaction data: just the name tag then
+        const canReact = !!sub.reactions && !!sub.favouritedBy;
+        const pid = sub.playerId;
+        if (!canReact && !pid) return null;
+        const p = pid ? view.players.find((x) => x.id === pid) : undefined;
+        const mine = pid ? pid === meId : sub.cards.length > 0 && sub.cards.every((c) => mySubmitted.some((m) => m.id === c.id));
         const won = view.winningIndex === t.index;
+        const myReaction = Object.keys(sub.reactions ?? {}).find((e) => sub.reactions[e].includes(meId)) ?? null;
+        const faved = myFavourite === t.index;
+        const reactions = REACTIONS.filter((e) => sub.reactions?.[e]?.length);
         return (
           <div
             key={`${view.round}-${t.index}`}
-            className={`pile-tag ${won ? "won" : ""}`}
-            style={{ left: t.x, top: t.y, maxWidth: Math.max(120, t.width + 24), animationDelay: `${0.15 + t.index * 0.06}s` }}
+            className={`pile-tag-wrap ${p ? "" : "no-tag"}`}
+            style={{
+              left: t.x,
+              top: t.y,
+              animationDelay: `${0.15 + t.index * 0.06}s`,
+            }}
           >
-            {won && <Icon name="crown" size={14} strokeWidth={2.6} />}
-            <Avatar index={p.avatar} name={p.name} photo={p.photo} size={22} bot={p.isBot} />
-            <span className="nm">{p.id === meId ? "You" : p.name}</span>
+            {p && (
+              <div className={`pile-tag ${won ? "won" : ""}`} style={{ maxWidth: Math.max(120, t.width + 24) }}>
+                {won && <Icon name="crown" size={14} strokeWidth={2.6} />}
+                <Avatar index={p.avatar} name={p.name} photo={p.photo} size={22} bot={p.isBot} />
+                <span className="nm">{p.id === meId ? "You" : p.name}</span>
+              </div>
+            )}
+            {canReact && (
+              <div className="react-row">
+                {reactions.map((e) => (
+                  <button
+                    key={e}
+                    className={`react-chip ${myReaction === e ? "on" : ""}`}
+                    title={sub.reactions[e].map(nameOf).join(", ")}
+                    disabled={mine}
+                    onClick={() => onReact(t.index, e)}
+                  >
+                    {e} <b>{sub.reactions[e].length}</b>
+                  </button>
+                ))}
+                {sub.favouritedBy.length > 0 && (
+                  <span className="react-chip fav-count" title={`Favourited by ${sub.favouritedBy.map(nameOf).join(", ")}`}>
+                    <Icon name="heart" size={13} strokeWidth={2.6} /> <b>{sub.favouritedBy.length}</b>
+                  </span>
+                )}
+                {!mine && (
+                  <>
+                    <button
+                      className={`react-btn ${picker === t.index ? "on" : ""}`}
+                      title="React"
+                      aria-label="React"
+                      onClick={() => setPicker(picker === t.index ? null : t.index)}
+                    >
+                      <Icon name="smile" size={16} strokeWidth={2.4} />
+                    </button>
+                    <button
+                      className={`react-btn fav ${faved ? "on" : ""}`}
+                      title={faved ? "Your favourite this round (+1 Card Point for whoever played it)" : "Favourite: +1 Card Point for whoever played it"}
+                      aria-label="Favourite"
+                      aria-pressed={faved}
+                      onClick={() => onFavourite(t.index)}
+                    >
+                      <Icon name="heart" size={16} strokeWidth={2.4} />
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+            {canReact && picker === t.index && (
+              <div className="react-picker">
+                {REACTIONS.map((e) => (
+                  <button key={e} className={myReaction === e ? "on" : ""} onClick={() => (setPicker(null), onReact(t.index, e))}>
+                    {e}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         );
       })}
     </div>
   );
+}
+
+const pts = (n: number) => `${n} Card Point${n === 1 ? "" : "s"}`;
+function awardMessage(mine: CardPointAward[]) {
+  if (!mine.length) return null;
+  const sum = (r: CardPointAward["reason"]) => mine.filter((a) => a.reason === r).reduce((n, a) => n + a.amount, 0);
+  const parts: string[] = [];
+  if (sum("game")) parts.push(`you won the game: +${pts(sum("game"))}`);
+  if (sum("round")) parts.push(`your card won: +${pts(sum("round"))}`);
+  const favs = mine.filter((a) => a.reason === "favourite").length;
+  if (favs) parts.push(`${favs === 1 ? "someone" : `${favs} players`} favourited your card: +${pts(sum("favourite"))}`);
+  if (sum("time")) parts.push(`an hour of play: +${pts(sum("time"))}`);
+  const text = parts.join(", ");
+  return text.charAt(0).toUpperCase() + text.slice(1) + (sum("game") ? "! Spend them on custom cards." : "");
 }
 
 /* ---------------------------------------------------------------- reveal */
@@ -459,7 +602,11 @@ function Reveal({ view, meId }: { view: PublicView; meId: string }) {
   const winner = view.players.find((p) => p.id === view.roundWinnerId);
   const parts = useMemo(() => {
     const text = view.prompt!.text;
-    if (!text.includes("_")) return [{ t: text + " ", b: false }, { t: answers.join(" / "), b: true }];
+    if (!text.includes("_"))
+      return [
+        { t: text + " ", b: false },
+        { t: answers.join(" / "), b: true },
+      ];
     const segs: { t: string; b: boolean }[] = [];
     text.split(/_+/).forEach((piece, i) => {
       if (i > 0) segs.push({ t: answers[i - 1] ?? "____", b: true });
@@ -482,7 +629,19 @@ function Reveal({ view, meId }: { view: PublicView; meId: string }) {
 
 /* ---------------------------------------------------------------- pause */
 
-function PauseMenu({ online, onResume, onSettings, onHelp, onLeave }: { online: boolean; onResume: () => void; onSettings: () => void; onHelp: () => void; onLeave: () => void }) {
+function PauseMenu({
+  online,
+  onResume,
+  onSettings,
+  onHelp,
+  onLeave,
+}: {
+  online: boolean;
+  onResume: () => void;
+  onSettings: () => void;
+  onHelp: () => void;
+  onLeave: () => void;
+}) {
   const item = (icon: Parameters<typeof Icon>[0]["name"], label: string, fn: () => void, cls = "") => (
     <button className={`btn lg block ${cls}`} style={{ justifyContent: "flex-start" }} onClick={fn}>
       <Icon name={icon} size={22} />
@@ -500,7 +659,18 @@ function PauseMenu({ online, onResume, onSettings, onHelp, onLeave }: { online: 
           <div className="display" style={{ fontSize: 64, color: "var(--card)" }}>
             Paused
           </div>
-          {online && <div style={{ color: "var(--muted-2)", fontWeight: 700, fontSize: 13, marginTop: 6 }}>Other players keep playing</div>}
+          {online && (
+            <div
+              style={{
+                color: "var(--muted-2)",
+                fontWeight: 700,
+                fontSize: 13,
+                marginTop: 6,
+              }}
+            >
+              Other players keep playing
+            </div>
+          )}
         </div>
         {item("play", "Resume", onResume, "primary")}
         {item("gear", "Settings", onSettings)}
@@ -523,7 +693,14 @@ function Results({ view, meId, onLeave, onWrite }: { view: PublicView; meId: str
     <div className="modal-bg">
       {iWon && <Confetti />}
       <div className="paper modal wide" style={{ padding: 0, overflow: "hidden" }}>
-        <div style={{ background: iWon ? "var(--mustard)" : "var(--ink)", color: iWon ? "var(--ink)" : "var(--card)", padding: "26px 30px 22px", borderBottom: "2px solid var(--ink)" }}>
+        <div
+          style={{
+            background: iWon ? "var(--mustard)" : "var(--ink)",
+            color: iWon ? "var(--ink)" : "var(--card)",
+            padding: "26px 30px 22px",
+            borderBottom: "2px solid var(--ink)",
+          }}
+        >
           <div className="row" style={{ gap: 18 }}>
             <Avatar index={winner.avatar} name={winner.name} photo={winner.photo} size={76} bot={winner.isBot} />
             <div className="grow">
@@ -555,7 +732,11 @@ function Results({ view, meId, onLeave, onWrite }: { view: PublicView; meId: str
                   )}
                 </div>
                 <div className="bar">
-                  <i style={{ width: `${Math.min(100, (p.score / target) * 100)}%` }} />
+                  <i
+                    style={{
+                      width: `${Math.min(100, (p.score / target) * 100)}%`,
+                    }}
+                  />
                 </div>
                 <div className="display num" style={{ fontSize: 26, textAlign: "right" }}>
                   {p.score}
@@ -605,6 +786,10 @@ function useSounds(view: PublicView | null, meId: string) {
       if (view.phase === "reveal") view.roundWinnerId === meId ? sfx.win() : sfx.card();
       if (view.phase === "gameOver") view.gameWinnerId === meId ? sfx.win() : sfx.lose();
     } else if (view.phase === "submitting" && (p.subs ?? 0) < view.submissions.length) sfx.card();
-    prev.current = { phase: view.phase, round: view.round, subs: view.submissions.length };
+    prev.current = {
+      phase: view.phase,
+      round: view.round,
+      subs: view.submissions.length,
+    };
   }, [view, meId]);
 }

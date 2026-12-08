@@ -1,6 +1,9 @@
 import type pg from "pg";
 import { HTTPException } from "hono/http-exception";
 import { createRealtime, rawSql } from "@neon/realtime/server";
+import { waitUntil } from "@neon/functions";
+import type { BotWork } from "../../shared/bots";
+import { brainEnabled, think } from "./brain";
 import * as engine from "../../shared/engine";
 import type { GameSettings, GameState, PackData, PublicView, ResponseCard, RoomInfo } from "../../shared/types";
 import { loadPackData, pool, tx } from "./db";
@@ -57,34 +60,35 @@ async function packNames(c: pg.PoolClient, ids: string[]) {
 
 const hostIsHuman = (s: GameState) => !!s.players.find((p) => p.id === s.hostId && !p.isBot);
 
-/** Write the room state plus its public/private projections. */
+/** Write the room state plus its public/private projections, in one round trip. */
 async function persist(c: pg.PoolClient, roomId: string, s: GameState) {
   const view = engine.toPublicView(s);
-  await c.query(
-    `UPDATE rooms SET state = $2, version = $3, status = $4, player_count = $5, host_id = coalesce($6::uuid, host_id),
-       max_players = $7, updated_at = now() WHERE id = $1`,
-    [roomId, JSON.stringify(s), s.version, s.phase, s.players.length, hostIsHuman(s) ? s.hostId : null, s.settings.maxPlayers],
-  );
-  await c.query(
-    `INSERT INTO room_views (room_id, version, view) VALUES ($1, $2, $3)
-     ON CONFLICT (room_id) DO UPDATE SET version = EXCLUDED.version, view = EXCLUDED.view`,
-    [roomId, s.version, JSON.stringify(view)],
-  );
   const humans = s.players.filter((p) => !p.isBot);
-  if (humans.length) {
-    await c.query(
-      `INSERT INTO room_hands (room_id, user_id, version, cards, submitted)
-       SELECT $1, u.id::uuid, $2, u.cards, u.submitted
-       FROM jsonb_to_recordset($3::jsonb) AS u(id text, cards jsonb, submitted jsonb)
-       ON CONFLICT (room_id, user_id) DO UPDATE SET version = EXCLUDED.version, cards = EXCLUDED.cards, submitted = EXCLUDED.submitted
-       WHERE room_hands.cards IS DISTINCT FROM EXCLUDED.cards OR room_hands.submitted IS DISTINCT FROM EXCLUDED.submitted`,
-      [
-        roomId,
-        s.version,
-        JSON.stringify(humans.map((p) => ({ id: p.id, cards: s.hands[p.id] ?? [], submitted: s.submissions[p.id] ?? [] }))),
-      ],
-    );
-  }
+  await c.query(
+    `WITH room AS (
+       UPDATE rooms SET state = $2, version = $3, status = $4, player_count = $5, host_id = coalesce($6::uuid, host_id),
+         max_players = $7, updated_at = now() WHERE id = $1
+     ), pub AS (
+       INSERT INTO room_views (room_id, version, view) VALUES ($1, $3, $8)
+       ON CONFLICT (room_id) DO UPDATE SET version = EXCLUDED.version, view = EXCLUDED.view
+     )
+     INSERT INTO room_hands (room_id, user_id, version, cards, submitted)
+     SELECT $1, u.id::uuid, $3, u.cards, u.submitted
+     FROM jsonb_to_recordset($9::jsonb) AS u(id text, cards jsonb, submitted jsonb)
+     ON CONFLICT (room_id, user_id) DO UPDATE SET version = EXCLUDED.version, cards = EXCLUDED.cards, submitted = EXCLUDED.submitted
+     WHERE room_hands.cards IS DISTINCT FROM EXCLUDED.cards OR room_hands.submitted IS DISTINCT FROM EXCLUDED.submitted`,
+    [
+      roomId,
+      JSON.stringify(s),
+      s.version,
+      s.phase,
+      s.players.length,
+      hostIsHuman(s) ? s.hostId : null,
+      s.settings.maxPlayers,
+      JSON.stringify(view),
+      JSON.stringify(humans.map((p) => ({ id: p.id, cards: s.hands[p.id] ?? [], submitted: s.submissions[p.id] ?? [] }))),
+    ],
+  );
 }
 
 async function recordGameOver(c: pg.PoolClient, s: GameState) {
@@ -108,32 +112,38 @@ export async function mutate(
   fn: (s: GameState, c: pg.PoolClient) => Promise<void> | void,
   opts: { requireMember?: boolean } = { requireMember: true },
 ): Promise<GameState> {
-  return tx(async (c) => {
-    const { rows } = await c.query("SELECT state FROM rooms WHERE id = $1 FOR UPDATE", [roomId]);
+  let work: BotWork | null = null;
+  const out = await tx(async (c) => {
+    const { rows } = await c.query("SELECT state, code, is_public FROM rooms WHERE id = $1 FOR UPDATE", [roomId]);
     if (!rows[0]) throw new HTTPException(404, { message: "That room no longer exists." });
     const s = rows[0].state as GameState;
+    roomMeta.set(s, { id: roomId, code: rows[0].code, isPublic: rows[0].is_public });
     s.botTimers ??= {};
     const before = s.version;
     const prevPhase = s.phase;
 
-    if (userId) {
-      const m = await c.query(
-        "UPDATE room_members SET last_seen = now() WHERE room_id = $1 AND user_id = $2 RETURNING user_id",
-        [roomId, userId],
-      );
-      if (opts.requireMember && !m.rows[0]) throw new HTTPException(403, { message: "You're not in this room." });
-      if (m.rows[0]) engine.setConnected(s, userId, true);
-    }
-    // presence
-    const { rows: stale } = await c.query(
-      `SELECT user_id::text AS id, last_seen < now() - make_interval(secs => $2) AS stale FROM room_members WHERE room_id = $1`,
-      [roomId, STALE_SECONDS],
+    // presence, in one round trip: mark the caller as seen, and read who has gone quiet.
+    // (The SELECT sees the table as it was before the UPDATE, so the caller counts as fresh via `touched`.)
+    const { rows: members } = await c.query(
+      `WITH touched AS (
+         UPDATE room_members SET last_seen = now() WHERE room_id = $1 AND user_id = $2::uuid RETURNING user_id
+       )
+       SELECT m.user_id::text AS id, (t.user_id IS NOT NULL) AS me,
+              (t.user_id IS NULL AND m.last_seen < now() - make_interval(secs => $3)) AS stale
+       FROM room_members m LEFT JOIN touched t ON t.user_id = m.user_id
+       WHERE m.room_id = $1`,
+      [roomId, userId, STALE_SECONDS],
     );
-    for (const r of stale) engine.setConnected(s, r.id, !r.stale);
+    if (userId) {
+      const isMember = members.some((r) => r.me);
+      if (opts.requireMember && !isMember) throw new HTTPException(403, { message: "You're not in this room." });
+    }
+    for (const r of members) engine.setConnected(s, r.id, !r.stale);
 
     const pointsBefore = new Map(s.players.filter((p) => !p.isBot).map((p) => [p.id, p.cardPoints ?? 0]));
     await fn(s, c);
     asGameError(() => engine.tick(s));
+    if (brainEnabled()) work = engine.claimBotWork(s);
     // Card Points live on the player's profile: apply what was won or spent here.
     for (const p of s.players) {
       const was = pointsBefore.get(p.id);
@@ -148,6 +158,37 @@ export async function mutate(
     }
     return s;
   });
+  // ask the model after the claim is committed; the answer arrives as its own update
+  if (work) waitUntil(askBrain(roomId, work));
+  return out;
+}
+
+/** Ask the model for the bots' move, then hand the answer (or the failure) to the room. */
+async function askBrain(roomId: string, work: BotWork) {
+  const plan = await think(work);
+  try {
+    await mutate(
+      roomId,
+      null,
+      (s) => {
+        if (plan) engine.applyBotPlan(s, work.key, plan);
+        else engine.botBrainFailed(s, work.key);
+      },
+      { requireMember: false },
+    );
+  } catch (e) {
+    console.warn(`bot brain: couldn't apply the plan: ${(e as Error).message}`);
+  }
+}
+
+/** Room id/code/visibility for states loaded by `mutate`, so actions can answer without re-reading. */
+const roomMeta = new WeakMap<GameState, { id: string; code: string; isPublic: boolean }>();
+
+/** The caller's snapshot of a state `mutate` just returned (the caller is a member: mutate checked). */
+export function snapshotOf(s: GameState, userId: string): Snapshot {
+  const room = roomMeta.get(s);
+  if (!room) throw new Error("snapshotOf: state was not loaded by mutate");
+  return { room, view: engine.toPublicView(s), hand: s.hands[userId] ?? [], submitted: s.submissions[userId] ?? [] };
 }
 
 export async function snapshot(roomId: string, userId: string): Promise<Snapshot> {
@@ -332,6 +373,10 @@ export const actions = {
       if (s.hostId !== user.id) throw new HTTPException(403, { message: "Only the host can add bots." });
       asGameError(() => engine.addPlayer(s, engine.makeBot(s)));
     }),
+  react: (roomId: string, user: AuthUser, index: number, emoji: string | null) =>
+    mutate(roomId, user.id, (s) => asGameError(() => engine.react(s, user.id, Number(index), emoji))),
+  favourite: (roomId: string, user: AuthUser, index: number) =>
+    mutate(roomId, user.id, (s) => asGameError(() => engine.favourite(s, user.id, Number(index)))),
   tick: (roomId: string, user: AuthUser) => mutate(roomId, user.id, () => {}),
 };
 

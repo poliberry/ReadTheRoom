@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { MIN_PLAYERS } from "../../shared/engine";
 import type { GameSettings, PackSummary } from "../../shared/types";
 import { act, useGame } from "../game/store";
-import { api } from "../lib/api";
+import { api, cachedPacks } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { BUNDLED, isNsfw } from "../lib/packs";
 import { useUI } from "../lib/ui";
@@ -15,15 +15,19 @@ import { CardPointsButton, WriteCardModal } from "../ui/WriteCard";
 
 export function usePackChoices() {
   const signedIn = useAuth((s) => s.status === "signedIn");
-  const [packs, setPacks] = useState<PackSummary[]>(BUNDLED);
+  const merge = (pub: PackSummary[], mine: PackSummary[]) => {
+    const all = new Map<string, PackSummary>();
+    for (const p of [...BUNDLED, ...pub, ...mine]) if (!all.has(p.id)) all.set(p.id, p);
+    return [...all.values()];
+  };
+  // start from the last-known lists so the pack picker is complete immediately
+  const [packs, setPacks] = useState<PackSummary[]>(() => merge(cachedPacks("public") ?? [], signedIn ? cachedPacks("mine") ?? [] : []));
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
         const [pub, mine] = await Promise.all([api.listPacks("public"), signedIn ? api.listPacks("mine") : Promise.resolve([])]);
-        const all = new Map<string, PackSummary>();
-        for (const p of [...BUNDLED, ...pub, ...mine]) if (!all.has(p.id)) all.set(p.id, p);
-        if (alive) setPacks([...all.values()]);
+        if (alive) setPacks(merge(pub, mine));
       } catch {
         /* offline: bundled only */
       }
@@ -197,8 +201,9 @@ export function Lobby() {
         </div>
 
         {/* ---------- rules + packs */}
-        <div className="col" style={{ gap: 22, minHeight: 0 }}>
-          <div className="paper" style={{ padding: "20px 24px 14px", animation: "deal-in 0.5s var(--spring) 0.05s backwards" }}>
+        {/* the whole column scrolls, so the pack list is never squeezed into a small box */}
+        <div className="col scroll lobby-side" style={{ gap: 22, minHeight: 0, margin: "-4px -8px -8px", padding: "4px 8px 8px" }}>
+          <div className="paper lobby-rules" style={{ padding: "20px 24px 14px", flex: "none", animation: "deal-in 0.5s var(--spring) 0.05s backwards" }}>
             <div className="row" style={{ marginBottom: 4 }}>
               <div className="grow">
                 <div className="eyebrow">Rules</div>
@@ -224,6 +229,10 @@ export function Lobby() {
             <hr className="divider" />
             <SettingRow label="Judge picks the prompt" hint="The judge chooses one of three prompt cards each round">
               <Switch on={s.choosePrompt !== false} onChange={(v) => set({ choosePrompt: v })} disabled={!isHost} />
+            </SettingRow>
+            <hr className="divider" />
+            <SettingRow label="Smarter bots" hint="Bots ask a free AI model which cards are funniest. Off: they play at random">
+              <Switch on={s.smartBots !== false} onChange={(v) => set({ smartBots: v })} disabled={!isHost} />
             </SettingRow>
             <hr className="divider" />
             <SettingRow label="Time to judge">
@@ -259,7 +268,7 @@ export function Lobby() {
             )}
           </div>
 
-          <div className="paper col" style={{ padding: "20px 24px", gap: 12, flex: 1, minHeight: 0, animation: "deal-in 0.55s var(--spring) 0.1s backwards" }}>
+          <div className="paper col" style={{ padding: "20px 24px", gap: 12, flex: "1 0 auto", animation: "deal-in 0.55s var(--spring) 0.1s backwards" }}>
             <div className="row">
               <div className="grow">
                 <div className="eyebrow">Cards</div>
@@ -288,7 +297,7 @@ export function Lobby() {
               </span>
               <input placeholder="Search packs" value={packFilter} onChange={(e) => setPackFilter(e.target.value)} style={{ width: "100%", paddingLeft: 38 }} />
             </div>
-            <div className="col scroll" style={{ gap: 8, paddingRight: 4, margin: "0 -4px", padding: "2px 4px" }}>
+            <div className="col" style={{ gap: 8, margin: "0 -4px", padding: "2px 4px" }}>
               {shown.map((p) => {
                 const on = s.packIds.includes(p.id);
                 const sp = shared.get(p.id);

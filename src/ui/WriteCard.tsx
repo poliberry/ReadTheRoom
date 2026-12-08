@@ -56,13 +56,13 @@ export function WriteCardModal({ onClose }: { onClose: () => void }) {
         {inGame
           ? "It gets shuffled into this game's deck straight away, so anyone might draw it. It stays in the room for the next game too."
           : "It goes into the deck for the next game in this room."}{" "}
-        You win Card Points at random by winning rounds, and always by winning a game.
+        You earn Card Points when your card wins a round (1-3), when you win a game (2-5), when someone favourites your card (+1), and for every hour you play (+10).
       </p>
       <Seg
         value={kind}
         onChange={(v) => setKind(v as "response" | "prompt")}
         options={[
-          { value: "response", label: `Answer · ${CARD_COST.response} pt` },
+          { value: "response", label: `Answer · ${CARD_COST.response} pts` },
           { value: "prompt", label: `Prompt · ${CARD_COST.prompt} pts` },
         ]}
       />

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { api, ApiError, setTokenProvider, type Me } from "./api";
+import { api, ApiError, clearCache, setTokenProvider, type Me } from "./api";
 
 const SESSION_KEY = "rtr.session";
 const GUEST_KEY = "rtr.guest";
@@ -96,6 +96,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     session = null;
     jwt = null;
     localStorage.removeItem(SESSION_KEY);
+    clearCache();
     set({ status: "signedOut", me: null });
     if (s) await api.signOut(s).catch(() => {});
   },

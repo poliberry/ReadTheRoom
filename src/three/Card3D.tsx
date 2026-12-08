@@ -19,6 +19,7 @@ export interface CardSpec {
   kind: CardKind;
   text: string;
   pick?: number;
+  pack?: string; // name of the card's pack, printed in the footer
   pose: CardPose;
   spawn?: CardPose; // initial pose when first mounted
   spawnFromKey?: string; // start where another (removed) card last was
@@ -33,6 +34,12 @@ export interface CardSpec {
 // last known world transform per key, so re-keyed cards can continue their motion
 // (entries are dropped shortly after a card unmounts)
 const lastPose = new Map<string, { pos: THREE.Vector3; quat: THREE.Quaternion; scale: number }>();
+
+// Settling thresholds: (0.0012 units)^2 of position, ~0.15 degrees of rotation, 0.1% of scale.
+// All well under a pixel at the table's camera distance.
+const SETTLE_POS = 1.5e-6;
+const SETTLE_ROT = 1e-6;
+const SETTLE_SCALE = 1e-3;
 
 const WHITE = new THREE.Color("#fbf8f1");
 const colorCache = new Map<string, THREE.Color>();
@@ -99,12 +106,13 @@ export function Card3D({ spec, hovered, onHover, onClick, onDoubleClick }: Props
   const faceMat = useRef<THREE.MeshStandardMaterial>(null);
   const backMat = useRef<THREE.MeshStandardMaterial>(null);
   const initialized = useRef(false);
+  const wasMoving = useRef(false);
   const camera = useThree((s) => s.camera);
   const invalidate = useThree((s) => s.invalidate);
   const geo = cardGeometry();
   const look = useLook(); // re-render (and re-texture) when the card look changes
-  const key = faceKey(spec.kind, spec.text, spec.pick, spec.narrow);
-  const face = useMemo(() => faceTexture(spec.kind, spec.text, spec.pick, spec.narrow), [key]);
+  const key = faceKey(spec.kind, spec.text, spec.pick, spec.narrow, spec.pack);
+  const face = useMemo(() => faceTexture(spec.kind, spec.text, spec.pick, spec.narrow, spec.pack), [key]);
   useEffect(() => {
     retainFace(key);
     return () => releaseFace(key);
@@ -163,17 +171,22 @@ export function Card3D({ spec, hovered, onHover, onClick, onDoubleClick }: Props
       }
     }
 
-    const k = 1 - Math.exp(-9 * Math.min(dt, 0.1));
+    // The table only renders while something moves, so R3F's delta for the first frame after a
+    // pause is the whole idle gap. Start each animation with one normal frame's step instead of a
+    // jump; once moving, follow real time (up to 1/4s) so slow machines don't play in slow motion.
+    const step = wasMoving.current ? Math.min(dt, 0.25) : Math.min(dt, 1 / 60);
+    const k = 1 - Math.exp(-9 * step);
     let moving = false;
-    if (g.position.distanceToSquared(targetPos.current) > 1e-7) {
+    // settle once the remaining motion is well under a pixel, rather than rendering invisible frames
+    if (g.position.distanceToSquared(targetPos.current) > SETTLE_POS) {
       g.position.lerp(targetPos.current, k);
       moving = true;
     } else g.position.copy(targetPos.current);
-    if (1 - Math.abs(g.quaternion.dot(targetQuat.current)) > 1e-7) {
+    if (1 - Math.abs(g.quaternion.dot(targetQuat.current)) > SETTLE_ROT) {
       g.quaternion.slerp(targetQuat.current, k);
       moving = true;
     } else g.quaternion.copy(targetQuat.current);
-    if (Math.abs(g.scale.x - scale) > 1e-4) {
+    if (Math.abs(g.scale.x - scale) > SETTLE_SCALE) {
       g.scale.setScalar(THREE.MathUtils.lerp(g.scale.x, scale, k));
       moving = true;
     } else g.scale.setScalar(scale);
@@ -196,6 +209,7 @@ export function Card3D({ spec, hovered, onHover, onClick, onDoubleClick }: Props
       gm.visible = gm.opacity > 0.01;
       gm.color.copy(glow ? toColor(glow) : WHITE);
     }
+    wasMoving.current = moving;
     if (moving) invalidate();
 
     let lp = lastPose.get(spec.key);

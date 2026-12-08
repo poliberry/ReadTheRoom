@@ -1,7 +1,12 @@
 import {
   addPlayer,
+  applyBotPlan,
+  botBrainFailed,
+  claimBotWork,
   createGame,
+  favourite,
   judge,
+  react,
   choosePrompt,
   sharePack,
   unsharePack,
@@ -16,6 +21,7 @@ import {
 } from "../../shared/engine";
 import type { GameSettings, GameState, PackData } from "../../shared/types";
 import { useGame, type Controller } from "./store";
+import { api, ApiError } from "../lib/api";
 
 /** Local game against bots. The engine runs entirely in the client. */
 export function startOfflineGame(opts: {
@@ -46,8 +52,27 @@ export function startOfflineGame(opts: {
     });
   };
 
+  // Smarter bots: ask the server's free model, with the engine's normal moves as the fallback.
+  let brainOff = false;
+  const think = () => {
+    if (brainOff) return false;
+    const work = claimBotWork(s);
+    if (!work) return false;
+    api
+      .botThink(work)
+      .then((r) => applyBotPlan(s, work.key, r.plan))
+      .catch((e) => {
+        // not set up on the server (or an older server), or rate limited: stop asking for this game
+        if (e instanceof ApiError && [404, 429, 503].includes(e.status)) brainOff = true;
+        botBrainFailed(s, work.key);
+      })
+      .finally(publish);
+    return true;
+  };
+
   const timer = window.setInterval(() => {
-    if (tick(s)) publish();
+    const ticked = tick(s);
+    if (think() || ticked) publish();
   }, 200);
 
   const wrap = (fn: () => void) => async () => {
@@ -64,6 +89,8 @@ export function startOfflineGame(opts: {
       wrap(() => sharePack(s, meId, { id: p.id, name: p.name, isPublic: p.isPublic, promptCount: p.promptCount, responseCount: p.responseCount }))(),
     unsharePack: async (id) => wrap(() => unsharePack(s, meId, id))(),
     writeCard: async (kind, text) => wrap(() => writeCard(s, meId, kind, text))(),
+    react: async (index, emoji) => wrap(() => react(s, meId, index, emoji))(),
+    favourite: async (index) => wrap(() => favourite(s, meId, index))(),
     start: async () => {
       const packs = await opts.loadPacks(s.settings.packIds);
       startGame(s, meId, packs);
