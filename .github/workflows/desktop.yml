@@ -31,7 +31,7 @@ jobs:
       id: ${{ steps.release.outputs.id }}
       tag: ${{ steps.release.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - id: release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -45,9 +45,9 @@ jobs:
           ID=$(find_id)
           if [ -z "$ID" ]; then
             # New version: start as a draft so nobody downloads a half-uploaded release.
-            gh release create "$TAG" --repo "$REPO" --draft --target "$GITHUB_SHA" \
-              --title "Read The Room $TAG" --generate-notes
-            ID=$(find_id)
+            # Take the id from the create response: the list endpoint can lag behind.
+            ID=$(gh api -X POST "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
+              -f name="Read The Room $TAG" -F draft=true -F generate_release_notes=true --jq .id)
           elif gh api "repos/$REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
             # Same version, new commit: point the tag at what we're about to build.
             gh api -X PATCH "repos/$REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
@@ -55,6 +55,7 @@ jobs:
             # Still a draft from an earlier run, so the tag doesn't exist yet.
             gh api -X PATCH "repos/$REPO/releases/$ID" -f target_commitish="$GITHUB_SHA" >/dev/null
           fi
+          if [ -z "$ID" ]; then echo "::error::Could not find or create release $TAG"; exit 1; fi
           echo "Release $TAG ($ID) at $GITHUB_SHA"
           echo "id=$ID" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -75,7 +76,7 @@ jobs:
             args: ""
     runs-on: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Linux system dependencies
         if: matrix.platform == 'ubuntu-22.04'
@@ -83,7 +84,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
