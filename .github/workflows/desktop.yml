@@ -1,18 +1,66 @@
 name: Desktop builds
 
-# Builds Windows (.msi/.exe), macOS (.dmg, Apple Silicon + Intel) and Linux (.AppImage/.deb).
-# Push a tag like v0.1.0 to publish a draft GitHub release with all installers attached;
-# any other run uploads the installers as workflow artifacts.
+# Every push to main builds Windows (.msi/.exe), macOS (.dmg, Apple Silicon + Intel)
+# and Linux (.AppImage/.deb) and publishes them as a GitHub release named after the
+# version in src-tauri/tauri.conf.json. No tags to push by hand:
+#   - bump the version  -> a new release (v0.2.0, ...)
+#   - same version      -> the existing release gets fresh installers and its tag
+#                          moves to the new commit
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "screenshots/**"
+      - "server/**"
+      - ".github/workflows/server.yml"
   workflow_dispatch:
 
 permissions:
   contents: write
 
+# A newer push replaces a build that's still running.
+concurrency:
+  group: desktop-release
+  cancel-in-progress: true
+
 jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.release.outputs.id }}
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          TAG="v$VERSION"
+          find_id() {
+            gh api "repos/$REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n1
+          }
+          ID=$(find_id)
+          if [ -z "$ID" ]; then
+            # New version: start as a draft so nobody downloads a half-uploaded release.
+            gh release create "$TAG" --repo "$REPO" --draft --target "$GITHUB_SHA" \
+              --title "Read The Room $TAG" --generate-notes
+            ID=$(find_id)
+          elif gh api "repos/$REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            # Same version, new commit: point the tag at what we're about to build.
+            gh api -X PATCH "repos/$REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          else
+            # Still a draft from an earlier run, so the tag doesn't exist yet.
+            gh api -X PATCH "repos/$REPO/releases/$ID" -f target_commitish="$GITHUB_SHA" >/dev/null
+          fi
+          echo "Release $TAG ($ID) at $GITHUB_SHA"
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: release
     strategy:
       fail-fast: false
       matrix:
@@ -50,27 +98,23 @@ jobs:
 
       - run: npm ci
 
+      # Builds the installers and uploads them to the release, replacing any
+      # files with the same name from an earlier build of this version.
       - uses: tauri-apps/tauri-action@v0
-        id: tauri
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Optional API override baked into the build (defaults to the Neon function URL).
           VITE_API_URL: ${{ vars.VITE_API_URL }}
         with:
-          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
-          releaseName: "Read The Room ${{ github.ref_name }}"
-          releaseDraft: true
+          releaseId: ${{ needs.release.outputs.id }}
           args: ${{ matrix.args }}
 
-      - name: Upload installers
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: read-the-room-${{ matrix.platform }}-${{ strategy.job-index }}
-          path: |
-            src-tauri/target/**/release/bundle/**/*.AppImage
-            src-tauri/target/**/release/bundle/**/*.deb
-            src-tauri/target/**/release/bundle/**/*.dmg
-            src-tauri/target/**/release/bundle/**/*.msi
-            src-tauri/target/**/release/bundle/**/*.exe
-          if-no-files-found: ignore
+  publish:
+    needs: [release, build]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api -X PATCH "repos/${{ github.repository }}/releases/${{ needs.release.outputs.id }}" \
+            -F draft=false -f make_latest=true --jq '"Published " + .tag_name + ": " + .html_url'
