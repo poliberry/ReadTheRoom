@@ -179,7 +179,7 @@ export function PackEditor() {
         )}
         <div className="grow" />
         <span style={{ color: problems.length ? "var(--muted-2)" : "#7fd39a", fontWeight: 700, fontSize: 13 }}>
-          {problems.length ? problems.join(" · ") : `${draft.prompts.length} prompts · ${draft.responses.length} answers`}
+          {problems.length ? problems.join(" · ") : `${plural(draft.prompts.length, "prompt")} · ${plural(draft.responses.length, "answer")}`}
         </span>
         <button className="btn primary" disabled={saving || problems.length > 0} onClick={save}>
           {saving ? "Saving…" : draft.isPublic ? "Publish pack" : "Save pack"}
@@ -305,7 +305,7 @@ function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (r:
   return (
     <Modal onClose={onClose} title="Import cards" eyebrow="JSON or plain text" wide>
       <p className="muted" style={{ margin: "-4px 0 14px", fontSize: 14, fontWeight: 600, lineHeight: 1.5 }}>
-        Paste this app's pack JSON, the common <code>{`{ "black": [...], "white": [...] }`}</code> format, or plain text with one card per line. Lines with <b>_</b> or ending in <b>?</b> become prompts. Only import cards you have the right to share.
+        Paste pack JSON (<code>{`{ "black": [...], "white": [...] }`}</code> works) or plain text, one card per line. Lines with <b>_</b> or a <b>?</b> at the end become prompts. Only import cards you're allowed to share.
       </p>
       <textarea rows={9} value={text} onChange={(e) => (setText(e.target.value), setErr(null))} placeholder={"What's that smell?\nI got fired for _.\nA lukewarm pizza pocket."} style={{ fontSize: 14 }} />
       <div className="row" style={{ marginTop: 14 }}>
@@ -323,7 +323,7 @@ function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (r:
           />
         </label>
         <span className="muted num" style={{ fontWeight: 700, fontSize: 13 }}>
-          {preview ? `${preview.prompts.length} prompts · ${preview.responses.length} answers found` : ""}
+          {preview ? `Found ${plural(preview.prompts.length, "prompt")} and ${plural(preview.responses.length, "answer")}` : ""}
         </span>
         <div className="grow" />
         {err && <span className="error">{err}</span>}
@@ -349,3 +349,5 @@ function ImportModal({ onClose, onImport }: { onClose: () => void; onImport: (r:
     </Modal>
   );
 }
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
