@@ -1,0 +1,144 @@
+import { create } from "zustand";
+import { api, ApiError, setTokenProvider, type Me } from "./api";
+
+const SESSION_KEY = "rtr.session";
+const GUEST_KEY = "rtr.guest";
+
+export interface GuestProfile {
+  name: string;
+  avatar: number;
+}
+
+interface AuthState {
+  status: "loading" | "signedOut" | "signedIn" | "guest";
+  me: Me | null;
+  guest: GuestProfile;
+  signIn(email: string, password: string): Promise<void>;
+  signUp(email: string, password: string, name: string): Promise<void>;
+  signOut(): Promise<void>;
+  playAsGuest(name: string): void;
+  refreshMe(): Promise<void>;
+  updateProfile(patch: { name?: string; avatar?: number }): Promise<void>;
+}
+
+let session: string | null = localStorage.getItem(SESSION_KEY);
+let jwt: { token: string; exp: number } | null = null;
+let inflight: Promise<string | null> | null = null;
+
+function decodeExp(token: string): number {
+  try {
+    const payload = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return (payload.exp ?? 0) * 1000;
+  } catch {
+    return Date.now() + 5 * 60_000;
+  }
+}
+
+async function getToken(): Promise<string | null> {
+  if (!session) return null;
+  if (jwt && jwt.exp - Date.now() > 60_000) return jwt.token;
+  inflight ??= api
+    .refresh(session)
+    .then((r) => {
+      jwt = { token: r.jwt, exp: decodeExp(r.jwt) };
+      return r.jwt;
+    })
+    .catch((e) => {
+      if (e instanceof ApiError && e.status === 401) {
+        session = null;
+        localStorage.removeItem(SESSION_KEY);
+        useAuth.setState({ status: "signedOut", me: null });
+      }
+      return null;
+    })
+    .finally(() => (inflight = null));
+  return inflight;
+}
+setTokenProvider(getToken);
+
+function loadGuest(): GuestProfile {
+  try {
+    const g = JSON.parse(localStorage.getItem(GUEST_KEY) ?? "");
+    if (g?.name) return g;
+  } catch {
+    /* ignore */
+  }
+  return { name: "", avatar: Math.floor(Math.random() * 12) };
+}
+
+export const useAuth = create<AuthState>((set, get) => ({
+  status: "loading",
+  me: null,
+  guest: loadGuest(),
+
+  async signIn(email, password) {
+    const r = await api.signIn(email.trim(), password);
+    session = r.session ?? null;
+    jwt = { token: r.jwt, exp: decodeExp(r.jwt) };
+    if (session) localStorage.setItem(SESSION_KEY, session);
+    await get().refreshMe();
+  },
+
+  async signUp(email, password, name) {
+    const r = await api.signUp(email.trim(), password, name.trim());
+    session = r.session ?? null;
+    jwt = { token: r.jwt, exp: decodeExp(r.jwt) };
+    if (session) localStorage.setItem(SESSION_KEY, session);
+    await get().refreshMe();
+  },
+
+  async signOut() {
+    const s = session;
+    session = null;
+    jwt = null;
+    localStorage.removeItem(SESSION_KEY);
+    set({ status: "signedOut", me: null });
+    if (s) await api.signOut(s).catch(() => {});
+  },
+
+  playAsGuest(name) {
+    const guest = { ...get().guest, name: name.trim() || "Guest" };
+    localStorage.setItem(GUEST_KEY, JSON.stringify(guest));
+    set({ guest, status: "guest" });
+  },
+
+  async refreshMe() {
+    const me = await api.me();
+    set({ me, status: "signedIn" });
+  },
+
+  async updateProfile(patch) {
+    if (get().status === "signedIn") {
+      await api.updateMe(patch);
+      await get().refreshMe();
+    } else {
+      const guest = { ...get().guest, ...patch } as GuestProfile;
+      localStorage.setItem(GUEST_KEY, JSON.stringify(guest));
+      set({ guest });
+    }
+  },
+}));
+
+/** Restore a saved session on startup. */
+export async function bootstrapAuth() {
+  if (!session) {
+    useAuth.setState({ status: "signedOut" });
+    return;
+  }
+  try {
+    await useAuth.getState().refreshMe();
+  } catch {
+    // offline or expired: fall back to sign-in screen (session kept if it was just a network error)
+    useAuth.setState({ status: session ? "signedOut" : "signedOut" });
+  }
+}
+
+export function displayName() {
+  const s = useAuth.getState();
+  return s.me?.name ?? s.guest.name ?? "You";
+}
+
+export function displayAvatar() {
+  const s = useAuth.getState();
+  return s.me?.avatar ?? s.guest.avatar ?? 0;
+}

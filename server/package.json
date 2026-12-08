@@ -1,0 +1,24 @@
+{
+  "name": "readtheroom-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@neon/functions": "^0.11.0",
+    "@neon/realtime": "^0.2.3",
+    "hono": "^4.13.24",
+    "jose": "^6.3.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "esbuild": "^0.28.2",
+    "https-proxy-agent": "^9.1.0",
+    "typescript": "^7.0.2",
+    "ws": "^8.23.1"
+  }
+}

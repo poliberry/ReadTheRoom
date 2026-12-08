@@ -1,0 +1,85 @@
+# Read The Room
+
+A fill-in-the-blank party card game for desktop. One player is the judge and flips a prompt card. Everyone else plays their funniest answer from their hand, and the judge picks a winner. Play offline against bots or online with friends, and write your own card packs.
+
+![Main menu](screenshots/04-home.jpg)
+
+Built with **Tauri 2 + React 19 + three.js** (via @react-three/fiber). The backend runs entirely on **Neon**: Postgres, Neon Auth, Neon Functions and Neon Realtime.
+
+## Features
+
+- A 3D card table: your hand fans along the bottom, the prompt is dealt from its deck, and answers land face down in a pile before being flipped for the judge.
+- Offline games against bots, plus online rooms (private with a code, or public with quick match and a room browser).
+- Two original card packs (`shared/packs/`), a pack workshop for writing and publishing your own, and import of the common `{ "black": [...], "white": [...] }` JSON format or plain text.
+- Accounts with stats (games, wins, rounds won). Guests can play offline.
+- Settings for audio (volume, music, mute), graphics (quality, fullscreen, reduced motion) and gameplay (double-click to play, tips, confirm on leave). Keyboard shortcuts: `1`–`9` to select a card, `Enter` to play or crown, `Esc` for the pause menu.
+- Procedural music for the pause menu and the lobby, between rounds and the results screen. Card sounds are synthesized too, so the game ships with no audio files.
+
+## Project layout
+
+```
+src/            React app (screens, HUD, three.js table, audio)
+  three/        table scene, card meshes, canvas-drawn card textures, layout
+  screens/      Auth, Home, Lobby, Game (HUD), Packs, PackEditor, Rooms, Overlays
+  game/         offline controller (local engine + bots) and online controller
+shared/         rules engine used by both the client (offline) and server (online)
+server/         Hono API deployed as a Neon Function
+src-tauri/      desktop shell
+```
+
+### Backend
+
+| Piece | What it does |
+| --- | --- |
+| Neon Postgres | `profiles`, `packs`, `pack_cards`, `rooms`, `room_views`, `room_members`, `room_hands` (see `server/schema.sql`) |
+| Neon Auth | Email + password accounts. The API proxies sign-in, so the desktop webview never needs third-party cookies. It keeps an opaque session and trades it for short-lived JWTs. |
+| Neon Functions | `server/src/index.ts`: packs, rooms, game actions. Game state is authoritative on the server and uses the same engine as offline play. |
+| Neon Realtime | Clients subscribe to their room's public view with live queries, and fall back to polling if the socket drops. |
+
+Your hand is only ever returned to you. Other players' cards stay hidden until the judging phase.
+
+## Development
+
+```bash
+npm install
+npm run tauri dev       # desktop app with hot reload
+npm run dev             # or just the web build at http://localhost:1420
+```
+
+The client uses the hosted API by default. To point it somewhere else, set `VITE_API_URL`.
+
+### Server
+
+```bash
+cd server
+npm install
+npm run build                           # bundles to server/dist/index.mjs
+DEPLOY_TOKEN=... node deploy.mjs        # uploads to the Neon Function loader
+node test/e2e.mjs                       # end-to-end test against the live API
+```
+
+The Neon Function (`server/loader/index.mjs`) is a small loader that runs the latest uploaded bundle. That keeps deploys fast and avoids function size limits.
+
+## Building installers
+
+```bash
+npm run tauri build
+```
+
+CI does this for every platform. Push a tag like `v0.1.0`, and `.github/workflows/desktop.yml` builds:
+
+- **Windows**: `.msi` and NSIS `.exe`
+- **macOS**: `.dmg` for Apple Silicon and Intel
+- **Linux**: `.AppImage` and `.deb`
+
+The installers are attached to a draft GitHub release. Running the workflow by hand uploads them as artifacts instead. Linux builds need `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`, `librsvg2-dev` and `patchelf`.
+
+`.github/workflows/server.yml` redeploys the API whenever `server/` or `shared/` changes on `main`. It needs a `DEPLOY_TOKEN` repository secret.
+
+## Card content
+
+The bundled packs are original writing. Imported or user-made packs are the responsibility of whoever publishes them. Only publish cards you have the right to share.
+
+## Screenshots
+
+All screenshots are in [`screenshots/`](screenshots).

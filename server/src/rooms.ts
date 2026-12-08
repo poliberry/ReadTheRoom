@@ -1,0 +1,349 @@
+import type pg from "pg";
+import { HTTPException } from "hono/http-exception";
+import { createRealtime, rawSql } from "@neon/realtime/server";
+import * as engine from "../../shared/engine";
+import type { GameSettings, GameState, PublicView, ResponseCard, RoomInfo } from "../../shared/types";
+import { loadPackData, pool, tx } from "./db";
+import type { AuthUser } from "./auth";
+
+const STALE_SECONDS = 45; // a member who hasn't pinged for this long is shown as disconnected
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+let rt: ReturnType<typeof createRealtime> | null = null;
+function realtime() {
+  if (!process.env.NEON_REALTIME_SECRET) return null;
+  rt ??= createRealtime({ secret: process.env.NEON_REALTIME_SECRET, db: process.env.NEON_DATABASE_NAME ?? "neondb" });
+  return rt;
+}
+
+export interface Snapshot {
+  room: { id: string; code: string; isPublic: boolean };
+  view: PublicView;
+  hand: ResponseCard[];
+  submitted: ResponseCard[];
+}
+
+function makeCode() {
+  let s = "";
+  for (let i = 0; i < 5; i++) s += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+  return s;
+}
+
+function asGameError<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (e) {
+    if (e instanceof engine.GameError) throw new HTTPException(400, { message: e.message });
+    throw e;
+  }
+}
+
+async function profileOf(c: pg.PoolClient | pg.Pool, user: AuthUser) {
+  const { rows } = await c.query(
+    `INSERT INTO profiles (user_id, name) VALUES ($1, $2)
+     ON CONFLICT (user_id) DO UPDATE SET updated_at = profiles.updated_at
+     RETURNING name, avatar`,
+    [user.id, user.name],
+  );
+  return rows[0] as { name: string; avatar: number };
+}
+
+async function packNames(c: pg.PoolClient, ids: string[]) {
+  const { rows } = await c.query("SELECT name FROM packs WHERE id = ANY($1::text[])", [ids]);
+  return rows.map((r) => r.name as string);
+}
+
+const hostIsHuman = (s: GameState) => !!s.players.find((p) => p.id === s.hostId && !p.isBot);
+
+/** Write the room state plus its public/private projections. */
+async function persist(c: pg.PoolClient, roomId: string, s: GameState) {
+  const view = engine.toPublicView(s);
+  await c.query(
+    `UPDATE rooms SET state = $2, version = $3, status = $4, player_count = $5, host_id = coalesce($6::uuid, host_id),
+       max_players = $7, updated_at = now() WHERE id = $1`,
+    [roomId, JSON.stringify(s), s.version, s.phase, s.players.length, hostIsHuman(s) ? s.hostId : null, s.settings.maxPlayers],
+  );
+  await c.query(
+    `INSERT INTO room_views (room_id, version, view) VALUES ($1, $2, $3)
+     ON CONFLICT (room_id) DO UPDATE SET version = EXCLUDED.version, view = EXCLUDED.view`,
+    [roomId, s.version, JSON.stringify(view)],
+  );
+  const humans = s.players.filter((p) => !p.isBot);
+  if (humans.length) {
+    await c.query(
+      `INSERT INTO room_hands (room_id, user_id, version, cards, submitted)
+       SELECT $1, u.id::uuid, $2, u.cards, u.submitted
+       FROM jsonb_to_recordset($3::jsonb) AS u(id text, cards jsonb, submitted jsonb)
+       ON CONFLICT (room_id, user_id) DO UPDATE SET version = EXCLUDED.version, cards = EXCLUDED.cards, submitted = EXCLUDED.submitted
+       WHERE room_hands.cards IS DISTINCT FROM EXCLUDED.cards OR room_hands.submitted IS DISTINCT FROM EXCLUDED.submitted`,
+      [
+        roomId,
+        s.version,
+        JSON.stringify(humans.map((p) => ({ id: p.id, cards: s.hands[p.id] ?? [], submitted: s.submissions[p.id] ?? [] }))),
+      ],
+    );
+  }
+}
+
+async function recordGameOver(c: pg.PoolClient, s: GameState) {
+  const humans = s.players.filter((p) => !p.isBot);
+  for (const p of humans) {
+    await c.query(
+      `UPDATE profiles SET games_played = games_played + 1, games_won = games_won + $2,
+         rounds_won = rounds_won + $3, updated_at = now() WHERE user_id = $1`,
+      [p.id, p.id === s.gameWinnerId ? 1 : 0, p.score],
+    );
+  }
+}
+
+/**
+ * Lock the room row, apply `fn` to its state, persist if anything changed.
+ * Also refreshes presence for `userId` and marks stale members as disconnected.
+ */
+export async function mutate(
+  roomId: string,
+  userId: string | null,
+  fn: (s: GameState, c: pg.PoolClient) => Promise<void> | void,
+  opts: { requireMember?: boolean } = { requireMember: true },
+): Promise<GameState> {
+  return tx(async (c) => {
+    const { rows } = await c.query("SELECT state FROM rooms WHERE id = $1 FOR UPDATE", [roomId]);
+    if (!rows[0]) throw new HTTPException(404, { message: "That room no longer exists." });
+    const s = rows[0].state as GameState;
+    s.botTimers ??= {};
+    const before = s.version;
+    const prevPhase = s.phase;
+
+    if (userId) {
+      const m = await c.query(
+        "UPDATE room_members SET last_seen = now() WHERE room_id = $1 AND user_id = $2 RETURNING user_id",
+        [roomId, userId],
+      );
+      if (opts.requireMember && !m.rows[0]) throw new HTTPException(403, { message: "You're not in this room." });
+      if (m.rows[0]) engine.setConnected(s, userId, true);
+    }
+    // presence
+    const { rows: stale } = await c.query(
+      `SELECT user_id::text AS id, last_seen < now() - make_interval(secs => $2) AS stale FROM room_members WHERE room_id = $1`,
+      [roomId, STALE_SECONDS],
+    );
+    for (const r of stale) engine.setConnected(s, r.id, !r.stale);
+
+    await fn(s, c);
+    asGameError(() => engine.tick(s));
+
+    if (s.version !== before) {
+      await persist(c, roomId, s);
+      if (prevPhase !== "gameOver" && s.phase === "gameOver") await recordGameOver(c, s);
+    }
+    return s;
+  });
+}
+
+export async function snapshot(roomId: string, userId: string): Promise<Snapshot> {
+  const { rows } = await pool.query(
+    `SELECT r.id, r.code, r.is_public, r.state FROM rooms r
+     JOIN room_members m ON m.room_id = r.id AND m.user_id = $2 WHERE r.id = $1`,
+    [roomId, userId],
+  );
+  const r = rows[0];
+  if (!r) throw new HTTPException(404, { message: "Room not found or you're not in it." });
+  const s = r.state as GameState;
+  return {
+    room: { id: r.id, code: r.code, isPublic: r.is_public },
+    view: engine.toPublicView(s),
+    hand: s.hands[userId] ?? [],
+    submitted: s.submissions[userId] ?? [],
+  };
+}
+
+/** Leave whatever room the user is currently in (one room at a time). */
+async function leaveAll(user: AuthUser, exceptRoomId?: string) {
+  const { rows } = await pool.query("SELECT room_id FROM room_members WHERE user_id = $1", [user.id]);
+  for (const r of rows) if (r.room_id !== exceptRoomId) await leaveRoom(r.room_id, user);
+}
+
+export async function createRoom(user: AuthUser, body: { isPublic?: boolean; settings?: Partial<GameSettings> }) {
+  await leaveAll(user);
+  const settings = { ...body.settings };
+  const s = engine.createGame(user.id);
+  asGameError(() => engine.updateSettings(s, user.id, settings));
+  // validate packs are visible to this user
+  const packs = await loadPackData(s.settings.packIds, user.id);
+  if (packs.length === 0) throw new HTTPException(400, { message: "Pick at least one pack." });
+  s.settings.packIds = packs.map((p) => p.id);
+
+  return tx(async (c) => {
+    const prof = await profileOf(c, user);
+    engine.addPlayer(s, { id: user.id, name: prof.name, isBot: false, avatar: prof.avatar });
+    let roomId = "";
+    let code = "";
+    for (let attempt = 0; attempt < 8 && !roomId; attempt++) {
+      code = makeCode();
+      const { rows } = await c.query(
+        `INSERT INTO rooms (code, host_id, is_public, state, version, player_count, max_players, pack_names)
+         VALUES ($1, $2, $3, $4, $5, 1, $6, $7) ON CONFLICT (code) DO NOTHING RETURNING id`,
+        [code, user.id, !!body.isPublic, JSON.stringify(s), s.version, s.settings.maxPlayers, await packNames(c, s.settings.packIds)],
+      );
+      roomId = rows[0]?.id ?? "";
+    }
+    if (!roomId) throw new HTTPException(500, { message: "Could not allocate a room code." });
+    await c.query("INSERT INTO room_members (room_id, user_id) VALUES ($1, $2)", [roomId, user.id]);
+    await persist(c, roomId, s);
+    return roomId;
+  });
+}
+
+export async function joinRoom(user: AuthUser, roomId: string) {
+  await leaveAll(user, roomId);
+  await mutate(
+    roomId,
+    user.id,
+    async (s, c) => {
+      const prof = await profileOf(c, user);
+      const existing = engine.getPlayer(s, user.id);
+      if (!existing) {
+        const used = new Set(s.players.map((p) => p.avatar));
+        let avatar = prof.avatar;
+        while (used.has(avatar)) avatar = (avatar + 1) % 12;
+        asGameError(() => engine.addPlayer(s, { id: user.id, name: prof.name, isBot: false, avatar }));
+      }
+      await c.query(
+        `INSERT INTO room_members (room_id, user_id) VALUES ($1, $2)
+         ON CONFLICT (room_id, user_id) DO UPDATE SET last_seen = now()`,
+        [roomId, user.id],
+      );
+      engine.setConnected(s, user.id, true);
+    },
+    { requireMember: false },
+  );
+  return roomId;
+}
+
+export async function roomIdForCode(code: string) {
+  const { rows } = await pool.query("SELECT id FROM rooms WHERE code = $1", [code.trim().toUpperCase()]);
+  if (!rows[0]) throw new HTTPException(404, { message: "No room with that code." });
+  return rows[0].id as string;
+}
+
+export async function leaveRoom(roomId: string, user: AuthUser) {
+  let empty = false;
+  await mutate(
+    roomId,
+    null,
+    async (s, c) => {
+      engine.removePlayer(s, user.id);
+      await c.query("DELETE FROM room_members WHERE room_id = $1 AND user_id = $2", [roomId, user.id]);
+      await c.query("DELETE FROM room_hands WHERE room_id = $1 AND user_id = $2", [roomId, user.id]);
+      empty = !s.players.some((p) => !p.isBot);
+    },
+    { requireMember: false },
+  ).catch((e) => {
+    if (!(e instanceof HTTPException && e.status === 404)) throw e;
+  });
+  if (empty) await pool.query("DELETE FROM rooms WHERE id = $1", [roomId]);
+}
+
+export async function kick(roomId: string, user: AuthUser, targetId: string) {
+  await mutate(roomId, user.id, async (s, c) => {
+    if (s.hostId !== user.id) throw new HTTPException(403, { message: "Only the host can remove players." });
+    if (targetId === user.id) throw new HTTPException(400, { message: "Use Leave instead." });
+    engine.removePlayer(s, targetId);
+    await c.query("DELETE FROM room_members WHERE room_id = $1 AND user_id::text = $2", [roomId, targetId]);
+    await c.query("DELETE FROM room_hands WHERE room_id = $1 AND user_id::text = $2", [roomId, targetId]);
+  });
+}
+
+export async function start(roomId: string, user: AuthUser) {
+  await mutate(roomId, user.id, async (s, c) => {
+    if (s.hostId !== user.id) throw new HTTPException(403, { message: "Only the host can start the game." });
+    const packs = await loadPackData(s.settings.packIds, user.id);
+    asGameError(() => engine.startGame(s, user.id, packs));
+    await c.query("UPDATE packs SET play_count = play_count + 1 WHERE id = ANY($1::text[])", [packs.map((p) => p.id)]);
+  });
+}
+
+export async function updateSettings(roomId: string, user: AuthUser, patch: Partial<GameSettings> & { isPublic?: boolean }) {
+  await mutate(roomId, user.id, async (s, c) => {
+    const { isPublic, ...rest } = patch;
+    asGameError(() => engine.updateSettings(s, user.id, rest));
+    if (rest.packIds) {
+      const packs = await loadPackData(s.settings.packIds, user.id);
+      if (!packs.length) throw new HTTPException(400, { message: "Pick at least one pack." });
+      s.settings.packIds = packs.map((p) => p.id);
+      await c.query("UPDATE rooms SET pack_names = $2 WHERE id = $1", [roomId, packs.map((p) => p.name)]);
+    }
+    if (typeof isPublic === "boolean") await c.query("UPDATE rooms SET is_public = $2 WHERE id = $1", [roomId, isPublic]);
+  });
+}
+
+export const actions = {
+  submit: (roomId: string, user: AuthUser, cardIds: string[]) =>
+    mutate(roomId, user.id, (s) => asGameError(() => engine.submit(s, user.id, cardIds))),
+  judge: (roomId: string, user: AuthUser, index: number) =>
+    mutate(roomId, user.id, (s) => asGameError(() => engine.judge(s, user.id, Number(index)))),
+  addBot: (roomId: string, user: AuthUser) =>
+    mutate(roomId, user.id, (s) => {
+      if (s.hostId !== user.id) throw new HTTPException(403, { message: "Only the host can add bots." });
+      asGameError(() => engine.addPlayer(s, engine.makeBot(s)));
+    }),
+  tick: (roomId: string, user: AuthUser) => mutate(roomId, user.id, () => {}),
+};
+
+export async function listPublicRooms(): Promise<RoomInfo[]> {
+  const { rows } = await pool.query(
+    `SELECT r.id, r.code, r.is_public, r.host_id, r.player_count, r.max_players, r.status, r.pack_names,
+            coalesce(p.name, 'Someone') AS host_name
+     FROM rooms r LEFT JOIN profiles p ON p.user_id = r.host_id
+     WHERE r.is_public AND r.updated_at > now() - interval '30 minutes' AND r.player_count < r.max_players
+     ORDER BY (r.status = 'lobby') DESC, r.updated_at DESC LIMIT 50`,
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    code: r.code,
+    isPublic: r.is_public,
+    hostId: r.host_id,
+    hostName: r.host_name,
+    playerCount: r.player_count,
+    maxPlayers: r.max_players,
+    status: r.status,
+    packNames: r.pack_names,
+  }));
+}
+
+export async function quickMatch(user: AuthUser) {
+  const { rows } = await pool.query(
+    `SELECT id FROM rooms WHERE is_public AND status = 'lobby' AND player_count < max_players
+       AND updated_at > now() - interval '10 minutes'
+     ORDER BY player_count DESC, updated_at DESC LIMIT 1`,
+  );
+  if (rows[0]) return joinRoom(user, rows[0].id);
+  return createRoom(user, { isPublic: true, settings: { packIds: ["base"] } });
+}
+
+export async function currentRoom(user: AuthUser): Promise<string | null> {
+  const { rows } = await pool.query(
+    "SELECT room_id FROM room_members WHERE user_id = $1 ORDER BY joined_at DESC LIMIT 1",
+    [user.id],
+  );
+  return rows[0]?.room_id ?? null;
+}
+
+/** Seal the per-user live query: public room view + this user's hand, gated on membership. */
+export async function sealLive(roomId: string, user: AuthUser) {
+  const r = realtime();
+  if (!r) return null;
+  const query = rawSql<{ version: number; view: PublicView; cards: ResponseCard[] | null; submitted: ResponseCard[] | null }>(
+    `SELECT v.version, v.view, h.cards, h.submitted
+       FROM room_views v
+       JOIN room_members m ON m.room_id = v.room_id AND m.user_id = $2::uuid
+       LEFT JOIN room_hands h ON h.room_id = v.room_id AND h.user_id = $2::uuid
+      WHERE v.room_id = $1::uuid`,
+    [roomId, user.id],
+  );
+  return r.seal({ query });
+}
+
+export async function cleanupStaleRooms() {
+  await pool.query("DELETE FROM rooms WHERE updated_at < now() - interval '6 hours'");
+}

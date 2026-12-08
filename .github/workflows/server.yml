@@ -1,0 +1,34 @@
+name: Deploy API
+
+# Bundles server/ and uploads it to the Neon Function loader.
+# Needs the repository secret DEPLOY_TOKEN (the token the loader was configured with).
+on:
+  push:
+    branches: [main]
+    paths: ["server/**", "shared/**", ".github/workflows/server.yml"]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - run: npm run typecheck
+        working-directory: server
+      - run: npm run build
+        working-directory: server
+      - name: Upload to Neon
+        working-directory: server
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          if [ -z "$DEPLOY_TOKEN" ]; then echo "DEPLOY_TOKEN secret not set; skipping deploy"; exit 0; fi
+          node deploy.mjs
