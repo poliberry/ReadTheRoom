@@ -432,9 +432,7 @@ function PauseMenu({ online, onResume, onSettings, onHelp, onLeave }: { online: 
           <div className="display" style={{ fontSize: 64, color: "var(--card)" }}>
             Paused
           </div>
-          <div style={{ color: "var(--muted-2)", fontWeight: 700, fontSize: 13, marginTop: 6 }}>
-            {online ? "The game keeps going while you're here" : "Game paused"}
-          </div>
+          {online && <div style={{ color: "var(--muted-2)", fontWeight: 700, fontSize: 13, marginTop: 6 }}>Other players keep playing</div>}
         </div>
         {item("play", "Resume", onResume, "primary")}
         {item("gear", "Settings", onSettings)}
