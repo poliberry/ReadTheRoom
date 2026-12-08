@@ -66,13 +66,15 @@ The Neon Function (`server/loader/index.mjs`) is a small loader that runs the la
 npm run tauri build
 ```
 
-CI does this for every platform. Push a tag like `v0.1.0`, and `.github/workflows/desktop.yml` builds:
+CI does this for every platform. Every push to `main` runs `.github/workflows/desktop.yml`, which builds:
 
 - **Windows**: `.msi` and NSIS `.exe`
 - **macOS**: `.dmg` for Apple Silicon and Intel
 - **Linux**: `.AppImage` and `.deb`
 
-The installers are attached to a draft GitHub release. Running the workflow by hand uploads them as artifacts instead. Linux builds need `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`, `librsvg2-dev` and `patchelf`.
+and publishes them as a GitHub release named after the version in `src-tauri/tauri.conf.json`. There's no tag to push. Bump the version to cut a new release. A push without a bump rebuilds the installers on the current release. Pushes that only touch docs, screenshots or `server/` don't trigger a build.
+
+Linux builds need `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`, `librsvg2-dev` and `patchelf`.
 
 `.github/workflows/server.yml` redeploys the API whenever `server/` or `shared/` changes on `main`. It needs a `DEPLOY_TOKEN` repository secret.
 
