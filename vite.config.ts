@@ -37,8 +37,10 @@ function packIndex() {
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  // Relative asset paths, so the web build works from any sub-path (e.g. GitHub Pages).
-  base: "./",
+  // Relative asset paths by default (the desktop app loads from its own scheme). The GitHub Pages build
+  // passes an absolute base (WEB_BASE=/ReadTheRoom/) so the manifest, icons and the 404.html
+  // fallback resolve correctly from any URL on the site.
+  base: process.env.WEB_BASE || "./",
   build: {
     chunkSizeWarningLimit: 1200,
     rollupOptions: {
