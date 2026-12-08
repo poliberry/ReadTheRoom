@@ -1,3 +1,4 @@
+import type { BotPlan, BotWork } from "../../shared/bots";
 import type { GameSettings, PackData, PackSummary, PublicView, ResponseCard, RoomInfo } from "../../shared/types";
 
 export const API_URL = (import.meta.env.VITE_API_URL || "https://br-dry-rain-be5eamp4-api.compute.c-9.us-east-2.aws.neon.tech").replace(/\/$/, "");
@@ -95,6 +96,9 @@ export const api = {
   refresh: (session: string) => request<AuthResult>("/auth/token", { method: "POST", body: { session }, auth: false }),
   signOut: (session: string) => request("/auth/sign-out", { method: "POST", body: { session }, auth: false }),
 
+  /** Smarter bots for offline games: ask the server's free model what the bots should do. */
+  botThink: (work: BotWork) => request<{ plan: BotPlan }>("/bots/think", { method: "POST", body: work, auth: false }),
+
   me: () => request<Me>("/me"),
   updateMe: (patch: { name?: string; avatar?: number }) => request("/me", { method: "PUT", body: patch }),
   setPhoto: (data: string) => request<{ photo: string }>("/me/photo", { method: "PUT", body: { data } }),
@@ -102,13 +106,13 @@ export const api = {
   addCardPoints: (delta: number) => request<{ cardPoints: number }>("/me/card-points", { method: "POST", body: { delta } }),
 
   listPacks: (scope: "public" | "mine", q = "") =>
-    request<PackSummary[]>(`/packs?scope=${scope}&q=${encodeURIComponent(q)}`),
+    remember(packsKey(scope, q), request<PackSummary[]>(`/packs?scope=${scope}&q=${encodeURIComponent(q)}`)),
   getPack: (id: string) => request<PackData>(`/packs/${encodeURIComponent(id)}`),
-  createPack: (p: PackInput) => request<PackSummary>("/packs", { method: "POST", body: p }),
-  updatePack: (id: string, p: PackInput) => request<PackSummary>(`/packs/${encodeURIComponent(id)}`, { method: "PUT", body: p }),
-  deletePack: (id: string) => request(`/packs/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  createPack: (p: PackInput) => forgetPacks(request<PackSummary>("/packs", { method: "POST", body: p })),
+  updatePack: (id: string, p: PackInput) => forgetPacks(request<PackSummary>(`/packs/${encodeURIComponent(id)}`, { method: "PUT", body: p })),
+  deletePack: (id: string) => forgetPacks(request(`/packs/${encodeURIComponent(id)}`, { method: "DELETE" })),
 
-  listRooms: () => request<RoomInfo[]>("/rooms"),
+  listRooms: () => remember("rooms", request<RoomInfo[]>("/rooms")),
   createRoom: (isPublic: boolean, settings: Partial<GameSettings>) => post<Snapshot>("/rooms", { isPublic, settings }),
   joinRoom: (code: string) => post<Snapshot>("/rooms/join", { code }),
   joinRoomById: (roomId: string) => post<Snapshot>("/rooms/join", { roomId }),
@@ -120,4 +124,28 @@ export const api = {
 };
 
 /** Full URL for a player photo: API paths (/photos/...) get the API host; data: URLs pass through. */
+// ---------------------------------------------------------------- last-known results
+// Lists (packs, open rooms) are shown straight away from the last response while a fresh copy loads,
+// so moving between screens never waits on the network.
+const lastResult = new Map<string, unknown>();
+const packsKey = (scope: "public" | "mine", q = "") => `packs:${scope}:${q}`;
+function remember<T>(key: string, p: Promise<T>): Promise<T> {
+  return p.then((v) => {
+    lastResult.set(key, v);
+    return v;
+  });
+}
+function forgetPacks<T>(p: Promise<T>): Promise<T> {
+  return p.then((v) => {
+    for (const k of [...lastResult.keys()]) if (k.startsWith("packs:")) lastResult.delete(k);
+    return v;
+  });
+}
+/** The last successful result of `listPacks(scope, q)`, if any. */
+export const cachedPacks = (scope: "public" | "mine", q = "") => lastResult.get(packsKey(scope, q)) as PackSummary[] | undefined;
+/** The last successful result of `listRooms()`, if any. */
+export const cachedRooms = () => lastResult.get("rooms") as RoomInfo[] | undefined;
+/** Drop everything (e.g. when the signed-in user changes). */
+export const clearCache = () => lastResult.clear();
+
 export const photoUrl = (photo: string | null | undefined) => (!photo ? null : photo.startsWith("/") ? API_URL + photo : photo);

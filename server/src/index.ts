@@ -1,19 +1,23 @@
 // Read The Room game server — runs as a Neon Function (Node 24, Hono).
 import { Hono, type Context } from "hono";
+import type { GameState } from "../../shared/types";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { randomUUID } from "node:crypto";
 import * as auth from "./auth";
+import { runTimed, serverTimingHeader } from "./timing";
 import { ensureSeeded, loadPackData, pool, replaceCards, tx } from "./db";
 import * as rooms from "./rooms";
 import type { PackSummary } from "../../shared/types";
 import { photoPath } from "./photos";
+import { brainEnabled, think } from "./brain";
+import { sanitizeWork } from "../../shared/bots";
 
 const app = new Hono();
 
 // Auth uses bearer tokens (no cookies), so any origin is fine. Tauri uses
 // tauri://localhost (macOS/Linux) and http://tauri.localhost (Windows).
-app.use("*", cors({ origin: "*", allowHeaders: ["authorization", "content-type"], allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"], maxAge: 600 }));
+app.use("*", cors({ origin: "*", allowHeaders: ["authorization", "content-type"], allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"], exposeHeaders: ["Server-Timing"], maxAge: 600 }));
 
 app.onError((e, c) => {
   if (e instanceof HTTPException) return c.json({ error: e.message || "Request failed" }, e.status);
@@ -21,9 +25,13 @@ app.onError((e, c) => {
   return c.json({ error: "Something went wrong on the server." }, 500);
 });
 
-app.use("*", async (_c, next) => {
-  await ensureSeeded();
-  await next();
+app.use("*", async (c, next) => {
+  const t0 = performance.now();
+  const { stats } = await runTimed(async () => {
+    await ensureSeeded();
+    await next();
+  });
+  c.res.headers.set("Server-Timing", serverTimingHeader(performance.now() - t0, stats));
 });
 
 async function body<T>(c: Context): Promise<T> {
@@ -49,6 +57,35 @@ app.get("/config", (c) =>
     realtime: !!process.env.NEON_REALTIME_SECRET,
   }),
 );
+
+// ---------------------------------------------------------------- smarter bots (offline games)
+// Offline games run in the client, so they ask through here (the API key stays on the server).
+// Public, so it is capped: per address, and overall per instance.
+const thinkHits = new Map<string, number[]>();
+const PER_IP = { max: 40, windowMs: 10 * 60_000 };
+let globalHits: number[] = [];
+const GLOBAL = { max: 300, windowMs: 60_000 };
+function allowThink(ip: string) {
+  const now = Date.now();
+  globalHits = globalHits.filter((t) => now - t < GLOBAL.windowMs);
+  const mine = (thinkHits.get(ip) ?? []).filter((t) => now - t < PER_IP.windowMs);
+  if (mine.length >= PER_IP.max || globalHits.length >= GLOBAL.max) return false;
+  mine.push(now);
+  globalHits.push(now);
+  thinkHits.set(ip, mine);
+  if (thinkHits.size > 5000) for (const [k, v] of thinkHits) if (!v.some((t) => now - t < PER_IP.windowMs)) thinkHits.delete(k);
+  return true;
+}
+
+app.post("/bots/think", async (c) => {
+  if (!brainEnabled()) return c.json({ error: "Smarter bots aren't set up on this server." }, 503);
+  const ip = (c.req.header("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
+  if (!allowThink(ip)) return c.json({ error: "Bots are thinking too much. Try again in a bit." }, 429);
+  const work = sanitizeWork(await body<unknown>(c));
+  if (!work) throw new HTTPException(400, { message: "Invalid request." });
+  const plan = await think(work);
+  return plan ? c.json({ plan }) : c.json({ error: "No answer." }, 502);
+});
 
 // ---------------------------------------------------------------- auth
 app.post("/auth/sign-up", async (c) => {
@@ -122,7 +159,8 @@ app.put("/me", async (c) => {
 app.post("/me/card-points", async (c) => {
   const u = await auth.requireUser(c);
   const b = await body<{ delta?: number }>(c);
-  const delta = Math.max(-20, Math.min(3, Math.round(Number(b.delta)) || 0));
+  // offline games report what they won (at most a game win, a card win, favourites and an hour's bonus at once)
+  const delta = Math.max(-100, Math.min(40, Math.round(Number(b.delta)) || 0));
   const { rows } = await pool.query(
     "UPDATE profiles SET card_points = GREATEST(0, card_points + $2) WHERE user_id = $1 RETURNING card_points",
     [u.id, delta],
@@ -330,30 +368,32 @@ app.post("/rooms/:id/:action", async (c) => {
   const id = c.req.param("id");
   const action = c.req.param("action");
   const b = c.req.header("content-type")?.includes("json") ? await body<Record<string, any>>(c) : {};
+  // frequent actions answer from the state they just wrote; the rest re-read the room
+  let state: GameState | undefined;
   switch (action) {
     case "submit":
-      await rooms.actions.submit(id, u, Array.isArray(b.cardIds) ? b.cardIds.map(String) : []);
+      state = await rooms.actions.submit(id, u, Array.isArray(b.cardIds) ? b.cardIds.map(String) : []);
       break;
     case "judge":
-      await rooms.actions.judge(id, u, Number(b.index));
+      state = await rooms.actions.judge(id, u, Number(b.index));
       break;
     case "prompt":
-      await rooms.actions.choosePrompt(id, u, Number(b.index));
+      state = await rooms.actions.choosePrompt(id, u, Number(b.index));
       break;
     case "write":
-      await rooms.actions.writeCard(id, u, String(b.kind), String(b.text ?? ""));
+      state = await rooms.actions.writeCard(id, u, String(b.kind), String(b.text ?? ""));
       break;
     case "share":
-      await rooms.actions.sharePack(id, u, String(b.packId));
+      state = await rooms.actions.sharePack(id, u, String(b.packId));
       break;
     case "unshare":
-      await rooms.actions.unsharePack(id, u, String(b.packId));
+      state = await rooms.actions.unsharePack(id, u, String(b.packId));
       break;
     case "start":
       await rooms.start(id, u);
       break;
     case "bot":
-      await rooms.actions.addBot(id, u);
+      state = await rooms.actions.addBot(id, u);
       break;
     case "kick":
       await rooms.kick(id, u, String(b.playerId));
@@ -361,8 +401,14 @@ app.post("/rooms/:id/:action", async (c) => {
     case "settings":
       await rooms.updateSettings(id, u, b);
       break;
+    case "react":
+      state = await rooms.actions.react(id, u, Number(b.index), typeof b.emoji === "string" ? b.emoji : null);
+      break;
+    case "favourite":
+      state = await rooms.actions.favourite(id, u, Number(b.index));
+      break;
     case "tick":
-      await rooms.actions.tick(id, u);
+      state = await rooms.actions.tick(id, u);
       break;
     case "leave":
       await rooms.leaveRoom(id, u);
@@ -370,7 +416,7 @@ app.post("/rooms/:id/:action", async (c) => {
     default:
       throw new HTTPException(404, { message: "Unknown action." });
   }
-  return c.json(await rooms.snapshot(id, u.id));
+  return c.json(state ? rooms.snapshotOf(state, u.id) : await rooms.snapshot(id, u.id));
 });
 
 export default app;

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect } from "react";
+import { api } from "./lib/api";
 import { useGame } from "./game/store";
 import { bootstrapAuth, useAuth } from "./lib/auth";
 import { applyStoredSettings } from "./lib/settings";
@@ -39,7 +40,12 @@ export default function App() {
     initUpdates();
     initDiscord();
     const idle = window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500));
-    idle(() => void preloadGame());
+    idle(() => {
+      void preloadGame();
+      void import("./screens/PackEditor");
+      // warm the pack list so Card packs and the lobby open with it already there
+      api.listPacks("public").catch(() => {});
+    });
   }, []);
 
   // background music: pause menu, the in-game loop during rounds, "intermission" in the lobby and on results
@@ -84,7 +90,7 @@ export default function App() {
   const menus = status !== "loading" && !(inGame && phase && phase !== "lobby");
   return (
     <>
-      {menus && <Backdrop />}
+      {status !== "loading" && <Backdrop active={menus} />}
       <Suspense fallback={<div className="screen center"><Spinner /></div>}>{content}</Suspense>
       {!inGame && status !== "loading" && <UpdateNotice />}
       <Overlays />

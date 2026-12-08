@@ -14,7 +14,10 @@ Built with **Tauri 2 + React 19 + three.js** (via @react-three/fiber). The backe
 - Four original card packs (`shared/packs/`). Two of them, **After Dark** and **The Morning After**, are NSFW and tagged as such in the lobby.
 - A pack workshop for writing and publishing your own packs, and import of the common `{ "black": [...], "white": [...] }` JSON format or plain text.
 - Shared packs: anyone in a lobby can add one of their own packs, private ones included, and the whole table plays with it for that game.
-- **Card Points**: winning a round sometimes earns a point, and winning a game earns 1–3. Spend them to write your own cards before, during or after a game. Answers cost 1 point and prompts cost 2. Cards written mid-game go into the deck near the top, so they come up soon.
+- **Card Points**: your card winning a round earns 1–3, winning a game earns 2–5, each favourite on your card earns 1, and every hour of play earns 10. Spend them to write your own cards (10 points each) before, during or after a game. Cards written mid-game go into the deck near the top, so they come up soon.
+- **Reactions and favourites**: react to played cards with emoji, and give one card a round your favourite (worth a point to whoever played it, paid when the judge picks so nobody's card is given away).
+- **Smarter bots**: bots ask a free AI model (OpenRouter's free models only) which of their cards is funniest, and judge the same way. If the model is slow or unavailable they play as before.
+- Every card shows which pack it came from.
 - Profile photos, shown on the player plates, in lobbies and on results.
 - Card themes (Classic, Ink, Pastel, Neon, Kraft, Ocean, Skyline), table themes (Navy, Casino, Burgundy, Slate, Midnight, Walnut), card fonts, card layouts and an interface font, all under **Settings → Look**.
 - Accounts with stats (games, wins, rounds won). Guests can play offline.
@@ -74,6 +77,8 @@ npm run build                           # bundles to server/dist/index.mjs
 DEPLOY_TOKEN=... node deploy.mjs        # uploads to the Neon Function loader
 node test/e2e.mjs                       # end-to-end test against the live API
 ```
+
+Smarter bots need an OpenRouter key: set `OPENROUTER_API_KEY` as an environment variable on the Neon Function. Without it, bots play at random as before. `BOT_MODEL` can name a different model, but only free ones are accepted (`openrouter/free`, the default, or any `:free` model), and every request carries a $0 price cap. OpenRouter allows 50 free-model requests a day on an account that has never bought credits, or 1,000 a day once it has bought $10 of credits (free models never spend them). A game uses about three requests a round. When the quota runs out, the server stops asking until it resets, and bots play at random until then.
 
 The Neon Function (`server/loader/index.mjs`) is a small loader that runs the latest uploaded bundle. That keeps deploys fast and avoids function size limits.
 

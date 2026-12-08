@@ -11,6 +11,10 @@ export interface Controller {
   unsharePack(packId: string): Promise<void>;
   /** Spend Card Points on a custom card. */
   writeCard(kind: "prompt" | "response", text: string): Promise<void>;
+  /** React to a played card (the same emoji again, or null, takes it back). */
+  react(index: number, emoji: string | null): Promise<void>;
+  /** Favourite a played card: +1 Card Point for whoever played it. */
+  favourite(index: number): Promise<void>;
   start(): Promise<void>;
   addBot(): Promise<void>;
   kick(playerId: string): Promise<void>;

@@ -34,6 +34,9 @@ const worldFlat = (pos: V3, yaw = 0, faceUp = false, scale = 1): CardPose => ({
   scale,
 });
 
+/** The name of the pack a card came from (shown small on the card's face). */
+const packOf = (view: PublicView, packId: string | undefined) => (packId ? view.packNames?.[packId] : undefined);
+
 export function computeLayout(inp: LayoutInput): CardSpec[] {
   const { view, hand, meId, mySubmitted, selected, judgePick, aspect } = inp;
   const specs: CardSpec[] = [];
@@ -62,6 +65,7 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
         kind: "prompt",
         text: isCzar ? p.text : "",
         pick: p.pick,
+        pack: isCzar ? packOf(view, p.packId) : undefined,
         pose: {
           space: "camera",
           pos: [t * gap, 0.55 + (picked ? 0.18 : 0), -d + (picked ? 0.3 : 0)],
@@ -94,6 +98,7 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
       kind: "prompt",
       text: view.prompt.text,
       pick: view.prompt.pick,
+      pack: packOf(view, view.prompt.packId),
       pose,
       spawn: worldFlat(PROMPT_DECK, 0, false),
       spawnFromKey: `choice-${view.prompt.id}`,
@@ -117,7 +122,7 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
     };
     if (iSubmitted) {
       mySubmitted.forEach((c, j) =>
-        specs.push({ key: `pile-${round}-0-${j}`, spawnFromKey: c.id, kind: "response", text: c.text, pose: pileSlot(j, 0) }),
+        specs.push({ key: `pile-${round}-0-${j}`, spawnFromKey: c.id, kind: "response", text: c.text, pack: packOf(view, c.packId), pose: pileSlot(j, 0) }),
       );
       slot = 1;
     }
@@ -182,6 +187,7 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
           key: `pile-${round}-${i}-${j}`,
           kind: "response",
           text: c?.text ?? "",
+          pack: c ? packOf(view, c.packId) : undefined,
           pose: {
             space: "camera",
             pos: [x, y + (won ? 0.1 : 0), -d + j * 0.02 + (won || picked ? 0.25 : 0)],
@@ -217,6 +223,7 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
         key: c.id,
         kind: "response",
         text: c.text,
+        pack: packOf(view, c.packId),
         pose: {
           space: "camera",
           pos: [t * spacing, baseY - t * t * 0.012 + (sel ? 0.42 : 0), -d + i * 0.004 + (sel ? 0.1 : 0)],

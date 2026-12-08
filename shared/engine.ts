@@ -6,6 +6,7 @@
 
 import {
   DEFAULT_SETTINGS,
+  type CardPointAward,
   type GameSettings,
   type GameState,
   type PackData,
@@ -16,7 +17,10 @@ import {
   CARD_COST,
   type PublicView,
   type ResponseCard,
+  REACTIONS,
+  REWARDS,
 } from "./types";
+import type { BotPlan, BotWork } from "./bots";
 
 export class GameError extends Error {
   constructor(message: string) {
@@ -116,18 +120,105 @@ export function updateSettings(s: S, byId: string, patch: Partial<GameSettings>)
   next.revealSeconds = clamp(Math.round(next.revealSeconds), 2, 30);
   next.maxPlayers = clamp(Math.round(next.maxPlayers), MIN_PLAYERS, 12);
   next.choosePrompt = next.choosePrompt !== false;
+  next.smartBots = next.smartBots !== false;
   if (!Array.isArray(next.packIds) || next.packIds.length === 0) throw new GameError("Pick at least one pack.");
   next.packIds = [...new Set(next.packIds.map(String))].slice(0, 30);
   s.settings = next;
   bump(s);
 }
 
-const ROUND_POINT_CHANCE = 0.4;
 const MAX_CUSTOM_CARDS = 200;
 
-function award(s: S, p: Player, amount: number, reason: "round" | "game") {
+function award(s: S, p: Player, amount: number, reason: CardPointAward["reason"]) {
+  if (p.isBot || amount <= 0) return;
   p.cardPoints = (p.cardPoints ?? 0) + amount;
   s.lastAward = { playerId: p.id, amount, reason, seq: (s.lastAward?.seq ?? 0) + 1 };
+  s.awards = [...(s.awards ?? []), s.lastAward].slice(-12);
+}
+
+const between = ([lo, hi]: readonly [number, number]) => lo + Math.floor(Math.random() * (hi - lo + 1));
+
+// ---------------------------------------------------------------- time played
+const HOUR = 3_600_000;
+/** Gaps longer than this between a player's moves don't count as play (they stepped away). */
+const MAX_IDLE_MS = 5 * 60_000;
+
+/** A player did something: count the time since their last move, and pay out each full hour. */
+function playedAt(s: S, playerId: string, now: number) {
+  const p = getPlayer(s, playerId);
+  if (!p || p.isBot) return;
+  const clock = (s.playTime ??= {});
+  const t = (clock[playerId] ??= { ms: 0, at: now });
+  t.ms += Math.max(0, Math.min(now - t.at, MAX_IDLE_MS));
+  t.at = now;
+  while (t.ms >= HOUR) {
+    t.ms -= HOUR;
+    award(s, p, REWARDS.perHour, "time");
+  }
+}
+
+// ---------------------------------------------------------------- reactions and favourites
+const canReactNow = (s: S) => s.phase === "judging" || s.phase === "reveal" || s.phase === "gameOver";
+
+function authorAt(s: S, index: number) {
+  if (!canReactNow(s)) throw new GameError("Cards can't be reacted to right now.");
+  const author = s.revealOrder[Math.floor(index)];
+  if (!author || !s.submissions[author]) throw new GameError("No such card.");
+  return author;
+}
+
+/** React to a played card with one of REACTIONS (the same emoji again, or null, takes it back). */
+export function react(s: S, byId: string, index: number, emoji: string | null, now = Date.now()) {
+  if (!getPlayer(s, byId)) throw new GameError("You're not in this game.");
+  const author = authorAt(s, index);
+  if (author === byId) throw new GameError("That's your own card.");
+  if (emoji != null && !(REACTIONS as readonly string[]).includes(emoji)) throw new GameError("Unknown reaction.");
+  const mine = ((s.reactions ??= {})[author] ??= {});
+  if (emoji == null || mine[byId] === emoji) delete mine[byId];
+  else mine[byId] = emoji;
+  playedAt(s, byId, now);
+  bump(s);
+}
+
+/**
+ * Favourite a played card: one per player per round, worth a Card Point to whoever played it.
+ * While the judge is still deciding, authors are secret, so the point is paid at the reveal
+ * (and the favourite can still be moved or taken back until then).
+ */
+export function favourite(s: S, byId: string, index: number, now = Date.now()) {
+  if (!getPlayer(s, byId)) throw new GameError("You're not in this game.");
+  const author = authorAt(s, index);
+  if (author === byId) throw new GameError("You can't favourite your own card.");
+  const favs = (s.favourites ??= {});
+  const cur = favs[byId];
+  if (cur?.paid) throw new GameError("You've already given this round's favourite.");
+  if (cur?.author === author) delete favs[byId];
+  else favs[byId] = { author, paid: false };
+  if (s.phase !== "judging") payFavourites(s);
+  playedAt(s, byId, now);
+  bump(s);
+}
+
+function payFavourites(s: S) {
+  for (const f of Object.values(s.favourites ?? {})) {
+    if (f.paid) continue;
+    f.paid = true;
+    const p = getPlayer(s, f.author);
+    if (p) award(s, p, REWARDS.favourite, "favourite");
+  }
+}
+
+/** Bots have opinions too: a few reactions (and the odd favourite) when the winner is revealed. */
+function botReactions(s: S) {
+  const authors = s.revealOrder;
+  for (const b of s.players) {
+    if (!b.isBot) continue;
+    const others = authors.filter((a) => a !== b.id);
+    if (!others.length) continue;
+    const pickOne = () => (Math.random() < 0.5 && s.roundWinnerId && s.roundWinnerId !== b.id ? s.roundWinnerId : others[Math.floor(Math.random() * others.length)]);
+    if (Math.random() < 0.45) ((s.reactions ??= {})[pickOne()] ??= {})[b.id] = REACTIONS[Math.floor(Math.random() * REACTIONS.length)];
+    if (Math.random() < 0.2 && !s.favourites?.[b.id]) (s.favourites ??= {})[b.id] = { author: pickOne(), paid: false };
+  }
 }
 
 /** Spend Card Points on a card of your own. In the lobby (or after a game) it's added to the
@@ -318,6 +409,7 @@ export function startGame(s: S, byId: string, packs: PackData[], now = Date.now(
 
   s.promptDeck = shuffle(prompts);
   s.responseDeck = shuffle(responses);
+  s.packNames = { ...Object.fromEntries(packs.map((p) => [p.id, p.name])), custom: "Custom" };
   // Cards players wrote with Card Points: mixed into the opening hands and early prompts,
   // so they actually come up this game.
   (s.customCards ?? []).forEach((c, i) => {
@@ -381,6 +473,8 @@ function startRound(s: S, now: number, czarIndex?: number) {
   s.roundWinnerId = null;
   s.botActAt = null;
   s.botTimers = {};
+  s.reactions = {};
+  s.favourites = {};
   s.round += 1;
 
   let idx: number;
@@ -406,7 +500,7 @@ function startRound(s: S, now: number, czarIndex?: number) {
 }
 
 /** The judge picks this round's prompt; the other choices go to the bottom of the deck. */
-export function choosePrompt(s: S, czarId: string, index: number, now = Date.now()) {
+export function choosePrompt(s: S, czarId: string, index: number, now = Date.now(), auto = false) {
   if (s.phase !== "choosing") throw new GameError("It's not time to pick a prompt.");
   if (czarId !== s.czarId) throw new GameError("Only the judge picks the prompt.");
   const choices = s.promptChoices ?? [];
@@ -415,6 +509,7 @@ export function choosePrompt(s: S, czarId: string, index: number, now = Date.now
   s.promptDeck.unshift(...choices.filter((_, i) => i !== index));
   s.promptChoices = [];
   beginSubmitting(s, prompt, now);
+  if (!auto) playedAt(s, czarId, now);
   s.lastEvent = { type: "promptChosen", round: s.round };
   bump(s);
 }
@@ -447,7 +542,7 @@ function leader(s: S): string | null {
 function endGame(s: S, winnerId: string | null) {
   // Card Points: winning the game always pays out 1-3
   const w = winnerId ? getPlayer(s, winnerId) : undefined;
-  if (w && !w.isBot && s.phase !== "gameOver") award(s, w, 1 + Math.floor(Math.random() * 3), "game");
+  if (w && s.phase !== "gameOver") award(s, w, between(REWARDS.gameWin), "game");
   s.phase = "gameOver";
   s.gameWinnerId = winnerId;
   s.deadline = null;
@@ -456,7 +551,8 @@ function endGame(s: S, winnerId: string | null) {
   if (winnerId) s.lastEvent = { type: "gameWon", playerId: winnerId };
 }
 
-export function submit(s: S, playerId: string, cardIds: string[], now = Date.now()) {
+/** `auto`: played for the player by a timer (bots, or the clock running out), not by them. */
+export function submit(s: S, playerId: string, cardIds: string[], now = Date.now(), auto = false) {
   if (s.phase !== "submitting") throw new GameError("It's not time to play cards.");
   if (playerId === s.czarId) throw new GameError("The judge doesn't play this round.");
   if (!getPlayer(s, playerId)) throw new GameError("You're not in this game.");
@@ -474,6 +570,7 @@ export function submit(s: S, playerId: string, cardIds: string[], now = Date.now
   s.hands[playerId] = hand.filter((h) => !cardIds.includes(h.id));
   s.submissions[playerId] = played;
   if (s.botTimers) delete s.botTimers[playerId];
+  if (!auto) playedAt(s, playerId, now);
   s.lastEvent = { type: "submitted", playerId };
   maybeStartJudging(s, now);
   bump(s);
@@ -502,20 +599,23 @@ function maybeStartJudging(s: S, now: number) {
   s.lastEvent = { type: "judgingStart" };
 }
 
-export function judge(s: S, czarId: string, index: number, now = Date.now()) {
+export function judge(s: S, czarId: string, index: number, now = Date.now(), auto = false) {
   if (s.phase !== "judging") throw new GameError("It's not time to judge.");
   if (czarId !== s.czarId) throw new GameError("Only the judge can pick the winner.");
   const winnerId = s.revealOrder[index];
   if (!winnerId) throw new GameError("No such submission.");
   const winner = getPlayer(s, winnerId);
   if (winner) winner.score += 1;
-  // Card Points: winning a round sometimes pays out one
-  if (winner && !winner.isBot && Math.random() < ROUND_POINT_CHANCE) award(s, winner, 1, "round");
+  // Card Points: your card winning the round pays 1-3
+  if (winner) award(s, winner, between(REWARDS.cardWin), "round");
   s.roundWinnerId = winnerId;
   s.phase = "reveal";
   s.botActAt = null;
   s.deadline = now + s.settings.revealSeconds * 1000;
+  if (!auto) playedAt(s, czarId, now);
   s.lastEvent = { type: "roundWon", playerId: winnerId, index };
+  botReactions(s);
+  payFavourites(s);
   bump(s);
 }
 
@@ -523,30 +623,116 @@ function randomPick<T>(arr: T[], n: number): T[] {
   return shuffle([...arr]).slice(0, n);
 }
 
+/** How long bots wait for the model's answer before playing on their own. */
+export const BRAIN_GRACE_MS = 12_000;
+
+const brainKey = (s: S) => `${s.round}:${s.phase}`;
+
+/** The model's answer for the current decision, or "wait" while it is still thinking. */
+function brainFor(s: S, now: number): BotPlan | "wait" | null {
+  const b = s.botBrain;
+  if (!b || b.key !== brainKey(s) || b.failed) return null;
+  if (b.plan) return b.plan;
+  return now < b.askedAt + BRAIN_GRACE_MS ? "wait" : null;
+}
+
+/**
+ * Smarter bots: if bots are about to decide something the model hasn't been asked about yet,
+ * claim it (once per round and phase) and return what to ask. The caller asks the model and
+ * reports back with `applyBotPlan` or `botBrainFailed`; until then (at most BRAIN_GRACE_MS)
+ * bots hold their move. Nobody claiming means bots play as before.
+ */
+export function claimBotWork(s: S, now = Date.now()): BotWork | null {
+  if (s.settings.smartBots === false) return null;
+  const key = brainKey(s);
+  if (s.botBrain?.key === key) return null;
+  const czar = s.czarId ? getPlayer(s, s.czarId) : undefined;
+  let work: BotWork | null = null;
+  if (s.phase === "choosing" && czar?.isBot && s.promptChoices?.length) {
+    work = { kind: "choose", key, judge: czar.name, prompts: s.promptChoices.map((p) => ({ text: p.text, pick: p.pick })) };
+  } else if (s.phase === "submitting" && s.prompt) {
+    const pick = s.prompt.pick;
+    const bots = s.players
+      .filter((p) => p.isBot && p.id !== s.czarId && !s.submissions[p.id] && (s.hands[p.id]?.length ?? 0) >= pick)
+      .map((p) => ({ id: p.id, name: p.name, hand: s.hands[p.id].map((c) => ({ id: c.id, text: c.text })) }));
+    if (bots.length) work = { kind: "play", key, prompt: { text: s.prompt.text, pick }, bots };
+  } else if (s.phase === "judging" && czar?.isBot && s.prompt && s.revealOrder.length) {
+    work = {
+      kind: "judge",
+      key,
+      judge: czar.name,
+      prompt: { text: s.prompt.text, pick: s.prompt.pick },
+      entries: s.revealOrder.map((id) => (s.submissions[id] ?? []).map((c) => c.text)),
+    };
+  }
+  if (!work) return null;
+  s.botBrain = { key, askedAt: now };
+  bump(s);
+  return work;
+}
+
+/** The model answered: remember the plan, then let any bots that were waiting on it act. */
+export function applyBotPlan(s: S, key: string, plan: BotPlan, now = Date.now()): boolean {
+  if (s.botBrain?.key !== key || s.botBrain.plan || s.botBrain.failed) return false;
+  s.botBrain.plan = plan;
+  bump(s);
+  tick(s, now);
+  return true;
+}
+
+/** The model couldn't answer: bots stop waiting and play as usual. */
+export function botBrainFailed(s: S, key: string, now = Date.now()): boolean {
+  if (s.botBrain?.key !== key || s.botBrain.plan || s.botBrain.failed) return false;
+  s.botBrain.failed = true;
+  bump(s);
+  tick(s, now);
+  return true;
+}
+
+function planIndex(plan: BotPlan | "wait" | null, n: number): number | null {
+  const i = plan && plan !== "wait" ? plan.index : undefined;
+  return i != null && Number.isInteger(i) && i >= 0 && i < n ? i : null;
+}
+
+/** A bot's planned cards, if they are still all in its hand. */
+function plannedCards(s: S, plan: BotPlan | "wait" | null, id: string, pick: number): string[] | null {
+  const ids = plan && plan !== "wait" ? plan.plays?.[id] : undefined;
+  if (!ids || ids.length !== pick || new Set(ids).size !== pick) return null;
+  const hand = s.hands[id] ?? [];
+  return ids.every((c) => hand.some((h) => h.id === c)) ? ids : null;
+}
+
 /** Advance timers: bot moves, AFK auto-play, phase transitions. Returns true if state changed. */
 export function tick(s: S, now = Date.now()): boolean {
   const before = s.version;
   if (s.phase === "choosing") {
-    const botDue = s.botActAt && now >= s.botActAt;
+    const brain = brainFor(s, now);
+    const botDue = s.botActAt && now >= s.botActAt && brain !== "wait";
     const timedOut = s.deadline && now >= s.deadline;
     if ((botDue || timedOut) && s.czarId && s.promptChoices?.length) {
-      choosePrompt(s, s.czarId, Math.floor(Math.random() * s.promptChoices.length), now);
+      const n = s.promptChoices.length;
+      const czarIsBot = !!getPlayer(s, s.czarId)?.isBot;
+      const planned = czarIsBot ? planIndex(brain, n) : null;
+      choosePrompt(s, s.czarId, planned ?? Math.floor(Math.random() * n), now, true);
     }
   } else if (s.phase === "submitting") {
+    const brain = brainFor(s, now);
+    const pick = s.prompt?.pick ?? 1;
     // bots
     for (const [id, at] of Object.entries(s.botTimers ?? {})) {
       if (now >= at && s.phase === "submitting" && !s.submissions[id] && s.hands[id]) {
-        const pick = s.prompt?.pick ?? 1;
-        submit(s, id, randomPick(s.hands[id], pick).map((c) => c.id), now);
+        const planned = plannedCards(s, brain, id, pick);
+        if (!planned && brain === "wait") continue;
+        submit(s, id, planned ?? randomPick(s.hands[id], pick).map((c) => c.id), now, true);
       }
     }
     // timeout: auto-play for everyone who hasn't played
     if (s.phase === "submitting" && s.deadline && now >= s.deadline) {
-      const pick = s.prompt?.pick ?? 1;
       for (const p of activeSubmitters(s)) {
         if (s.phase !== "submitting") break;
         if (!s.submissions[p.id] && (s.hands[p.id]?.length ?? 0) >= pick) {
-          submit(s, p.id, randomPick(s.hands[p.id], pick).map((c) => c.id), now);
+          const planned = p.isBot ? plannedCards(s, brain, p.id, pick) : null;
+          submit(s, p.id, planned ?? randomPick(s.hands[p.id], pick).map((c) => c.id), now, true);
         }
       }
       if (s.phase === "submitting") {
@@ -557,10 +743,14 @@ export function tick(s: S, now = Date.now()): boolean {
       }
     }
   } else if (s.phase === "judging") {
-    const botDue = s.botActAt && now >= s.botActAt;
+    const brain = brainFor(s, now);
+    const botDue = s.botActAt && now >= s.botActAt && brain !== "wait";
     const timedOut = s.deadline && now >= s.deadline;
     if ((botDue || timedOut) && s.czarId && s.revealOrder.length > 0) {
-      judge(s, s.czarId, Math.floor(Math.random() * s.revealOrder.length), now);
+      const n = s.revealOrder.length;
+      const czarIsBot = !!getPlayer(s, s.czarId)?.isBot;
+      const planned = czarIsBot ? planIndex(brain, n) : null;
+      judge(s, s.czarId, planned ?? Math.floor(Math.random() * n), now, true);
     }
   } else if (s.phase === "reveal") {
     if (s.deadline && now >= s.deadline) {
@@ -574,12 +764,24 @@ export function tick(s: S, now = Date.now()): boolean {
 }
 
 /** Earliest time at which `tick` could change something (or null). */
-export function nextTimerAt(s: S): number | null {
+export function nextTimerAt(s: S, now = Date.now()): number | null {
   const times: number[] = [];
   if (s.deadline) times.push(s.deadline);
-  if (s.botActAt) times.push(s.botActAt);
-  for (const t of Object.values(s.botTimers ?? {})) times.push(t);
+  // while bots wait for the model, their moves can't happen before the answer or the grace ends
+  const waitUntil = brainFor(s, now) === "wait" ? s.botBrain!.askedAt + BRAIN_GRACE_MS : 0;
+  if (s.botActAt) times.push(Math.max(s.botActAt, waitUntil));
+  for (const t of Object.values(s.botTimers ?? {})) times.push(Math.max(t, waitUntil));
   return times.length ? Math.min(...times) : null;
+}
+
+/** Reactions and favourites on one player's card, as the view shows them. */
+function feedback(s: S, author: string) {
+  const reactions: Record<string, string[]> = {};
+  for (const [by, emoji] of Object.entries(s.reactions?.[author] ?? {})) (reactions[emoji] ??= []).push(by);
+  const favouritedBy = Object.entries(s.favourites ?? {})
+    .filter(([, f]) => f.author === author)
+    .map(([by]) => by);
+  return { reactions, favouritedBy };
 }
 
 export function toPublicView(s: S): PublicView {
@@ -598,10 +800,13 @@ export function toPublicView(s: S): PublicView {
     sharedPacks: s.sharedPacks ?? [],
     customCards: s.customCards ?? [],
     lastAward: s.lastAward ?? null,
+    awards: s.awards ?? [],
+    packNames: s.packNames ?? {},
     submissions: order.map((pid, index) => ({
       index,
       cards: showCards ? (s.submissions[pid] ?? []) : null,
       playerId: showAuthors ? pid : null,
+      ...(showCards ? feedback(s, pid) : { reactions: {}, favouritedBy: [] }),
     })),
     roundWinnerId: s.phase === "reveal" || s.phase === "gameOver" ? s.roundWinnerId : null,
     winningIndex: s.roundWinnerId && showAuthors ? s.revealOrder.indexOf(s.roundWinnerId) : null,

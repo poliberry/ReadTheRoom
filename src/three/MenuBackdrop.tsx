@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from "react";
+import { AdaptiveDpr, useDpr } from "./adaptiveDpr";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import base from "../../shared/packs/base.json";
-import { qualityDpr, useSettings } from "../lib/settings";
+import { useSettings } from "../lib/settings";
 import { useUI } from "../lib/ui";
 import { backTexture, cardGeometry, faceKey, faceTexture, releaseFace, retainFace } from "./cardTextures";
 import { feltTexture, Lighting } from "./TableScene";
@@ -50,7 +51,7 @@ const FPS = 30;
 /** Slow camera drift. The scene renders on demand at 30fps, and stops while the window is
  *  hidden, a menu panel covers it, or motion is reduced. The shadows never change, so the
  *  shadow map is drawn once. */
-function Drift() {
+function Drift({ active }: { active: boolean }) {
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
   const invalidate = useThree((s) => s.invalidate);
@@ -62,6 +63,7 @@ function Drift() {
     invalidate();
   }, [gl]);
   useEffect(() => {
+    if (!active) return;
     invalidate();
     if (reduce || covered) return;
     let raf = 0;
@@ -74,7 +76,7 @@ function Drift() {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [reduce, covered]);
+  }, [reduce, covered, active]);
   useFrame(({ clock }) => {
     const t = reduce ? 0 : clock.elapsedTime * 0.05;
     camera.position.set(Math.sin(t) * 0.8 + 1.4, 9.5, 3.2 + Math.cos(t * 0.8) * 0.5);
@@ -84,8 +86,9 @@ function Drift() {
 }
 
 /** A messy card table seen from above, used behind the menus. */
-export function MenuBackdrop() {
+export function MenuBackdrop({ active = true }: { active?: boolean }) {
   const quality = useSettings((s) => s.quality);
+  const dpr = useDpr();
   const table = useLook((l) => l.table);
   const felt = feltTexture(table);
   const cards = useMemo<Scatter[]>(() => {
@@ -115,14 +118,15 @@ export function MenuBackdrop() {
   return (
     <div className="backdrop">
       <Canvas
-        frameloop="demand"
+        frameloop={active ? "demand" : "never"}
         shadows={quality !== "low" ? "percentage" : false}
-        dpr={qualityDpr(quality)}
+        dpr={dpr}
         camera={{ fov: 42, position: [1.4, 9.5, 3.2] }}
         gl={{ antialias: quality !== "low", powerPreference: "low-power" }}
       >
         <color attach="background" args={[table.bg]} />
-        <Drift />
+        <Drift active={active} />
+        <AdaptiveDpr targetMs={1000 / FPS} />
         <Lighting shadows={quality !== "low"} mapSize={quality === "high" ? 2048 : 1024} />
         <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={[26, 26]} />

@@ -1597,6 +1597,16 @@ input[type="range"]::-webkit-slider-thumb {
   inset: 0;
   background: radial-gradient(120% 90% at 50% 40%, var(--felt) 0%, var(--felt-2) 70%, #0b1017 100%);
 }
+/* the lobby's rules card is denser than the settings window, leaving room for the pack list */
+.lobby-rules > .row:not(:first-child) {
+  padding: 5px 0 !important;
+}
+.lobby-rules > .divider {
+  margin: 2px 0;
+}
+.backdrop-layer.off {
+  visibility: hidden;
+}
 .screen:has(> .backdrop-slot) {
   background: transparent;
 }
@@ -1640,9 +1650,16 @@ input[type="range"]::-webkit-slider-thumb {
   pointer-events: none;
   z-index: 1;
 }
-.pile-tag {
+.pile-tag-wrap {
   position: absolute;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -16px); /* the name tag sits on the cards' bottom edge */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  animation: tag-in 0.35s var(--spring) both;
+}
+.pile-tag {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -1655,7 +1672,6 @@ input[type="range"]::-webkit-slider-thumb {
   font-size: 13px;
   white-space: nowrap;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-  animation: tag-in 0.35s var(--spring) both;
 }
 .pile-tag .nm {
   overflow: hidden;
@@ -1673,8 +1689,108 @@ input[type="range"]::-webkit-slider-thumb {
 @keyframes tag-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -20%) scale(0.85);
+    transform: translate(-50%, 0) scale(0.85);
   }
+}
+
+/* reactions and favourites on played cards */
+.pile-tag-wrap.no-tag {
+  transform: translate(-50%, 10px); /* just reactions: keep them clear of the cards */
+}
+.react-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 260px;
+}
+.react-chip,
+.react-btn,
+.react-picker button {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: rgba(22, 19, 15, 0.82);
+  color: var(--card);
+  border: 1.5px solid rgba(243, 237, 226, 0.18);
+  font-size: 14px;
+  line-height: 1;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+  transition: transform 0.12s var(--spring), background 0.12s;
+}
+.react-chip b {
+  font-size: 12px;
+  font-weight: 850;
+}
+.react-chip:disabled,
+.react-chip.fav-count {
+  cursor: default;
+}
+.react-chip.fav-count {
+  color: #ff7a9a;
+}
+.react-chip.on {
+  background: var(--card);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+.react-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  justify-content: center;
+}
+.react-btn:hover,
+.react-chip:not(:disabled):not(.fav-count):hover,
+.react-picker button:hover {
+  transform: scale(1.08);
+}
+.react-btn.on {
+  background: var(--card);
+  color: var(--ink);
+}
+.react-btn.fav.on {
+  background: #e8476a;
+  color: #fff;
+  border-color: #fff;
+}
+.react-btn.fav.on svg path {
+  fill: currentColor;
+}
+.react-picker {
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--ink);
+  border: 2px solid rgba(243, 237, 226, 0.2);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+  animation: react-pop 0.2s var(--spring) both;
+}
+@keyframes react-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+.react-picker button {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  justify-content: center;
+  font-size: 19px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+.react-picker button.on {
+  background: rgba(243, 237, 226, 0.2);
 }
 
 /* custom cards */
@@ -1899,6 +2015,9 @@ body.reduce-motion .nope span {
     grid-template-columns: 1fr !important;
     overflow-y: auto;
     padding: 6px 12px 16px !important;
+  }
+  .lobby-side {
+    overflow: visible;
   }
   .editor-head,
   .editor-cols,

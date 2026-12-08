@@ -39,7 +39,8 @@ export function releaseFace(key: string) {
   if (cache.has(key)) park(key);
 }
 
-export const faceKey = (kind: CardKind, text: string, pick = 1, narrow = false) => `${currentLook().id}|${kind}|${pick}|${narrow ? 1 : 0}|${text}`;
+export const faceKey = (kind: CardKind, text: string, pick = 1, narrow = false, pack = "") =>
+  `${currentLook().id}|${kind}|${pick}|${narrow ? 1 : 0}|${pack}|${text}`;
 
 export type CardKind = "prompt" | "response";
 
@@ -118,8 +119,10 @@ function setStretch(ctx: CanvasRenderingContext2D, stretch: CanvasFontStretch) {
   if ("fontStretch" in c) c.fontStretch = stretch;
 }
 
-/** Small typeset brand mark used on card faces. */
-function footer(ctx: CanvasRenderingContext2D, color: string, pad: number, lift = 0) {
+const packLabel = (pack: string) => pack.replace(/^read the room\s*[:\-–—]\s*/i, "").trim();
+
+/** Small typeset mark on card faces: the card's pack (or the game's name). */
+function footer(ctx: CanvasRenderingContext2D, color: string, pad: number, lift = 0, pack = "", maxW = TEX_W) {
   ctx.save();
   setStretch(ctx, "condensed");
   ctx.font = `850 21px ${FONT}`;
@@ -127,13 +130,16 @@ function footer(ctx: CanvasRenderingContext2D, color: string, pad: number, lift 
   ctx.textBaseline = "alphabetic";
   const y = TEX_H - 52 - lift;
   ctx.fillRect(pad, y - 16, 14, 14);
-  ctx.fillText("READ THE ROOM", pad + 22, y - 1);
+  // the card's pack in place of the brand mark (the game's own packs drop the "Read The Room:" prefix)
+  let label = (packLabel(pack) || "Read The Room").toUpperCase();
+  while (label.length > 1 && ctx.measureText(label).width > maxW - 22) label = label.slice(0, -2) + "…";
+  ctx.fillText(label, pad + 22, y - 1);
   ctx.restore();
 }
 
 /** Face texture with the card's text, drawn in the current look (theme, font, layout). */
-export function faceTexture(kind: CardKind, text: string, pick = 1, narrow = false): THREE.CanvasTexture {
-  const key = faceKey(kind, text, pick, narrow);
+export function faceTexture(kind: CardKind, text: string, pick = 1, narrow = false, pack = ""): THREE.CanvasTexture {
+  const key = faceKey(kind, text, pick, narrow, pack);
   const hit = cache.get(key);
   if (hit) return hit;
   const look = currentLook();
@@ -180,7 +186,16 @@ export function faceTexture(kind: CardKind, text: string, pick = 1, narrow = fal
     ctx.textAlign = "left";
   } else lines.forEach((l, i) => ctx.fillText(l, pad, (style === "framed" ? 62 : 48) + i * size * lh));
 
-  if (style !== "minimal") footer(ctx, colors.footer, pad, style === "framed" ? 10 : 0);
+  if (style !== "minimal") footer(ctx, colors.footer, pad, style === "framed" ? 10 : 0, pack, narrow ? TEX_W * 0.58 - pad : TEX_W - pad * 2 - (prompt && pick > 1 ? 150 : 0));
+  else if (pack) {
+    // minimal cards have no brand mark: just the pack, small
+    ctx.save();
+    ctx.font = `700 19px ${FONT}`;
+    ctx.fillStyle = colors.footer;
+    ctx.globalAlpha = 0.8;
+    ctx.fillText(packLabel(pack).toUpperCase(), pad, TEX_H - 44);
+    ctx.restore();
+  }
 
   if (prompt && pick > 1) {
     ctx.save();

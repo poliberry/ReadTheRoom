@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { PackData, PackSummary } from "../../shared/types";
-import { api } from "../lib/api";
+import { api, cachedPacks } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { BUNDLED, isNsfw, loadPacks } from "../lib/packs";
 import { errorMessage, useUI } from "../lib/ui";
@@ -31,15 +31,19 @@ export function Packs() {
   const signedIn = useAuth((s) => s.status === "signedIn");
   const [tab, setTab] = useState<"browse" | "mine">("browse");
   const [q, setQ] = useState("");
-  const [packs, setPacks] = useState<PackSummary[] | null>(null);
+  const scope = tab === "mine" ? "mine" : "public";
+  const [packs, setPacks] = useState<PackSummary[] | null>(() => cachedPacks("public") ?? null);
   const [preview, setPreview] = useState<PackSummary | null>(null);
 
   useEffect(() => {
     let alive = true;
-    setPacks(null);
+    // show the last result for this tab and search at once, then refresh it
+    setPacks(cachedPacks(scope, q) ?? null);
+    // only wait for the user to stop typing; opening the screen or switching tabs fetches right away
+    const typing = q !== "";
     const t = window.setTimeout(async () => {
       try {
-        const list = await api.listPacks(tab === "mine" ? "mine" : "public", q);
+        const list = await api.listPacks(scope, q);
         if (alive) setPacks(list);
       } catch (e) {
         if (!alive) return;
@@ -47,7 +51,7 @@ export function Packs() {
         else setPacks([]);
         if (signedIn) ui.showToast(errorMessage(e));
       }
-    }, 220);
+    }, typing ? 220 : 0);
     return () => {
       alive = false;
       window.clearTimeout(t);
