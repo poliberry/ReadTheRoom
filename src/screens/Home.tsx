@@ -6,10 +6,10 @@ import { displayAvatar, displayName, useAuth } from "../lib/auth";
 import { loadPacks } from "../lib/packs";
 import { useSettings } from "../lib/settings";
 import { errorMessage, useUI } from "../lib/ui";
+import { useUpdates } from "../lib/updater";
 import { MenuBackdrop } from "../three/MenuBackdrop";
 import { Avatar, Modal, Seg, Wordmark } from "../ui/common";
 import { Icon, type IconName } from "../ui/icons";
-import { sfx } from "../ui/sound";
 
 function MenuButton({
   icon,
@@ -29,7 +29,7 @@ function MenuButton({
   locked?: boolean;
 }) {
   return (
-    <button className={`btn menu-btn ${primary ? "primary" : ""}`} disabled={disabled} onClick={onClick} onMouseEnter={sfx.hover}>
+    <button className={`btn menu-btn ${primary ? "primary" : ""}`} disabled={disabled} onClick={onClick}>
       <span className="ico">
         <Icon name={icon} size={26} />
       </span>
@@ -73,6 +73,7 @@ export function TopRight() {
 export function Home() {
   const auth = useAuth();
   const ui = useUI();
+  const version = useUpdates((u) => u.current);
   const online = auth.status === "signedIn";
   const [modal, setModal] = useState<"create" | "join" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -82,7 +83,6 @@ export function Home() {
   };
 
   const guard = async (fn: () => Promise<void>) => {
-    sfx.click();
     setBusy(true);
     try {
       await fn();
@@ -116,8 +116,8 @@ export function Home() {
             )}
             <MenuButton icon="bot" label="Play vs bots" desc="Offline" primary={!auth.me?.roomId} disabled={busy} onClick={playBots} />
             <MenuButton icon="bolt" label="Quick match" desc="Join a public game" locked={!online} disabled={busy} onClick={() => (online ? guard(async () => enter(await api.quickMatch())) : needOnline())} />
-            <MenuButton icon="door" label="Create room" desc="Play with friends" locked={!online} disabled={busy} onClick={() => (online ? (sfx.click(), setModal("create")) : needOnline())} />
-            <MenuButton icon="hash" label="Join with code" desc="Enter a room code" locked={!online} disabled={busy} onClick={() => (online ? (sfx.click(), setModal("join")) : needOnline())} />
+            <MenuButton icon="door" label="Create room" desc="Play with friends" locked={!online} disabled={busy} onClick={() => (online ? (setModal("create")) : needOnline())} />
+            <MenuButton icon="hash" label="Join with code" desc="Enter a room code" locked={!online} disabled={busy} onClick={() => (online ? (setModal("join")) : needOnline())} />
           </div>
           <div className="row" style={{ gap: 18, paddingLeft: 4 }}>
             <button className="link" style={{ color: "var(--paper)" }} onClick={() => (online ? ui.go("rooms") : needOnline())}>
@@ -135,7 +135,7 @@ export function Home() {
         </div>
       </div>
       <div className="deck-info" style={{ zIndex: 1, background: "none", color: "rgba(243,237,226,0.4)" }}>
-        v0.1.0
+        v{version}
       </div>
       {modal === "create" && <CreateRoomModal onClose={() => setModal(null)} onCreated={enter} />}
       {modal === "join" && <JoinModal onClose={() => setModal(null)} onJoined={enter} />}

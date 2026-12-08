@@ -7,7 +7,6 @@ import { errorMessage, useUI } from "../lib/ui";
 import { MenuBackdrop } from "../three/MenuBackdrop";
 import { Spinner } from "../ui/common";
 import { Icon } from "../ui/icons";
-import { sfx } from "../ui/sound";
 import { PageHeader } from "./Packs";
 
 export function Rooms() {
@@ -33,7 +32,6 @@ export function Rooms() {
 
   const go = async (fn: () => Promise<Parameters<typeof enterOnlineRoom>[0]>) => {
     if (busy || !me) return;
-    sfx.click();
     setBusy(true);
     try {
       enterOnlineRoom(await fn(), me.id);
@@ -52,7 +50,7 @@ export function Rooms() {
       <div className="row layer" style={{ padding: "0 28px 16px" }}>
         <span style={{ color: "var(--muted-2)", fontWeight: 650, fontSize: 14 }}>Public games you can join.</span>
         <div className="grow" />
-        <button className="icon-btn" title="Refresh" onClick={() => (sfx.click(), load())}>
+        <button className="icon-btn" title="Refresh" onClick={() => (load())}>
           <Icon name="refresh" />
         </button>
         <button className="btn primary" disabled={busy} onClick={() => go(() => api.quickMatch())}>
@@ -76,7 +74,7 @@ export function Rooms() {
             {rooms.map((r) => {
               const full = r.playerCount >= r.maxPlayers;
               return (
-                <div key={r.id} className={`tile room-tile ${full ? "" : "click"}`} style={{ opacity: full ? 0.6 : 1 }} onMouseEnter={sfx.hover} onClick={() => !full && go(() => api.joinRoomById(r.id))}>
+                <div key={r.id} className={`tile room-tile ${full ? "" : "click"}`} style={{ opacity: full ? 0.6 : 1 }} onClick={() => !full && go(() => api.joinRoomById(r.id))}>
                   <div className="row">
                     <div className="grow">
                       <div className="h2" style={{ fontSize: 21 }}>

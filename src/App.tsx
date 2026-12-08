@@ -3,7 +3,11 @@ import { useGame } from "./game/store";
 import { bootstrapAuth, useAuth } from "./lib/auth";
 import { applyStoredSettings } from "./lib/settings";
 import { useUI } from "./lib/ui";
-import { setMusic } from "./ui/music";
+import { initUpdates } from "./lib/updater";
+import { initDiscord } from "./lib/discord";
+import { UpdateNotice } from "./ui/UpdateNotice";
+import { setMusic, setMusicMood, type Track } from "./ui/music";
+import { sfx } from "./ui/sound";
 import { AuthScreen } from "./screens/AuthScreen";
 import { Game } from "./screens/Game";
 import { Home } from "./screens/Home";
@@ -24,18 +28,26 @@ export default function App() {
   useEffect(() => {
     applyStoredSettings();
     bootstrapAuth();
+    initUpdates();
+    initDiscord();
   }, []);
 
-  // background music: pause menu, and "intermission" in the lobby, between rounds and on results
+  // background music: pause menu, the in-game loop during rounds, "intermission" in the lobby and on results
   const paused = useUI((s) => s.paused);
   useEffect(() => {
-    let track: "pause" | "intermission" | null = null;
+    let track: Track | null = null;
     if (inGame && phase) {
       if (paused && phase !== "lobby") track = "pause";
-      else if (phase === "lobby" || phase === "reveal" || phase === "gameOver") track = "intermission";
+      else if (phase === "lobby" || phase === "gameOver") track = "intermission";
+      else track = "round"; // submitting, judging, reveal: one loop so rounds flow into each other
     }
+    setMusicMood(phase === "judging" ? "tense" : "full");
     setMusic(track);
   }, [inGame, phase, paused]);
+
+  useEffect(() => {
+    if (toast) sfx.notify();
+  }, [toast]);
 
   useEffect(() => {
     if (gameError) {
@@ -62,6 +74,7 @@ export default function App() {
   return (
     <>
       {content}
+      {!inGame && status !== "loading" && <UpdateNotice />}
       <Overlays />
       {toast && (
         <div className="toast" key={toast} onClick={() => useUI.setState({ toast: null })}>

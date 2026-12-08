@@ -5,6 +5,10 @@ export type Quality = "low" | "medium" | "high";
 export interface Settings {
   volume: number; // 0..1
   musicVolume: number; // 0..1, relative to volume
+  sfxVolume: number; // 0..1, relative to volume
+  uiSounds: boolean; // hover/click/toggle sounds in menus
+  autoUpdate: boolean; // download updates in the background
+  discordPresence: boolean; // show what you're playing on Discord
   muted: boolean;
   quality: Quality;
   reduceMotion: boolean;
@@ -17,6 +21,10 @@ export interface Settings {
 const DEFAULTS: Settings = {
   volume: 0.7,
   musicVolume: 0.6,
+  sfxVolume: 0.8,
+  uiSounds: true,
+  autoUpdate: true,
+  discordPresence: true,
   muted: false,
   quality: "high",
   reduceMotion: false,

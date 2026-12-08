@@ -13,7 +13,8 @@ Built with **Tauri 2 + React 19 + three.js** (via @react-three/fiber). The backe
 - Two original card packs (`shared/packs/`), a pack workshop for writing and publishing your own, and import of the common `{ "black": [...], "white": [...] }` JSON format or plain text.
 - Accounts with stats (games, wins, rounds won). Guests can play offline.
 - Settings for audio (volume, music, mute), graphics (quality, fullscreen, reduced motion) and gameplay (double-click to play, tips, confirm on leave). Keyboard shortcuts: `1`–`9` to select a card, `Enter` to play or crown, `Esc` for the pause menu.
-- Procedural music for the pause menu and the lobby, between rounds and the results screen. Card sounds are synthesized too, so the game ships with no audio files.
+- Procedural music: a groove during rounds (it thins out while the judge decides), a lounge track for the lobby and results, and a slow one for the pause menu. Menu and card sounds are synthesized too, so the game ships with no audio files.
+- Auto-updates and Discord Rich Presence in the desktop app (see below for the one-time setup).
 
 ## Project layout
 
@@ -73,6 +74,30 @@ CI does this for every platform. Every push to `main` runs `.github/workflows/de
 - **Linux**: `.AppImage` and `.deb`
 
 and publishes them as a GitHub release named after the version in `src-tauri/tauri.conf.json`. There's no tag to push. Bump the version to cut a new release. A push without a bump rebuilds the installers on the current release. Pushes that only touch docs, screenshots or `server/` don't trigger a build.
+
+### Auto-updates
+
+The desktop app checks GitHub for a newer release when it starts and every few hours. It downloads the update in the background and shows a "Restart now" prompt in the menus; it never restarts by itself. Bump the version in `src-tauri/tauri.conf.json` (and `package.json` / `Cargo.toml`) to ship an update.
+
+Updates are signed. One-time setup, on your own machine:
+
+```bash
+npx tauri signer generate -w ~/.tauri/readtheroom.key
+```
+
+Then in the GitHub repo settings (Secrets and variables → Actions):
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `TAURI_SIGNING_PRIVATE_KEY` | Secret | contents of `~/.tauri/readtheroom.key` |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Secret | the password you chose |
+| `TAURI_UPDATER_PUBKEY` | Variable | contents of `~/.tauri/readtheroom.key.pub` |
+
+Keep the private key safe: losing it means existing installs can't verify future updates. Until these are set, builds still work but don't include the updater. The release workflow writes `latest.json` (the file the app checks) to each release. The repo has to be public for the app to reach it.
+
+### Discord Rich Presence
+
+Create an application at the Discord Developer Portal and add its Application ID as a `DISCORD_CLIENT_ID` repository variable. Builds then show what you're doing ("Online · Round 4", "In the lobby 3/8") on your Discord profile. Players can turn it off in Settings → System.
 
 Linux builds need `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`, `librsvg2-dev` and `patchelf`.
 

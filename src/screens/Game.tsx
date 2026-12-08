@@ -81,7 +81,6 @@ export function Game() {
       if ((e.target as HTMLElement)?.tagName === "INPUT") return;
       if (k.overlay || k.confirmLeave) return;
       if (e.key === "Escape") {
-        sfx.click();
         setPaused(!useUI.getState().paused);
         return;
       }
@@ -117,7 +116,7 @@ export function Game() {
       />
       <div className="hud">
         <div className="hud-top-left">
-          <button className="icon-btn" title="Menu (Esc)" onClick={() => (sfx.click(), setPaused(true))}>
+          <button className="icon-btn" title="Menu (Esc)" onClick={() => (setPaused(true))}>
             <Icon name="pause" />
           </button>
           {room && (
@@ -152,13 +151,13 @@ export function Game() {
               </div>
             )}
             {canPlay && (
-              <button className="btn primary xl" disabled={selected.length !== pick || busy} onClick={() => playCards()}>
+              <button data-sfx="none" className="btn primary xl" disabled={selected.length !== pick || busy} onClick={() => playCards()}>
                 {pick > 1 ? `Play ${pick} cards` : "Play card"}
                 <Icon name="play" size={20} />
               </button>
             )}
             {canJudge && (
-              <button className="btn mustard xl" disabled={judgePick === null || busy} onClick={() => crown()}>
+              <button data-sfx="none" className="btn mustard xl" disabled={judgePick === null || busy} onClick={() => crown()}>
                 <Icon name="crown" size={22} />
                 Crown winner
               </button>
@@ -420,11 +419,15 @@ function Reveal({ view, meId }: { view: PublicView; meId: string }) {
 
 function PauseMenu({ online, onResume, onSettings, onHelp, onLeave }: { online: boolean; onResume: () => void; onSettings: () => void; onHelp: () => void; onLeave: () => void }) {
   const item = (icon: Parameters<typeof Icon>[0]["name"], label: string, fn: () => void, cls = "") => (
-    <button className={`btn lg block ${cls}`} style={{ justifyContent: "flex-start" }} onMouseEnter={sfx.hover} onClick={() => (sfx.click(), fn())}>
+    <button className={`btn lg block ${cls}`} style={{ justifyContent: "flex-start" }} onClick={fn}>
       <Icon name={icon} size={22} />
       {label}
     </button>
   );
+  useEffect(() => {
+    sfx.open();
+    return () => sfx.close();
+  }, []);
   return (
     <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onResume()}>
       <div className="col stagger" style={{ width: 340, gap: 12 }}>
@@ -502,7 +505,7 @@ function Results({ view, meId, onLeave }: { view: PublicView; meId: string; onLe
             </button>
             <div className="grow" />
             {isHost ? (
-              <button className="btn primary lg" onClick={() => (sfx.deal(), act((c) => c.start()))}>
+              <button data-sfx="none" className="btn primary lg" onClick={() => (sfx.deal(), act((c) => c.start()))}>
                 <Icon name="refresh" size={20} />
                 Play again
               </button>

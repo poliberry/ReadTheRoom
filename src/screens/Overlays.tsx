@@ -5,7 +5,8 @@ import { useSettings, type Quality } from "../lib/settings";
 import { errorMessage, useUI } from "../lib/ui";
 import { Avatar, Modal, Seg, SettingRow, Switch } from "../ui/common";
 import { Icon } from "../ui/icons";
-import { sfx } from "../ui/sound";
+import { checkForUpdates, download, installAndRestart, useUpdates } from "../lib/updater";
+import { useDiscord } from "../lib/discord";
 
 /** Renders whichever global overlay is open (settings / how to play / profile). */
 export function Overlays() {
@@ -19,7 +20,7 @@ export function Overlays() {
 
 function SettingsModal({ onClose }: { onClose: () => void }) {
   const s = useSettings();
-  const [tab, setTab] = useState<"audio" | "graphics" | "gameplay">("audio");
+  const [tab, setTab] = useState<"audio" | "graphics" | "gameplay" | "system">("audio");
   return (
     <Modal onClose={onClose} title="Settings" eyebrow="Options">
       <Seg
@@ -30,6 +31,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
           { value: "audio", label: "Audio" },
           { value: "graphics", label: "Graphics" },
           { value: "gameplay", label: "Gameplay" },
+          { value: "system", label: "System" },
         ]}
       />
       <div className="col" style={{ gap: 0, marginTop: 10, minHeight: 180 }}>
@@ -43,7 +45,6 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                 value={Math.round(s.volume * 100)}
                 style={{ width: 200, ["--fill" as string]: `${s.volume * 100}%` }}
                 onChange={(e) => s.set({ volume: Number(e.target.value) / 100 })}
-                onMouseUp={() => sfx.select()}
               />
             </SettingRow>
             <hr className="divider" />
@@ -58,7 +59,22 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
               />
             </SettingRow>
             <hr className="divider" />
-            <SettingRow label="Mute all sound" >
+            <SettingRow label="Effects" hint={`${Math.round(s.sfxVolume * 100)}%`}>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round(s.sfxVolume * 100)}
+                style={{ width: 200, ["--fill" as string]: `${s.sfxVolume * 100}%` }}
+                onChange={(e) => s.set({ sfxVolume: Number(e.target.value) / 100 })}
+              />
+            </SettingRow>
+            <hr className="divider" />
+            <SettingRow label="Menu sounds" hint="Clicks and blips when you use buttons and menus">
+              <Switch on={s.uiSounds} onChange={(v) => s.set({ uiSounds: v })} />
+            </SettingRow>
+            <hr className="divider" />
+            <SettingRow label="Mute all sound">
               <Switch on={s.muted} onChange={(v) => s.set({ muted: v })} />
             </SettingRow>
           </>
@@ -101,6 +117,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
             </SettingRow>
           </>
         )}
+        {tab === "system" && <SystemTab />}
       </div>
       <div className="row" style={{ marginTop: 14 }}>
         <button className="link" onClick={s.reset}>
@@ -112,6 +129,53 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
         </button>
       </div>
     </Modal>
+  );
+}
+
+function SystemTab() {
+  const s = useSettings();
+  const u = useUpdates();
+  const discord = useDiscord((d) => d.available);
+  const desktop = u.status !== "unsupported";
+  const busy = u.status === "checking" || u.status === "downloading" || u.status === "installing";
+
+  let hint = "You're up to date.";
+  if (!desktop) hint = "This build doesn't update itself. Grab new versions from the releases page.";
+  else if (u.status === "idle") hint = "Checks for new versions when the game starts.";
+  else if (u.status === "checking") hint = "Checking…";
+  else if (u.status === "available") hint = `Version ${u.version} is available.`;
+  else if (u.status === "downloading") hint = `Downloading ${u.version}… ${Math.round(u.progress * 100)}%`;
+  else if (u.status === "ready") hint = `Version ${u.version} is ready. Restart to finish.`;
+  else if (u.status === "installing") hint = "Installing…";
+  else if (u.status === "error") hint = "Couldn't check for updates. Are you online?";
+
+  return (
+    <>
+      <SettingRow label={`Version ${u.current}`} hint={hint}>
+        {u.status === "ready" ? (
+          <button className="btn primary sm" onClick={installAndRestart}>
+            Restart now
+          </button>
+        ) : u.status === "available" ? (
+          <button className="btn primary sm" onClick={download}>
+            Download
+          </button>
+        ) : (
+          <button className="btn sm" disabled={!desktop || busy} onClick={() => checkForUpdates()}>
+            <Icon name="refresh" size={16} />
+            Check now
+          </button>
+        )}
+      </SettingRow>
+      <hr className="divider" />
+      <SettingRow label="Download updates automatically" hint="You'll still choose when to restart">
+        <Switch on={s.autoUpdate} disabled={!desktop} onChange={(v) => s.set({ autoUpdate: v })} />
+      </SettingRow>
+      <hr className="divider" />
+      <SettingRow label="Discord status" hint={discord ? "Show what you're playing on your Discord profile" : "Only in the desktop app"}>
+        <Switch on={s.discordPresence && discord} disabled={!discord} onChange={(v) => s.set({ discordPresence: v })} />
+      </SettingRow>
+    </>
   );
 }
 
@@ -210,7 +274,7 @@ function ProfileModal({ onClose }: { onClose: () => void }) {
             <button
               key={c}
               aria-label={`Colour ${i + 1}`}
-              onClick={() => (sfx.click(), setAvatar(i))}
+              onClick={() => (setAvatar(i))}
               style={{
                 width: "100%",
                 aspectRatio: "1",

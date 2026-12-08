@@ -48,6 +48,10 @@ export function Modal({
   wide?: boolean;
 }) {
   useEffect(() => {
+    sfx.open();
+    return () => sfx.close();
+  }, []);
+  useEffect(() => {
     if (!onClose) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -63,7 +67,7 @@ export function Modal({
               {title && <h2 className="h1">{title}</h2>}
             </div>
             {onClose && (
-              <button className="icon-btn" onClick={onClose} aria-label="Close">
+              <button className="icon-btn" data-sfx="none" onClick={onClose} aria-label="Close">
                 <Icon name="close" />
               </button>
             )}
@@ -84,7 +88,6 @@ export function Switch({ on, onChange, disabled }: { on: boolean; onChange: (v: 
       disabled={disabled}
       style={{ opacity: disabled ? 0.5 : 1 }}
       onClick={() => {
-        sfx.click();
         onChange(!on);
       }}
     />
@@ -110,7 +113,6 @@ export function Seg<T extends string>({
           type="button"
           className={value === o.value ? "on" : ""}
           onClick={() => {
-            sfx.click();
             onChange(o.value);
           }}
         >
@@ -139,7 +141,6 @@ export function Stepper({
   disabled?: boolean;
 }) {
   const change = (v: number) => {
-    sfx.click();
     onChange(v);
   };
   return (

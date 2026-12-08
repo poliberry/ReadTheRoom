@@ -7,13 +7,12 @@ import { errorMessage, useUI } from "../lib/ui";
 import { MenuBackdrop } from "../three/MenuBackdrop";
 import { Modal, Spinner } from "../ui/common";
 import { Icon } from "../ui/icons";
-import { sfx } from "../ui/sound";
 import { TopRight } from "./Home";
 
 export function PageHeader({ eyebrow, title, onBack, children }: { eyebrow: string; title: string; onBack: () => void; children?: React.ReactNode }) {
   return (
     <div className="topbar">
-      <button className="icon-btn" title="Back" onClick={() => (sfx.click(), onBack())}>
+      <button className="icon-btn" title="Back" onClick={() => (onBack())}>
         <Icon name="back" />
       </button>
       <div className="page-title">
@@ -62,10 +61,10 @@ export function Packs() {
       <MenuBackdrop />
       <PageHeader eyebrow="Packs" title="Card packs" onBack={() => ui.go("home")}>
         <div className="tabs-dark" style={{ marginLeft: 18 }}>
-          <button className={tab === "browse" ? "on" : ""} onClick={() => (sfx.click(), setTab("browse"))}>
+          <button className={tab === "browse" ? "on" : ""} onClick={() => (setTab("browse"))}>
             Browse
           </button>
-          <button className={tab === "mine" ? "on" : ""} onClick={() => (signedIn ? (sfx.click(), setTab("mine")) : ui.showToast("Sign in to see your packs."))}>
+          <button className={tab === "mine" ? "on" : ""} onClick={() => (signedIn ? (setTab("mine")) : ui.showToast("Sign in to see your packs."))}>
             My packs
           </button>
         </div>
@@ -103,7 +102,7 @@ export function Packs() {
         ) : (
           <div className="grid stagger" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(360px, 1fr))", gap: 18 }}>
             {packs.map((p) => (
-              <div key={p.id} className="tile click pack" onClick={() => (sfx.click(), setPreview(p))} onMouseEnter={sfx.hover}>
+              <div key={p.id} className="tile click pack" onClick={() => (setPreview(p))}>
                 <div className="deck">
                   <i />
                   <i />
@@ -158,7 +157,7 @@ function PackPreview({ pack, onClose, mine }: { pack: PackSummary; onClose: () =
       <div className="row" style={{ marginBottom: 14 }}>
         <div className="seg">
           {(["prompts", "answers"] as const).map((k) => (
-            <button key={k} className={side === k ? "on" : ""} onClick={() => (sfx.click(), setSide(k))}>
+            <button key={k} className={side === k ? "on" : ""} onClick={() => (setSide(k))}>
               {k === "prompts" ? `Prompts · ${pack.promptCount}` : `Answers · ${pack.responseCount}`}
             </button>
           ))}
