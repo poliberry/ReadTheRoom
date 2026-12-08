@@ -2,12 +2,12 @@ import { useState } from "react";
 import { startOfflineGame } from "../game/offline";
 import { enterOnlineRoom } from "../game/online";
 import { api, type Snapshot } from "../lib/api";
-import { displayAvatar, displayName, useAuth } from "../lib/auth";
+import { adjustCardPoints, displayAvatar, displayCardPoints, displayName, displayPhoto, useAuth } from "../lib/auth";
 import { loadPacks } from "../lib/packs";
 import { useSettings } from "../lib/settings";
 import { errorMessage, useUI } from "../lib/ui";
 import { useUpdates } from "../lib/updater";
-import { MenuBackdrop } from "../three/MenuBackdrop";
+import { BackdropSlot } from "../ui/Backdrop";
 import { Avatar, Modal, Seg, Wordmark } from "../ui/common";
 import { Icon, type IconName } from "../ui/icons";
 
@@ -60,7 +60,7 @@ export function TopRight() {
         <Icon name="gear" />
       </button>
       <button className="slab profile-card" onClick={() => ui.open("profile")}>
-        <Avatar index={displayAvatar()} name={displayName()} size={38} />
+        <Avatar index={displayAvatar()} name={displayName()} photo={displayPhoto()} size={38} />
         <span>
           <div className="name">{displayName()}</div>
           <div className="meta">{auth.me ? `${auth.me.gamesWon} wins · ${auth.me.gamesPlayed} games` : "Guest"}</div>
@@ -95,14 +95,14 @@ export function Home() {
 
   const playBots = () =>
     guard(async () => {
-      startOfflineGame({ name: displayName(), avatar: displayAvatar(), bots: 3, settings: { packIds: ["base"] }, loadPacks });
+      startOfflineGame({ name: displayName(), avatar: displayAvatar(), photo: displayPhoto(), cardPoints: displayCardPoints(), onCardPoints: adjustCardPoints, bots: 3, settings: { packIds: ["base"] }, loadPacks });
     });
 
   const needOnline = () => ui.showToast("Sign in to play online.");
 
   return (
     <div className="screen">
-      <MenuBackdrop />
+      <BackdropSlot />
       <div className="topbar">
         <div className="grow" />
         <TopRight />

@@ -1,25 +1,24 @@
-import base from "../../shared/packs/base.json";
-import office from "../../shared/packs/office.json";
+import index from "virtual:pack-index";
 import type { PackData, PackSummary } from "../../shared/types";
 import { api } from "./api";
 
-export const BUNDLED_PACKS: PackData[] = [base as PackData, office as PackData];
+// Card data for the official packs is split out of the main bundle and loaded on demand.
+const files = import.meta.glob<PackData>("../../shared/packs/*.json", { import: "default" });
+const loader = (id: string) => files[`../../shared/packs/${id}.json`];
 
-export function bundledSummary(p: PackData): PackSummary {
-  return {
-    id: p.id,
-    name: p.name,
-    description: p.description,
-    ownerId: null,
-    ownerName: "Read The Room",
-    isPublic: true,
-    isOfficial: true,
-    promptCount: p.prompts.length,
-    responseCount: p.responses.length,
-    playCount: 0,
-    updatedAt: "",
-  };
-}
+/** Official packs that ship with the game (summaries only; see loadPacks for the cards). */
+export const BUNDLED: PackSummary[] = index.map((p) => ({
+  ...p,
+  ownerId: null,
+  ownerName: "Read The Room",
+  isPublic: true,
+  isOfficial: true,
+  playCount: 0,
+  updatedAt: "",
+}));
+
+export const isBundled = (id: string) => index.some((p) => p.id === id);
+export const isNsfw = (p: Pick<PackSummary, "id"> & { nsfw?: boolean }) => !!p.nsfw || !!index.find((x) => x.id === p.id)?.nsfw;
 
 const remoteCache = new Map<string, PackData>();
 
@@ -27,9 +26,8 @@ const remoteCache = new Map<string, PackData>();
 export async function loadPacks(ids: string[]): Promise<PackData[]> {
   const out: PackData[] = [];
   for (const id of ids) {
-    const local = BUNDLED_PACKS.find((p) => p.id === id);
-    if (local) {
-      out.push(local);
+    if (isBundled(id) && loader(id)) {
+      out.push(await loader(id)());
       continue;
     }
     let remote = remoteCache.get(id);

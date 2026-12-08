@@ -7,6 +7,8 @@ const GUEST_KEY = "rtr.guest";
 export interface GuestProfile {
   name: string;
   avatar: number;
+  photo?: string | null; // data: URL, kept on this device only
+  cardPoints?: number;
 }
 
 interface AuthState {
@@ -19,6 +21,8 @@ interface AuthState {
   playAsGuest(name: string): void;
   refreshMe(): Promise<void>;
   updateProfile(patch: { name?: string; avatar?: number }): Promise<void>;
+  /** Set (data: URL) or clear (null) the profile picture. */
+  setPhoto(data: string | null): Promise<void>;
 }
 
 let session: string | null = localStorage.getItem(SESSION_KEY);
@@ -117,6 +121,18 @@ export const useAuth = create<AuthState>((set, get) => ({
       set({ guest });
     }
   },
+
+  async setPhoto(data) {
+    if (get().status === "signedIn") {
+      if (data) await api.setPhoto(data);
+      else await api.removePhoto();
+      await get().refreshMe();
+    } else {
+      const guest = { ...get().guest, photo: data };
+      localStorage.setItem(GUEST_KEY, JSON.stringify(guest));
+      set({ guest });
+    }
+  },
 }));
 
 /** Restore a saved session on startup. */
@@ -136,6 +152,32 @@ export async function bootstrapAuth() {
 export function displayName() {
   const s = useAuth.getState();
   return s.me?.name ?? s.guest.name ?? "You";
+}
+
+export function displayPhoto(): string | null {
+  const s = useAuth.getState();
+  return s.status === "signedIn" ? (s.me?.photo ?? null) : (s.guest.photo ?? null);
+}
+
+export function displayCardPoints(): number {
+  const s = useAuth.getState();
+  return s.status === "signedIn" ? (s.me?.cardPoints ?? 0) : (s.guest.cardPoints ?? 0);
+}
+
+/** Apply Card Points won or spent in an offline game to this account (or this device for guests). */
+export async function adjustCardPoints(delta: number) {
+  if (!delta) return;
+  const s = useAuth.getState();
+  if (s.status === "signedIn" && s.me) {
+    const me = s.me;
+    useAuth.setState({ me: { ...me, cardPoints: Math.max(0, me.cardPoints + delta) } });
+    const r = await api.addCardPoints(delta).catch(() => null);
+    if (r) useAuth.setState({ me: { ...useAuth.getState().me!, cardPoints: r.cardPoints } });
+  } else {
+    const guest = { ...s.guest, cardPoints: Math.max(0, (s.guest.cardPoints ?? 0) + delta) };
+    localStorage.setItem(GUEST_KEY, JSON.stringify(guest));
+    useAuth.setState({ guest });
+  }
 }
 
 export function displayAvatar() {

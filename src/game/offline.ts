@@ -2,6 +2,10 @@ import {
   addPlayer,
   createGame,
   judge,
+  choosePrompt,
+  sharePack,
+  unsharePack,
+  writeCard,
   makeBot,
   removePlayer,
   startGame,
@@ -17,16 +21,24 @@ import { useGame, type Controller } from "./store";
 export function startOfflineGame(opts: {
   name: string;
   avatar: number;
+  photo?: string | null;
+  cardPoints?: number;
+  /** Called with Card Points won or spent, so they can be saved to the player's account. */
+  onCardPoints?: (delta: number) => void;
   bots: number;
   settings: Partial<GameSettings>;
   loadPacks: (ids: string[]) => Promise<PackData[]>;
 }) {
   const meId = "me";
   const s: GameState = createGame(meId, { submitSeconds: 0, judgeSeconds: 0, ...opts.settings });
-  addPlayer(s, { id: meId, name: opts.name, isBot: false, avatar: opts.avatar });
+  addPlayer(s, { id: meId, name: opts.name, isBot: false, avatar: opts.avatar, photo: opts.photo ?? null, cardPoints: opts.cardPoints ?? 0 });
   for (let i = 0; i < opts.bots; i++) addPlayer(s, makeBot(s));
 
+  let points = s.players[0]?.cardPoints ?? 0;
   const publish = () => {
+    const now = s.players.find((p) => p.id === meId)?.cardPoints ?? points;
+    if (now !== points) opts.onCardPoints?.(now - points);
+    points = now;
     useGame.setState({
       view: toPublicView(s),
       hand: [...(s.hands[meId] ?? [])],
@@ -47,6 +59,11 @@ export function startOfflineGame(opts: {
     mode: "offline",
     submit: async (ids) => wrap(() => submit(s, meId, ids))(),
     judge: async (i) => wrap(() => judge(s, meId, i))(),
+    choosePrompt: async (i) => wrap(() => choosePrompt(s, meId, i))(),
+    sharePack: async (p) =>
+      wrap(() => sharePack(s, meId, { id: p.id, name: p.name, isPublic: p.isPublic, promptCount: p.promptCount, responseCount: p.responseCount }))(),
+    unsharePack: async (id) => wrap(() => unsharePack(s, meId, id))(),
+    writeCard: async (kind, text) => wrap(() => writeCard(s, meId, kind, text))(),
     start: async () => {
       const packs = await opts.loadPacks(s.settings.packIds);
       startGame(s, meId, packs);

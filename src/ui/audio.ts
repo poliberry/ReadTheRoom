@@ -20,9 +20,30 @@ export function audioContext(): AudioContext | null {
   return ctx;
 }
 
+// iOS: Web Audio follows the ring/silent switch unless the page's audio session says it's
+// playing media. Safari 16.4+ exposes that directly; older versions only switch once an
+// <audio> element has played, so play a tiny silent clip on the first touch.
+const nav = navigator as Navigator & { audioSession?: { type: string } };
+if (nav.audioSession) {
+  try {
+    nav.audioSession.type = "playback";
+  } catch {
+    /* not allowed here */
+  }
+}
+const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+let unlocked = !iOS || !!nav.audioSession;
+const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+
 function wake() {
   const c = audioContext();
   if (c && c.state !== "running") c.resume().catch(() => {});
+  if (!unlocked) {
+    unlocked = true;
+    const a = new Audio(SILENCE);
+    a.setAttribute("playsinline", "");
+    a.play().catch(() => (unlocked = false));
+  }
 }
 
 for (const type of ["pointerdown", "pointerup", "click", "keydown", "touchend"] as const) {

@@ -1,10 +1,16 @@
 import { create } from "zustand";
-import type { GameSettings, PublicView, ResponseCard } from "../../shared/types";
+import type { GameSettings, PackSummary, PublicView, ResponseCard } from "../../shared/types";
 
 export interface Controller {
   mode: "offline" | "online";
   submit(cardIds: string[]): Promise<void>;
   judge(index: number): Promise<void>;
+  choosePrompt(index: number): Promise<void>;
+  /** Bring one of your packs (public or private) into the room for everyone. */
+  sharePack(pack: PackSummary): Promise<void>;
+  unsharePack(packId: string): Promise<void>;
+  /** Spend Card Points on a custom card. */
+  writeCard(kind: "prompt" | "response", text: string): Promise<void>;
   start(): Promise<void>;
   addBot(): Promise<void>;
   kick(playerId: string): Promise<void>;

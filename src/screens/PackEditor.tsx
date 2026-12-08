@@ -3,10 +3,11 @@ import { countBlanks } from "../../shared/engine";
 import { api } from "../lib/api";
 import { parsePackImport } from "../lib/packs";
 import { errorMessage, useUI } from "../lib/ui";
-import { MenuBackdrop } from "../three/MenuBackdrop";
+import { BackdropSlot } from "../ui/Backdrop";
 import { Modal, Seg, Spinner } from "../ui/common";
 import { Icon } from "../ui/icons";
 import { sfx } from "../ui/sound";
+import { nope } from "../ui/Nope";
 import { PageHeader } from "./Packs";
 
 interface Draft {
@@ -53,6 +54,7 @@ export function PackEditor() {
   const addPrompt = () => {
     const text = newPrompt.trim().replace(/_{2,}/g, "_");
     if (!text) return;
+    if (nope(text)) return setNewPrompt("");
     sfx.card();
     update({ prompts: [{ text, pick: Math.max(1, Math.min(3, countBlanks(text) || 1)) }, ...draft.prompts] });
     setNewPrompt("");
@@ -60,6 +62,7 @@ export function PackEditor() {
   const addResponse = () => {
     const text = newResponse.trim();
     if (!text) return;
+    if (nope(text)) return setNewResponse("");
     sfx.card();
     update({ responses: [text, ...draft.responses] });
     setNewResponse("");
@@ -86,10 +89,10 @@ export function PackEditor() {
 
   return (
     <div className="screen">
-      <MenuBackdrop />
+      <BackdropSlot />
       <PageHeader eyebrow="Packs" title={id ? "Edit pack" : "New pack"} onBack={() => ui.go("packs")} />
       <div className="page-body col" style={{ gap: 20 }}>
-        <div className="paper" style={{ padding: 22, display: "grid", gridTemplateColumns: "1fr 1.6fr auto", gap: 18, alignItems: "end" }}>
+        <div className="paper editor-head" style={{ padding: 22, display: "grid", gridTemplateColumns: "1fr 1.6fr auto", gap: 18, alignItems: "end" }}>
           <label className="field">
             <span>Pack name</span>
             <input value={draft.name} maxLength={60} placeholder="Group Chat Disasters" onChange={(e) => update({ name: e.target.value })} />
@@ -111,7 +114,7 @@ export function PackEditor() {
           </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, alignItems: "start" }}>
+        <div className="editor-cols" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, alignItems: "start" }}>
           <Column
             title="Prompts"
             count={draft.prompts.length}

@@ -29,6 +29,8 @@ export interface Me {
   email: string;
   name: string;
   avatar: number;
+  photo: string | null;
+  cardPoints: number;
   gamesPlayed: number;
   gamesWon: number;
   roundsWon: number;
@@ -95,6 +97,9 @@ export const api = {
 
   me: () => request<Me>("/me"),
   updateMe: (patch: { name?: string; avatar?: number }) => request("/me", { method: "PUT", body: patch }),
+  setPhoto: (data: string) => request<{ photo: string }>("/me/photo", { method: "PUT", body: { data } }),
+  removePhoto: () => request<{ photo: null }>("/me/photo", { method: "DELETE" }),
+  addCardPoints: (delta: number) => request<{ cardPoints: number }>("/me/card-points", { method: "POST", body: { delta } }),
 
   listPacks: (scope: "public" | "mine", q = "") =>
     request<PackSummary[]>(`/packs?scope=${scope}&q=${encodeURIComponent(q)}`),
@@ -113,3 +118,6 @@ export const api = {
   action: (id: string, action: string, body?: unknown) => post<Snapshot>(`/rooms/${id}/${action}`, body),
   leave: (id: string) => post(`/rooms/${id}/leave`),
 };
+
+/** Full URL for a player photo: API paths (/photos/...) get the API host; data: URLs pass through. */
+export const photoUrl = (photo: string | null | undefined) => (!photo ? null : photo.startsWith("/") ? API_URL + photo : photo);

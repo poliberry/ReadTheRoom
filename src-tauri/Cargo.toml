@@ -1,6 +1,6 @@
 [package]
 name = "rtr"
-version = "0.2.0"
+version = "0.3.0"
 description = "Read The Room — a party card game"
 authors = ["Read The Room"]
 edition = "2024"

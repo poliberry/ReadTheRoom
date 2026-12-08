@@ -1,0 +1,810 @@
+{
+  "id": "hangover",
+  "name": "Read The Room: Hangover",
+  "description": "Booze, bad decisions, bodily functions, and the morning after. 18+ only. Hydrate between rounds.",
+  "nsfw": true,
+  "prompts": [
+    {
+      "text": "Last night's tab included fourteen shots and _.",
+      "pick": 1
+    },
+    {
+      "text": "I woke up with no shoes, no phone, and _.",
+      "pick": 1
+    },
+    {
+      "text": "What's that smell in the back of the rideshare?",
+      "pick": 1
+    },
+    {
+      "text": "My go-to hangover cure: a greasy breakfast and _.",
+      "pick": 1
+    },
+    {
+      "text": "I blacked out and woke up clutching _.",
+      "pick": 1
+    },
+    {
+      "text": "The bouncer wouldn't let me in because of _.",
+      "pick": 1
+    },
+    {
+      "text": "Never, ever mix tequila with _.",
+      "pick": 1
+    },
+    {
+      "text": "Day drinking is all fun and games until _.",
+      "pick": 1
+    },
+    {
+      "text": "My liver just filed a formal complaint about _.",
+      "pick": 1
+    },
+    {
+      "text": "Drunk me thought _ was a brilliant idea.",
+      "pick": 1
+    },
+    {
+      "text": "What's in this jungle juice?",
+      "pick": 1
+    },
+    {
+      "text": "The party was dead until somebody brought out _.",
+      "pick": 1
+    },
+    {
+      "text": "The group chat this morning is just blurry photos of _.",
+      "pick": 1
+    },
+    {
+      "text": "My banking app shows a $300 charge at 3 a.m. for _.",
+      "pick": 1
+    },
+    {
+      "text": "What did I throw up in?",
+      "pick": 1
+    },
+    {
+      "text": "The bartender's signature cocktail is called \"_.\"",
+      "pick": 1
+    },
+    {
+      "text": "I'm never drinking again. Except for _.",
+      "pick": 1
+    },
+    {
+      "text": "What did I find in my pocket the morning after?",
+      "pick": 1
+    },
+    {
+      "text": "Nothing sobers you up faster than _.",
+      "pick": 1
+    },
+    {
+      "text": "Pregame: three beers. Main event: _.",
+      "pick": 1
+    },
+    {
+      "text": "I was holding it together until the DJ played _.",
+      "pick": 1
+    },
+    {
+      "text": "My drunk alter ego goes by _.",
+      "pick": 1
+    },
+    {
+      "text": "The after-party at my place featured _.",
+      "pick": 1
+    },
+    {
+      "text": "Somebody definitely pissed in _.",
+      "pick": 1
+    },
+    {
+      "text": "I've had the shits all day thanks to _.",
+      "pick": 1
+    },
+    {
+      "text": "What's the worst place to wake up after a bender?",
+      "pick": 1
+    },
+    {
+      "text": "My sobriety lasted right up until _.",
+      "pick": 1
+    },
+    {
+      "text": "My 3 a.m. drunk food order was _.",
+      "pick": 1
+    },
+    {
+      "text": "I'm not drunk, I'm just full of _.",
+      "pick": 1
+    },
+    {
+      "text": "The trip was going great until I looked at _.",
+      "pick": 1
+    },
+    {
+      "text": "The bachelorette party bus smelled like _.",
+      "pick": 1
+    },
+    {
+      "text": "That's not a hangover. That's _.",
+      "pick": 1
+    },
+    {
+      "text": "Everything I know about drinking I learned from _.",
+      "pick": 1
+    },
+    {
+      "text": "Shots! Shots! Shots of _!",
+      "pick": 1
+    },
+    {
+      "text": "This morning's poop had the consistency of _.",
+      "pick": 1
+    },
+    {
+      "text": "What's clogging the toilet at the house party?",
+      "pick": 1
+    },
+    {
+      "text": "The real reason I'm banned from the casino: _.",
+      "pick": 1
+    },
+    {
+      "text": "Rock bottom is _.",
+      "pick": 1
+    },
+    {
+      "text": "The edibles kicked in at the worst possible moment: during _.",
+      "pick": 1
+    },
+    {
+      "text": "My drunk text to my ex just said, \"_.\"",
+      "pick": 1
+    },
+    {
+      "text": "The music festival porta-potty contained _.",
+      "pick": 1
+    },
+    {
+      "text": "The office party punch bowl was 80% _.",
+      "pick": 1
+    },
+    {
+      "text": "Raise your glasses! This one's for _.",
+      "pick": 1
+    },
+    {
+      "text": "What's the most embarrassing thing to vomit on?",
+      "pick": 1
+    },
+    {
+      "text": "I sharted during _.",
+      "pick": 1
+    },
+    {
+      "text": "Gross. Who left _ in the shower?",
+      "pick": 1
+    },
+    {
+      "text": "My tolerance is so high I need _ just to feel something.",
+      "pick": 1
+    },
+    {
+      "text": "I've been on the toilet for an hour because of _.",
+      "pick": 1
+    },
+    {
+      "text": "My sneaky exit from the party was ruined by _.",
+      "pick": 1
+    },
+    {
+      "text": "Bottomless brunch is just an excuse for _.",
+      "pick": 1
+    },
+    {
+      "text": "My bar tab reads like a confession about _.",
+      "pick": 1
+    },
+    {
+      "text": "The morning after, my story was 47 clips of _.",
+      "pick": 1
+    },
+    {
+      "text": "Wasted, I tried to pick a fight with _.",
+      "pick": 1
+    },
+    {
+      "text": "Last night, the beer goggles convinced me _ was hot.",
+      "pick": 1
+    },
+    {
+      "text": "Hair of the dog? Try _.",
+      "pick": 1
+    },
+    {
+      "text": "Cheap boxed wine pairs perfectly with _.",
+      "pick": 1
+    },
+    {
+      "text": "My weed guy just started selling _.",
+      "pick": 1
+    },
+    {
+      "text": "One hit of that vape and I was deep in conversation with _.",
+      "pick": 1
+    },
+    {
+      "text": "Tripping on mushrooms, I spent four hours staring at _.",
+      "pick": 1
+    },
+    {
+      "text": "The rave's chill-out room was packed with _.",
+      "pick": 1
+    },
+    {
+      "text": "My drink of choice: vodka, energy drink, and _.",
+      "pick": 1
+    },
+    {
+      "text": "What's floating in my drink?",
+      "pick": 1
+    },
+    {
+      "text": "My last brain cell is currently drowning in _.",
+      "pick": 1
+    },
+    {
+      "text": "Is it a hangover, or is it _?",
+      "pick": 1
+    },
+    {
+      "text": "Spring break, day four: _.",
+      "pick": 1
+    },
+    {
+      "text": "It's five o'clock somewhere, and that somewhere is _.",
+      "pick": 1
+    },
+    {
+      "text": "I woke up in a bathtub full of _.",
+      "pick": 1
+    },
+    {
+      "text": "My rideshare rating tanked because of _.",
+      "pick": 1
+    },
+    {
+      "text": "I threw up so hard I saw _.",
+      "pick": 1
+    },
+    {
+      "text": "The worst thing to yell at last call: _.",
+      "pick": 1
+    },
+    {
+      "text": "My friend's drunk superpower is _.",
+      "pick": 1
+    },
+    {
+      "text": "Puke and rally! Next stop: _.",
+      "pick": 1
+    },
+    {
+      "text": "Thanks to last night, I'm permanently banned from _.",
+      "pick": 1
+    },
+    {
+      "text": "The drive-thru worker now knows me as _.",
+      "pick": 1
+    },
+    {
+      "text": "Boozy brunch went off the rails when someone ordered _.",
+      "pick": 1
+    },
+    {
+      "text": "I can't feel my face, thanks to _.",
+      "pick": 1
+    },
+    {
+      "text": "The worst sound to hear from the bathroom at a party: _.",
+      "pick": 1
+    },
+    {
+      "text": "I'm calling in sick today due to _.",
+      "pick": 1
+    },
+    {
+      "text": "Who left a turd in the bathtub?",
+      "pick": 1
+    },
+    {
+      "text": "My hangover playlist is mostly _.",
+      "pick": 1
+    },
+    {
+      "text": "The morning-after selfie revealed _.",
+      "pick": 1
+    },
+    {
+      "text": "Drinking game: every time someone mentions _, finish your drink.",
+      "pick": 1
+    },
+    {
+      "text": "The frat house basement smelled of _.",
+      "pick": 1
+    },
+    {
+      "text": "We got kicked out of the karaoke bar for _.",
+      "pick": 1
+    },
+    {
+      "text": "The answer to every pub quiz question is apparently _.",
+      "pick": 1
+    },
+    {
+      "text": "Dry January ended on the second when I saw _.",
+      "pick": 1
+    },
+    {
+      "text": "My drunk tattoo is a portrait of _.",
+      "pick": 1
+    },
+    {
+      "text": "Major party foul: _.",
+      "pick": 1
+    },
+    {
+      "text": "What did I lose at the club?",
+      "pick": 1
+    },
+    {
+      "text": "The hotel minibar bill included _.",
+      "pick": 1
+    },
+    {
+      "text": "I mixed _ with _, and now I can hear colors.",
+      "pick": 2
+    },
+    {
+      "text": "Last night: _. This morning: _.",
+      "pick": 2
+    },
+    {
+      "text": "My recipe: one part _, two parts _, shake well, regret everything.",
+      "pick": 2
+    },
+    {
+      "text": "Drinking game rules: sip for _, chug for _.",
+      "pick": 2
+    },
+    {
+      "text": "Drunk me genuinely believes _ is better than _.",
+      "pick": 2
+    },
+    {
+      "text": "The police report mentions _ and, regrettably, _.",
+      "pick": 2
+    },
+    {
+      "text": "I've been banned from _ for _.",
+      "pick": 2
+    },
+    {
+      "text": "My hangover is so bad that _ sounds like _.",
+      "pick": 2
+    },
+    {
+      "text": "Booze, _, and _: the holy trinity of bad decisions.",
+      "pick": 2
+    },
+    {
+      "text": "The perfect party: _, _, and _.",
+      "pick": 3
+    }
+  ],
+  "responses": [
+    "A tequila sunrise at actual sunrise.",
+    "Energy drink bombs.",
+    "A fishbowl cocktail for one.",
+    "Jungle juice made in a trash can.",
+    "Warm keg beer.",
+    "Beer that's 40% foam.",
+    "A beer bong in a church parking lot.",
+    "Shotgunning a beer in a wedding dress.",
+    "A shot of mystery liquid from a guy named Rooster.",
+    "A Jell-O shot that's mostly vodka.",
+    "Pickleback shots.",
+    "Bottom-shelf vodka.",
+    "Vodka in a water bottle.",
+    "A flask in my bra.",
+    "A flask disguised as a sunscreen bottle.",
+    "Hard seltzer that tastes like a scented candle.",
+    "A forty in each hand.",
+    "Slapping the bag.",
+    "A bottle of champagne opened with a sword.",
+    "Absinthe and an accordion.",
+    "Moonshine from a guy's trunk.",
+    "Homemade limoncello from someone's divorced uncle.",
+    "A margarita the size of my head.",
+    "A Long Island iced tea with no ice and no tea.",
+    "A drink with a sparkler in it.",
+    "A drink called \"The Divorce.\"",
+    "A Bloody Mary garnished with a whole cheeseburger.",
+    "Mimosas without the orange juice.",
+    "A breakfast beer.",
+    "A shower beer that turned into a shower nap.",
+    "Liquid courage.",
+    "Beer goggles.",
+    "Beer farts.",
+    "Beer shits.",
+    "The morning-after poop.",
+    "A poop that required two flushes.",
+    "A poop that required a plunger and a prayer.",
+    "A clogged toilet at someone else's party.",
+    "The toilet at a music festival.",
+    "A porta-potty in July.",
+    "A porta-potty that tipped over.",
+    "Pooping at a party.",
+    "Hiding a turd in a houseplant.",
+    "Shitting in a stranger's bathtub.",
+    "A shart in white pants.",
+    "Sharting at the gym.",
+    "Wiping with a sock.",
+    "Wiping with a receipt.",
+    "No toilet paper and a dream.",
+    "The splashback.",
+    "A courtesy flush.",
+    "Explosive diarrhea.",
+    "Spicy food butt.",
+    "The ring of fire.",
+    "Hot sauce regret.",
+    "Ghost pepper wings.",
+    "Pooping in silence because someone's in the next stall.",
+    "A poop knife.",
+    "A dingleberry.",
+    "Toilet paper stuck to my shoe.",
+    "A skid mark.",
+    "Corn in the poop.",
+    "Cheese sweats.",
+    "Meat sweats.",
+    "Hangxiety.",
+    "The hangover shakes.",
+    "A hangover that lasted a week.",
+    "Dry heaving.",
+    "Projectile vomit.",
+    "Puking in my own shoe.",
+    "Puking out a car window.",
+    "Puking on the bouncer.",
+    "Puking in a bucket at a wedding.",
+    "Vomit in my hair.",
+    "Chunks of corn in the vomit.",
+    "A vomit-stained sequin top.",
+    "The puke-and-rally.",
+    "A sympathy puker.",
+    "The spins.",
+    "One foot on the floor to stop the spins.",
+    "Hugging the toilet.",
+    "Sleeping on the bathroom floor.",
+    "A bathroom floor that felt like a cool hug.",
+    "Waking up in the bathtub.",
+    "Waking up on a stranger's lawn.",
+    "Waking up in a hammock in someone's backyard.",
+    "Waking up with a traffic cone.",
+    "Waking up next to a half-eaten kebab.",
+    "Waking up with Sharpie on my face.",
+    "A Sharpie mustache.",
+    "A penis drawn on my forehead.",
+    "A shaved-off eyebrow.",
+    "A missing shoe.",
+    "A missing tooth.",
+    "A stranger's jacket.",
+    "A stranger's dog.",
+    "A stolen street sign.",
+    "A shopping cart joyride.",
+    "A grocery store at 4 a.m.",
+    "A drunk online order of forty pounds of gummy bears.",
+    "Drunk shopping for a jet ski.",
+    "A $900 bar tab.",
+    "An open tab I forgot to close.",
+    "Buying a round for the whole bar.",
+    "Tipping 200% because I couldn't do math.",
+    "A drunk tattoo of a cartoon frog.",
+    "A drunk tattoo that's spelled wrong.",
+    "A drunk piercing from a guy in a van.",
+    "A drunk haircut.",
+    "Self-administered bangs at 2 a.m.",
+    "Drunk-texting my dentist.",
+    "Drunk-calling my mom at 4 a.m.",
+    "A drunk voicemail that's eight minutes of breathing.",
+    "A drunk text in all caps.",
+    "Texting \"I miss u\" to my landlord.",
+    "A drunk post about my feelings.",
+    "Drunk crying at a gas station.",
+    "Crying in the club.",
+    "A sad girl in the bathroom who becomes my best friend.",
+    "A therapy session in the bar bathroom.",
+    "A stranger holding my hair back.",
+    "A friend who says \"just one drink.\"",
+    "\"I'm not even that drunk.\"",
+    "\"Let's go to one more bar.\"",
+    "Last call.",
+    "The lights coming on at 2 a.m.",
+    "An after-party at a stranger's house.",
+    "An all-night diner.",
+    "A drunk burrito.",
+    "Pizza eaten off the floor.",
+    "A kebab at 4 a.m.",
+    "Cheese fries on the sidewalk.",
+    "Eating a whole pizza in the shower.",
+    "A hangover breakfast sandwich.",
+    "Greasy hash browns.",
+    "Electrolyte drinks and a prayer.",
+    "An IV drip from a hangover clinic.",
+    "A hangover bus with a nurse.",
+    "Ibuprofen and orange juice.",
+    "A raw egg in a glass.",
+    "Sunglasses indoors.",
+    "A dark room and a damp towel.",
+    "A cold shower in my clothes.",
+    "A strategically placed bucket.",
+    "Regret, in liquid form.",
+    "Poor life choices.",
+    "A wristband from a club I don't remember.",
+    "A coat check ticket from another city.",
+    "A $400 rideshare surge charge.",
+    "Getting kicked out of a rideshare.",
+    "Throwing up in a rideshare.",
+    "The guy who brings a speaker to the beach.",
+    "A Bluetooth speaker blasting dubstep.",
+    "A DJ who only plays remixes of wedding songs.",
+    "A rave in a parking garage.",
+    "A foam party.",
+    "Glow sticks in places glow sticks shouldn't be.",
+    "Neon body paint.",
+    "A festival wristband I've worn for six months.",
+    "Festival flu.",
+    "A shirtless guy on someone's shoulders.",
+    "A crowd surfer with no shoes.",
+    "A mosh pit at a folk concert.",
+    "A guy selling \"party favors\" that are clearly aspirin.",
+    "A mushroom trip at a petting zoo.",
+    "A bad trip at a furniture store.",
+    "Seeing God at a gas station.",
+    "Talking to a tree for four hours.",
+    "Becoming one with the carpet.",
+    "Weed brownies.",
+    "A gummy that hit way too hard.",
+    "Accidentally eating my roommate's edibles.",
+    "Greening out.",
+    "Paranoia about a houseplant.",
+    "Cottonmouth.",
+    "The munchies.",
+    "A vape that hits like a freight train.",
+    "A disposable vape found in a couch.",
+    "A cigarette I bummed off a stranger.",
+    "A cigar at a bachelor party.",
+    "A bathroom line that's way too long for a bathroom.",
+    "A stall with two pairs of feet.",
+    "Someone sniffling way too much.",
+    "Ayahuasca with a guy from finance.",
+    "A shaman named Brad.",
+    "A drug test I need to pass by Friday.",
+    "A fake pee kit.",
+    "A cop at the house party.",
+    "A noise complaint.",
+    "Being escorted out by security.",
+    "Getting cut off.",
+    "Getting carded at forty.",
+    "A fake ID from 2009.",
+    "A bouncer with a neck tattoo.",
+    "A VIP section with one couch.",
+    "Bottle service with sparklers.",
+    "A $40 cover charge.",
+    "A club bathroom attendant.",
+    "A dance floor sticky with spilled shots.",
+    "Grinding with a stranger.",
+    "Dirty dancing with a lamppost.",
+    "Twerking on a pool table.",
+    "Dancing on the bar.",
+    "A broken heel.",
+    "A sprained ankle from line dancing.",
+    "A conga line into the pool.",
+    "Jumping into a pool fully clothed.",
+    "Cannonballing into a hot tub.",
+    "A pool party that ended in pink eye.",
+    "A mysterious bruise.",
+    "Losing a fight with a revolving door.",
+    "Fighting a mailbox.",
+    "Yelling at a pigeon.",
+    "Chasing a seagull.",
+    "Arguing with a vending machine.",
+    "Peeing behind a dumpster.",
+    "Peeing in a potted plant.",
+    "Pissing myself.",
+    "Peeing in a closet I thought was a bathroom.",
+    "Breaking the seal.",
+    "A bathroom line that wraps around the block.",
+    "Stage fright at the urinal.",
+    "Tequila sweat.",
+    "Morning breath that tastes like an ashtray.",
+    "A mouth like a carpet.",
+    "A tongue that tastes like pennies.",
+    "Severe dehydration.",
+    "A headache in my teeth.",
+    "Hearing my own heartbeat.",
+    "Being too hungover to blink.",
+    "Lying on a cold tile floor.",
+    "Whispering everything.",
+    "A vacuum cleaner at 9 a.m.",
+    "A leaf blower at 7 a.m.",
+    "A toddler's birthday party with a hangover.",
+    "Brunch with my parents while still drunk.",
+    "Church while still drunk.",
+    "A job interview while hungover.",
+    "A drunk best man.",
+    "A drunk bridesmaid crying in a ditch.",
+    "A drunk uncle with a microphone.",
+    "A drunk aunt doing the worm.",
+    "A slurred karaoke power ballad.",
+    "Singing in a taxi.",
+    "Beer pong with a cheater.",
+    "Flip cup.",
+    "A beer mile.",
+    "Keg stands.",
+    "A beer funnel.",
+    "A drinking game nobody understands.",
+    "A champagne shower.",
+    "A frat bro named Tanner.",
+    "A guy in a backward hat yelling \"Let's go!\"",
+    "A guy who does push-ups at parties.",
+    "A guy who takes his shirt off at every party.",
+    "The girl who cries at every party.",
+    "The friend who disappears.",
+    "The friend who becomes French after two drinks.",
+    "A drunk friend who wants to \"go on an adventure.\"",
+    "The designated driver.",
+    "The sober friend's judgmental stare.",
+    "A sober-curious friend.",
+    "An intervention with snacks.",
+    "A rehab with a pool.",
+    "Mocktails.",
+    "A non-alcoholic beer that tastes like sadness.",
+    "Kombucha with a buzz.",
+    "A wine bottle with a straw.",
+    "A wine tour on a party bus.",
+    "A party bus with a stripper pole.",
+    "A party bus with no bathroom.",
+    "A limo full of drunk bridesmaids.",
+    "A pedal pub full of men named Brad.",
+    "A booze cruise.",
+    "A booze cruise that ran aground.",
+    "A pirate-themed bar crawl.",
+    "A bar crawl in onesies.",
+    "A Santa bar crawl.",
+    "A dive bar bathroom.",
+    "A dive bar jukebox full of breakup songs.",
+    "A bartender named Moose.",
+    "A regular named Dave who never leaves.",
+    "A bar stool with my name on it.",
+    "Free peanuts of questionable origin.",
+    "A bowl of bar pretzels with 47 types of pee on them.",
+    "Pickled eggs from a jar on the bar.",
+    "A roller grill taquito.",
+    "Gas station nachos.",
+    "Pizza crust under my pillow.",
+    "Fries in my bra.",
+    "A half-eaten burger on my nightstand.",
+    "Leftover pizza for breakfast.",
+    "Ordering drunk food to the wrong address.",
+    "A delivery order of twelve milkshakes.",
+    "A greasy burrito the size of a baby.",
+    "The hangover burger.",
+    "The bubble guts.",
+    "A fart that wasn't a fart.",
+    "Trusting a fart.",
+    "A fart in a crowded elevator.",
+    "A silent but deadly.",
+    "A fart that cleared the dance floor.",
+    "Burping the alphabet.",
+    "A beer burp in someone's face.",
+    "A hiccup that brings up a little vomit.",
+    "A vomburp.",
+    "Acid reflux.",
+    "Heartburn and a bad attitude.",
+    "A liver that's filed for divorce.",
+    "A beer belly.",
+    "Crusty eyes.",
+    "Mascara down to my chin.",
+    "Raccoon eyes.",
+    "Lipstick on my teeth.",
+    "Fake eyelashes on my pillow.",
+    "A fake eyelash in my mouth.",
+    "Glitter in my sinuses.",
+    "A bra on the ceiling fan.",
+    "Underwear on the lamp.",
+    "Pants in the freezer.",
+    "My phone in the toilet.",
+    "A cracked phone screen.",
+    "Forty-seven missed calls.",
+    "A camera roll full of blurry photos.",
+    "A blurry video of me crying to a song.",
+    "A selfie with a cop.",
+    "A new best friend I'll never see again.",
+    "A random guy who's now my roommate.",
+    "A couch I didn't own yesterday.",
+    "A traffic cone in my living room.",
+    "A shopping cart in my living room.",
+    "An inflatable flamingo I stole from a pool.",
+    "A lawn gnome I kidnapped.",
+    "A souvenir from a bar I don't remember.",
+    "A strip club at 11 a.m.",
+    "Sneaking into a hotel pool.",
+    "A hotel lobby at 5 a.m.",
+    "A casino that never closes.",
+    "Losing my rent money at blackjack.",
+    "Doubling down on bad decisions.",
+    "Craps.",
+    "A slot machine named Lucky Linda.",
+    "Vegas, baby.",
+    "A Tuesday night that got out of hand.",
+    "A Wednesday that started on a Tuesday.",
+    "Calling in \"sick.\"",
+    "A personal day for vomiting.",
+    "My liver.",
+    "My last functioning kidney.",
+    "Losing my keys in a bush.",
+    "Sleeping in my car outside my own house.",
+    "Breakfast with someone whose name I never got.",
+    "A Jell-O shot in a syringe.",
+    "Mystery punch with fruit floating in it.",
+    "A red plastic cup with someone else's lipstick on it.",
+    "A cooler full of melted ice and one sad beer.",
+    "A keg that's 90% foam and 10% hope.",
+    "Licking the salt and forgetting the lime.",
+    "A margarita machine at a funeral.",
+    "Sangria made with a shoe.",
+    "A cocktail with an umbrella and a body count.",
+    "A beer bottle used as an ashtray.",
+    "Accidentally drinking from the ashtray beer.",
+    "A frozen daiquiri brain freeze.",
+    "Shots served in a hollowed-out pineapple.",
+    "A shot ski with five strangers.",
+    "A shot of hot sauce on a dare.",
+    "The worm at the bottom of the bottle.",
+    "Eating the worm at the bottom of the bottle.",
+    "A bottle of wine and a bath.",
+    "Wine mom energy.",
+    "Rosé all day.",
+    "Brosé.",
+    "Whiskey neat in a sippy cup.",
+    "A drink that's on fire.",
+    "Setting my eyebrows on fire with a flaming shot.",
+    "A pub crawl with a mandatory costume.",
+    "Sneaking out of my own birthday party.",
+    "Puking in my own birthday cake.",
+    "A birthday cake face-plant.",
+    "Being the drunkest person at brunch.",
+    "Being the drunkest person at a toddler's party.",
+    "A mimosa refill every eight seconds.",
+    "Bottomless margaritas and topless dancing.",
+    "Dancing on a table at a family restaurant.",
+    "A conga line through a hospital.",
+    "Day drinking at a baseball game.",
+    "A beer snake in the stadium stands.",
+    "Tailgating in a church parking lot.",
+    "A tailgate that never made it into the stadium.",
+    "A cornhole tournament with a blood alcohol requirement.",
+    "Drunk mini golf.",
+    "Drunk bowling.",
+    "Drunk axe-throwing.",
+    "Drunk paddleboarding.",
+    "A canoe full of beer and no paddles.",
+    "Tubing down a river with a cooler tied to my ankle.",
+    "A lake day that ended in a rescue.",
+    "A pontoon boat full of bachelorettes.",
+    "A hot tub with a beer can graveyard around it."
+  ]
+}

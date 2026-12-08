@@ -1,5 +1,6 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AVATAR_COLORS } from "../../shared/types";
+import { photoUrl } from "../lib/api";
 import { Icon } from "./icons";
 import { sfx } from "./sound";
 
@@ -14,11 +15,19 @@ export function avatarColor(index: number) {
   return AVATAR_COLORS[((index % AVATAR_COLORS.length) + AVATAR_COLORS.length) % AVATAR_COLORS.length];
 }
 
-/** Monogram avatar: player colour + initials (bots get a little robot). */
-export function Avatar({ index, name, size = 40, bot }: { index: number; name: string; size?: number; bot?: boolean }) {
+/** Player avatar: their photo if they set one, else colour + initials (bots get a little robot). */
+export function Avatar({ index, name, size = 40, bot, photo }: { index: number; name: string; size?: number; bot?: boolean; photo?: string | null }) {
+  const [broken, setBroken] = useState<string | null>(null);
+  const src = bot ? null : photoUrl(photo);
   return (
     <div className="avatar" style={{ ["--size" as string]: `${size}px`, background: avatarColor(index) }}>
-      {bot ? <Icon name="bot" /> : initials(name)}
+      {src && broken !== src ? (
+        <img src={src} alt="" draggable={false} loading="lazy" decoding="async" onError={() => setBroken(src)} />
+      ) : bot ? (
+        <Icon name="bot" />
+      ) : (
+        initials(name)
+      )}
     </div>
   );
 }

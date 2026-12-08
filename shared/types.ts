@@ -18,6 +18,7 @@ export interface PackData {
   id: string;
   name: string;
   description: string;
+  nsfw?: boolean; // 18+ content
   prompts: { text: string; pick: number }[];
   responses: string[];
 }
@@ -26,6 +27,7 @@ export interface PackSummary {
   id: string;
   name: string;
   description: string;
+  nsfw?: boolean;
   ownerId: string | null;
   ownerName: string | null;
   isPublic: boolean;
@@ -36,13 +38,15 @@ export interface PackSummary {
   updatedAt: string;
 }
 
-export type Phase = "lobby" | "submitting" | "judging" | "reveal" | "gameOver";
+export type Phase = "lobby" | "choosing" | "submitting" | "judging" | "reveal" | "gameOver";
 
 export interface Player {
   id: string;
   name: string;
   isBot: boolean;
-  avatar: number; // index into the avatar palette
+  avatar: number; // index into the avatar palette (colour, and the fallback when there's no photo)
+  photo?: string | null; // profile picture: an API path (/photos/...) or a data: URL for guests
+  cardPoints?: number; // spendable on custom cards; won at random by winning rounds and games
   score: number;
   connected: boolean;
 }
@@ -55,6 +59,7 @@ export interface GameSettings {
   revealSeconds: number;
   maxPlayers: number;
   packIds: string[];
+  choosePrompt?: boolean; // the judge picks the round's prompt from three (default on)
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -65,7 +70,33 @@ export const DEFAULT_SETTINGS: GameSettings = {
   revealSeconds: 6,
   maxPlayers: 8,
   packIds: ["base"],
+  choosePrompt: true,
 };
+
+/** A pack a player brought to the room. Private packs can be shared this way too: the server
+ *  loads them with the sharer's permission when the game starts. */
+export interface SharedPack {
+  id: string;
+  name: string;
+  nsfw?: boolean;
+  promptCount: number;
+  responseCount: number;
+  isPublic: boolean;
+  sharedBy: string; // player id
+  sharedByName: string;
+}
+
+/** A card a player wrote with Card Points. It joins the decks for every game in this room. */
+export interface CustomCard {
+  kind: "prompt" | "response";
+  text: string;
+  pick: number;
+  by: string; // player id
+  byName: string;
+}
+
+/** What custom cards cost, in Card Points. */
+export const CARD_COST = { response: 1, prompt: 2 } as const;
 
 /** Full authoritative state. Never sent to clients as-is (hands + decks are secret). */
 export interface GameState {
@@ -76,6 +107,7 @@ export interface GameState {
   players: Player[]; // seat order
   czarId: string | null;
   prompt: PromptCard | null;
+  promptChoices?: PromptCard[]; // "choosing": the prompts the judge picks from
   hands: Record<string, ResponseCard[]>;
   submissions: Record<string, ResponseCard[]>; // playerId -> played cards (in order)
   revealOrder: string[]; // shuffled playerIds, defines anonymous submission order
@@ -89,10 +121,21 @@ export interface GameState {
   responseDiscard: ResponseCard[];
   settings: GameSettings;
   lastEvent: GameEvent | null;
+  sharedPacks?: SharedPack[];
+  customCards?: CustomCard[];
+  lastAward?: CardPointAward | null;
+}
+
+export interface CardPointAward {
+  playerId: string;
+  amount: number;
+  reason: "round" | "game";
+  seq: number; // increases with every award, so clients can tell repeats apart
 }
 
 export type GameEvent =
   | { type: "roundStart"; round: number; czarId: string }
+  | { type: "promptChosen"; round: number }
   | { type: "submitted"; playerId: string }
   | { type: "judgingStart" }
   | { type: "roundWon"; playerId: string; index: number }
@@ -115,12 +158,16 @@ export interface PublicView {
   players: (Player & { submitted: boolean })[];
   czarId: string | null;
   prompt: PromptCard | null;
+  promptChoices: PromptCard[]; // filled while the judge is choosing
   submissions: PublicSubmission[];
   roundWinnerId: string | null;
   winningIndex: number | null;
   gameWinnerId: string | null;
   deadline: number | null;
   settings: GameSettings;
+  sharedPacks: SharedPack[];
+  customCards: CustomCard[];
+  lastAward: CardPointAward | null;
   promptsLeft: number;
   responsesLeft: number;
   lastEvent: GameEvent | null;

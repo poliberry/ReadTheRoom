@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useAuth } from "../lib/auth";
 import { errorMessage } from "../lib/ui";
-import { MenuBackdrop } from "../three/MenuBackdrop";
+import { BackdropSlot } from "../ui/Backdrop";
 import { Seg, Wordmark } from "../ui/common";
 
 type Mode = "signIn" | "signUp" | "guest";
@@ -35,7 +35,7 @@ export function AuthScreen() {
 
   return (
     <div className="screen">
-      <MenuBackdrop />
+      <BackdropSlot />
       <div className="menu">
         <div className="col stagger" style={{ gap: 22 }}>
           <Wordmark size={124} />

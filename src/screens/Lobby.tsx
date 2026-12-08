@@ -4,24 +4,25 @@ import type { GameSettings, PackSummary } from "../../shared/types";
 import { act, useGame } from "../game/store";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { BUNDLED_PACKS, bundledSummary } from "../lib/packs";
+import { BUNDLED, isNsfw } from "../lib/packs";
 import { useUI } from "../lib/ui";
-import { MenuBackdrop } from "../three/MenuBackdrop";
-import { Avatar, Check, Seg, SettingRow, Stepper } from "../ui/common";
+import { BackdropSlot } from "../ui/Backdrop";
+import { Avatar, Check, Seg, SettingRow, Stepper, Switch } from "../ui/common";
 import { Icon } from "../ui/icons";
 import { sfx } from "../ui/sound";
 import { TopRight } from "./Home";
+import { CardPointsButton, WriteCardModal } from "../ui/WriteCard";
 
 export function usePackChoices() {
   const signedIn = useAuth((s) => s.status === "signedIn");
-  const [packs, setPacks] = useState<PackSummary[]>(BUNDLED_PACKS.map(bundledSummary));
+  const [packs, setPacks] = useState<PackSummary[]>(BUNDLED);
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
         const [pub, mine] = await Promise.all([api.listPacks("public"), signedIn ? api.listPacks("mine") : Promise.resolve([])]);
         const all = new Map<string, PackSummary>();
-        for (const p of [...BUNDLED_PACKS.map(bundledSummary), ...pub, ...mine]) if (!all.has(p.id)) all.set(p.id, p);
+        for (const p of [...BUNDLED, ...pub, ...mine]) if (!all.has(p.id)) all.set(p.id, p);
         if (alive) setPacks([...all.values()]);
       } catch {
         /* offline: bundled only */
@@ -41,28 +42,47 @@ export function Lobby() {
   const ui = useUI();
   const packs = usePackChoices();
   const [packFilter, setPackFilter] = useState("");
+  const [writing, setWriting] = useState(false);
   if (!view || !ctl) return null;
   const isHost = view.hostId === meId;
   const s = view.settings;
   const online = ctl.mode === "online";
   const set = (patch: Partial<GameSettings>) => act((c) => c.updateSettings(patch));
-  const togglePack = (id: string) => {
-    if (!isHost) return;
-    const on = s.packIds.includes(id);
+  const myId = useAuth((a) => a.me?.id);
+  const shared = new Map(view.sharedPacks.map((p) => [p.id, p]));
+  // Everything that can be in this room: official, public, your own, and packs other players shared.
+  const all = new Map<string, PackSummary>(packs.map((p) => [p.id, p]));
+  for (const sp of view.sharedPacks)
+    if (!all.has(sp.id))
+      all.set(sp.id, { ...sp, description: "", ownerId: sp.sharedBy, ownerName: sp.sharedByName, isOfficial: false, playCount: 0, updatedAt: "" });
+  const list = [...all.values()];
+  const mine = (p: PackSummary) => !!myId && p.ownerId === myId;
+  const togglePack = (p: PackSummary) => {
+    const on = s.packIds.includes(p.id);
+    const sp = shared.get(p.id);
+    // your own pack: share it with the room (or take it back)
+    if (mine(p) && online && (!on || sp?.sharedBy === meId)) {
+      if (on) return act((c) => c.unsharePack(p.id));
+      return act((c) => c.sharePack(p));
+    }
+    if (!isHost) return mine(p) ? undefined : ui.showToast("Only the host can switch packs. Bring your own from the Your packs list.");
     if (on && s.packIds.length === 1) return ui.showToast("You need at least one pack.");
-    set({ packIds: on ? s.packIds.filter((p) => p !== id) : [...s.packIds, id] });
+    if (sp && on) return act((c) => c.unsharePack(p.id));
+    set({ packIds: on ? s.packIds.filter((x) => x !== p.id) : [...s.packIds, p.id] });
   };
-  const chosen = packs.filter((p) => s.packIds.includes(p.id));
+  const chosen = list.filter((p) => s.packIds.includes(p.id));
   const responses = chosen.reduce((n, p) => n + p.responseCount, 0);
   const prompts = chosen.reduce((n, p) => n + p.promptCount, 0);
   const q = packFilter.toLowerCase();
-  const shown = packs.filter((p) => !q || p.name.toLowerCase().includes(q) || s.packIds.includes(p.id));
+  // the room's packs first, then yours, then the rest
+  const rank = (p: PackSummary) => (s.packIds.includes(p.id) ? 0 : mine(p) ? 1 : 2);
+  const shown = list.filter((p) => !q || p.name.toLowerCase().includes(q) || s.packIds.includes(p.id)).sort((a, b) => rank(a) - rank(b));
   const canStart = view.players.length >= MIN_PLAYERS;
   const seats = Math.max(MIN_PLAYERS, Math.min(s.maxPlayers, view.players.length + 1));
 
   return (
     <div className="screen">
-      <MenuBackdrop />
+      <BackdropSlot />
       <div className="topbar">
         <button className="icon-btn" title="Leave" onClick={() => (act((c) => c.leave()))}>
           <Icon name="back" />
@@ -98,7 +118,7 @@ export function Lobby() {
         <TopRight />
       </div>
 
-      <div className="layer" style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "1.15fr 1fr", gap: 22, padding: "6px 28px 28px" }}>
+      <div className="layer lobby-grid" style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "1.15fr 1fr", gap: 22, padding: "6px 28px 28px" }}>
         {/* ---------- players */}
         <div className="paper col" style={{ padding: 24, gap: 16, minHeight: 0, animation: "deal-in 0.45s var(--spring)" }}>
           <div className="row">
@@ -118,7 +138,7 @@ export function Lobby() {
           <div className="grid scroll stagger" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", alignContent: "start", gap: 12, padding: "4px 2px 8px" }}>
             {view.players.map((p) => (
               <div key={p.id} className={`tile ${p.id === meId ? "sel" : "flat"}`} style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, padding: "20px 12px 14px", opacity: p.connected ? 1 : 0.5 }}>
-                <Avatar index={p.avatar} name={p.name} size={64} bot={p.isBot} />
+                <Avatar index={p.avatar} name={p.name} photo={p.photo} size={64} bot={p.isBot} />
                 <div style={{ fontWeight: 850, textAlign: "center", lineHeight: 1.15, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</div>
                 <div className="row" style={{ gap: 5, minHeight: 20 }}>
                   {p.id === meId && <span className="tag">You</span>}
@@ -202,6 +222,10 @@ export function Lobby() {
               <Stepper value={s.submitSeconds} min={0} max={180} step={15} format={secs} onChange={(v) => set({ submitSeconds: v })} disabled={!isHost} />
             </SettingRow>
             <hr className="divider" />
+            <SettingRow label="Judge picks the prompt" hint="The judge chooses one of three prompt cards each round">
+              <Switch on={s.choosePrompt !== false} onChange={(v) => set({ choosePrompt: v })} disabled={!isHost} />
+            </SettingRow>
+            <hr className="divider" />
             <SettingRow label="Time to judge">
               <Stepper value={s.judgeSeconds} min={0} max={180} step={15} format={secs} onChange={(v) => set({ judgeSeconds: v })} disabled={!isHost} />
             </SettingRow>
@@ -247,6 +271,17 @@ export function Lobby() {
                 {responses} answers
               </div>
             </div>
+            <div className="row tile flat" style={{ padding: "8px 10px 8px 12px", gap: 10 }}>
+              <div className="grow" style={{ fontSize: 13, fontWeight: 750 }}>
+                {view.customCards.length ? `${view.customCards.length} custom card${view.customCards.length === 1 ? "" : "s"} in this room` : "No custom cards yet"}
+              </div>
+              <CardPointsButton onClick={() => setWriting(true)} />
+            </div>
+            {online && myId && (
+              <div className="muted" style={{ fontSize: 12.5, fontWeight: 650, marginTop: -4 }}>
+                Tap one of your packs to bring it into this game. Private ones too: everyone plays with it, nobody else can edit it.
+              </div>
+            )}
             <div style={{ position: "relative" }}>
               <span style={{ position: "absolute", left: 12, top: 11, color: "var(--muted)" }}>
                 <Icon name="search" size={18} />
@@ -256,16 +291,28 @@ export function Lobby() {
             <div className="col scroll" style={{ gap: 8, paddingRight: 4, margin: "0 -4px", padding: "2px 4px" }}>
               {shown.map((p) => {
                 const on = s.packIds.includes(p.id);
+                const sp = shared.get(p.id);
+                const clickable = isHost || (online && mine(p));
                 return (
-                  <div key={p.id} className={`tile ${on ? "sel" : "flat"} ${isHost ? "click" : ""}`} style={{ padding: "10px 12px", display: "flex", alignItems: "center", gap: 12 }} onClick={() => togglePack(p.id)}>
+                  <div key={p.id} className={`tile ${on ? "sel" : "flat"} ${clickable ? "click" : ""}`} style={{ padding: "10px 12px", display: "flex", alignItems: "center", gap: 12 }} onClick={() => togglePack(p)}>
                     <Check on={on} />
                     <div className="grow" style={{ minWidth: 0 }}>
                       <div style={{ fontWeight: 850, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</div>
                       <div className="muted num" style={{ fontSize: 12, fontWeight: 650 }}>
-                        {p.promptCount} prompts · {p.responseCount} answers{p.ownerName ? ` · ${p.ownerName}` : ""}
+                        {p.promptCount} prompts · {p.responseCount} answers
+                        {sp ? ` · shared by ${sp.sharedBy === meId ? "you" : sp.sharedByName}` : p.ownerName && !mine(p) ? ` · ${p.ownerName}` : ""}
                       </div>
                     </div>
-                    {p.isOfficial ? <span className="tag accent">Official</span> : <span className="tag outline">Community</span>}
+                    {isNsfw(p) && <span className="tag nsfw">18+</span>}
+                    {p.isOfficial ? (
+                      <span className="tag accent">Official</span>
+                    ) : mine(p) ? (
+                      <span className="tag mustard">{p.isPublic ? "Yours" : "Yours · private"}</span>
+                    ) : sp && !sp.isPublic ? (
+                      <span className="tag outline">Private</span>
+                    ) : (
+                      <span className="tag outline">Community</span>
+                    )}
                   </div>
                 );
               })}
@@ -274,6 +321,7 @@ export function Lobby() {
           </div>
         </div>
       </div>
+      {writing && <WriteCardModal onClose={() => setWriting(false)} />}
     </div>
   );
 }
