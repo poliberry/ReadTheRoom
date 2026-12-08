@@ -1,0 +1,442 @@
+{
+  "id": "office",
+  "name": "Read The Room: After Hours at the Office",
+  "description": "Workplace, remote-work, and corporate-life chaos for anyone who has survived a meeting that should have been an email.",
+  "prompts": [
+    {
+      "text": "At today's all-hands, the CEO proudly announced _.",
+      "pick": 1
+    },
+    {
+      "text": "My performance review says I need to work on _.",
+      "pick": 1
+    },
+    {
+      "text": "The new open-office layout puts my desk right next to _.",
+      "pick": 1
+    },
+    {
+      "text": "Per my last email, _.",
+      "pick": 1
+    },
+    {
+      "text": "HR has received several anonymous complaints about _.",
+      "pick": 1
+    },
+    {
+      "text": "The real reason Steve from accounting got let go: _.",
+      "pick": 1
+    },
+    {
+      "text": "Our bold new company value is _.",
+      "pick": 1
+    },
+    {
+      "text": "Let's circle back on _ after lunch.",
+      "pick": 1
+    },
+    {
+      "text": "I'm going to need you to take _ offline.",
+      "pick": 1
+    },
+    {
+      "text": "Sorry, you were on mute. You were saying something about _?",
+      "pick": 1
+    },
+    {
+      "text": "The team-building retreat included a mandatory workshop on _.",
+      "pick": 1
+    },
+    {
+      "text": "What's in the office fridge that nobody will claim?",
+      "pick": 1
+    },
+    {
+      "text": "My out-of-office reply says I'm dealing with _.",
+      "pick": 1
+    },
+    {
+      "text": "My camera's off today because of _.",
+      "pick": 1
+    },
+    {
+      "text": "The quarterly report blamed our losses on _.",
+      "pick": 1
+    },
+    {
+      "text": "The holiday party got out of hand right after _.",
+      "pick": 1
+    },
+    {
+      "text": "Instead of raises this year, management is giving us _.",
+      "pick": 1
+    },
+    {
+      "text": "I've been asked to lead a lunch-and-learn on _.",
+      "pick": 1
+    },
+    {
+      "text": "The new intern is somehow already an expert in _.",
+      "pick": 1
+    },
+    {
+      "text": "What's actually hiding in the \"miscellaneous\" budget line?",
+      "pick": 1
+    },
+    {
+      "text": "The printer is jammed with _ again.",
+      "pick": 1
+    },
+    {
+      "text": "Mandatory fun this Friday: _.",
+      "pick": 1
+    },
+    {
+      "text": "The #random channel is now 100% _.",
+      "pick": 1
+    },
+    {
+      "text": "In this economy, my side hustle is _.",
+      "pick": 1
+    },
+    {
+      "text": "My manager's leadership style can best be described as _.",
+      "pick": 1
+    },
+    {
+      "text": "Sign in the office kitchen: \"Please stop leaving _ in the sink.\"",
+      "pick": 1
+    },
+    {
+      "text": "Our company's new mascot is _.",
+      "pick": 1
+    },
+    {
+      "text": "What really happens in the 3 p.m. meeting that could have been an email?",
+      "pick": 1
+    },
+    {
+      "text": "I can't make the meeting. I have a hard conflict with _.",
+      "pick": 1
+    },
+    {
+      "text": "Our startup is basically a food delivery app, but for _.",
+      "pick": 1
+    },
+    {
+      "text": "Quick question: who approved _?",
+      "pick": 1
+    },
+    {
+      "text": "The coffee machine broke, so now the whole team runs on _.",
+      "pick": 1
+    },
+    {
+      "text": "The VP's slide deck was 74 slides about _.",
+      "pick": 1
+    },
+    {
+      "text": "At my exit interview, I finally told them about _.",
+      "pick": 1
+    },
+    {
+      "text": "Our biggest competitor just launched _.",
+      "pick": 1
+    },
+    {
+      "text": "The secret to climbing the corporate ladder is _.",
+      "pick": 1
+    },
+    {
+      "text": "The new wellness initiative replaces our dental plan with _.",
+      "pick": 1
+    },
+    {
+      "text": "I accidentally shared my screen while it was showing _.",
+      "pick": 1
+    },
+    {
+      "text": "The board is deeply concerned about _ and _.",
+      "pick": 2
+    },
+    {
+      "text": "Effective immediately, _ is no longer permitted during _.",
+      "pick": 2
+    },
+    {
+      "text": "We're officially pivoting from _ to _.",
+      "pick": 2
+    },
+    {
+      "text": "My two-week notice cites _ and _ as my reasons for leaving.",
+      "pick": 2
+    },
+    {
+      "text": "Pitch these two as the next billion-dollar startup.",
+      "pick": 2
+    },
+    {
+      "text": "What will the robots replace first?",
+      "pick": 1
+    },
+    {
+      "text": "This month's Employee of the Month award goes to _.",
+      "pick": 1
+    },
+    {
+      "text": "My Secret Santa got me _.",
+      "pick": 1
+    },
+    {
+      "text": "The office birthday cake was shaped like _.",
+      "pick": 1
+    },
+    {
+      "text": "The parking lot drama this week involves _.",
+      "pick": 1
+    },
+    {
+      "text": "What's the real reason the elevator is out of order?",
+      "pick": 1
+    },
+    {
+      "text": "Why does the conference room smell like that?",
+      "pick": 1
+    },
+    {
+      "text": "My email signature now includes an inspirational quote about _.",
+      "pick": 1
+    },
+    {
+      "text": "Day one at the new job, and I've already been warned about _.",
+      "pick": 1
+    },
+    {
+      "text": "The consultant billed us $40,000 to recommend _.",
+      "pick": 1
+    },
+    {
+      "text": "I'm not saying the office is haunted, but someone keeps leaving _ on my desk.",
+      "pick": 1
+    },
+    {
+      "text": "My calendar today: 9 a.m., _. 10 a.m., _.",
+      "pick": 2
+    },
+    {
+      "text": "Our new mission statement: empowering _ through _.",
+      "pick": 2
+    },
+    {
+      "text": "These two are now co-managing your team.",
+      "pick": 2
+    },
+    {
+      "text": "I'd like to thank _ and _ for making this promotion possible.",
+      "pick": 2
+    }
+  ],
+  "responses": [
+    "A reply-all chain that won't die.",
+    "A meeting about having fewer meetings.",
+    "The guy who microwaves fish.",
+    "Synergy.",
+    "A ping-pong table instead of raises.",
+    "Pizza Friday as a form of compensation.",
+    "Unlimited PTO that nobody is allowed to take.",
+    "A standing desk used exclusively as a shelf.",
+    "Ergonomic chair envy.",
+    "A passive-aggressive sticky note.",
+    "Jeff from IT.",
+    "Turning it off and on again.",
+    "A 7 a.m. stand-up meeting.",
+    "Low-hanging fruit.",
+    "Moving the needle.",
+    "Boiling the ocean.",
+    "Thought leadership.",
+    "Blockchain, somehow.",
+    "AI-generated quarterly goals.",
+    "A trust fall where nobody catches you.",
+    "A spreadsheet with 47 tabs.",
+    "Pivot tables.",
+    "The broken printer on the third floor.",
+    "Toner everywhere.",
+    "Casual Friday gone too far.",
+    "Business casual flip-flops.",
+    "A tie covered in tiny cartoon tacos.",
+    "A lanyard with eleven key cards.",
+    "The free company hoodie.",
+    "A mandatory escape room.",
+    "Ropes course trauma.",
+    "A motivational poster of an eagle.",
+    "The vending machine that eats dollar bills.",
+    "A sad desk salad.",
+    "Someone else's clearly labeled yogurt.",
+    "The communal sponge.",
+    "Signing a birthday card for someone I've never met.",
+    "The CEO's third yacht.",
+    "Golden parachutes.",
+    "Layoffs announced by calendar invite.",
+    "A \"we're like a family here\" speech.",
+    "Quiet quitting.",
+    "Loud quitting.",
+    "Rage-applying to jobs on my lunch break.",
+    "A professional networking influencer.",
+    "\"Humbled and honored to announce.\"",
+    "A recruiter who calls me \"rockstar.\"",
+    "Ninja-level spreadsheet skills.",
+    "A 360-degree review.",
+    "A performance improvement plan.",
+    "The annual compliance training video.",
+    "A cybersecurity quiz I failed twice.",
+    "Clicking the phishing test link.",
+    "Password123.",
+    "Badge access to the snack room.",
+    "Kombucha on tap.",
+    "Cold brew in a kegerator.",
+    "A nap pod nobody trusts.",
+    "The Wellness Room.",
+    "A meditation app subscription instead of a raise.",
+    "A backlog of 600 tickets.",
+    "Story points.",
+    "A sprint retrospective.",
+    "An agile coach who's never shipped anything.",
+    "A consultant who charges $900 an hour to rename things.",
+    "Rebranding the company again.",
+    "A new logo that's just a lowercase letter.",
+    "A pitch deck full of hockey-stick graphs.",
+    "Venture capital.",
+    "Burning through our funding on beanbag chairs.",
+    "Getting paid in crypto.",
+    "A frozen screen at the worst possible moment.",
+    "Asking \"Can everyone see my screen?\" for the ninth time.",
+    "A toddler screaming in the background.",
+    "A dog barking during the board call.",
+    "Pajama pants on camera.",
+    "A virtual beach background.",
+    "Accidentally leaving the camera on in the bathroom.",
+    "Green status dot anxiety.",
+    "A mouse jiggler.",
+    "Working from bed.",
+    "Working from a hammock.",
+    "A home office that's actually a closet.",
+    "Coffee reheated for the fourth time.",
+    "Video call fatigue.",
+    "A return-to-office mandate.",
+    "Hot desking.",
+    "An open floor plan.",
+    "A cubicle farm.",
+    "The corner office.",
+    "A window seat with no window.",
+    "A fire drill during a deadline.",
+    "Expense reports.",
+    "Fudging the mileage log.",
+    "Expensing a hot tub.",
+    "A per diem of nine dollars.",
+    "A business trip to Cleveland.",
+    "Team dinner at a chain restaurant.",
+    "Karaoke with the VP of Sales.",
+    "An office holiday party hookup.",
+    "A tipsy HR rep.",
+    "An ugly sweater contest.",
+    "A white elephant gift fight.",
+    "A scented candle from Secret Santa.",
+    "The annual chili cook-off.",
+    "Dave's famous potato salad.",
+    "Somebody's essential oil diffuser.",
+    "A cologne cloud in the elevator.",
+    "Elevator small talk.",
+    "Someone saying \"Happy Friday!\" on a Monday.",
+    "\"Living the dream.\"",
+    "\"Let's take this offline.\"",
+    "Bandwidth.",
+    "A hard stop.",
+    "A boss who says \"we\" when he means \"you.\"",
+    "Middle management.",
+    "A promotion with no raise.",
+    "A title change to \"Ninja.\"",
+    "The Chief Vibes Officer.",
+    "The intern's viral video.",
+    "An intern who's smarter than all of us.",
+    "Nepotism.",
+    "The CEO's nephew.",
+    "Office gossip.",
+    "A secret office romance.",
+    "Being cc'd on everything.",
+    "A bcc betrayal.",
+    "An inbox with 14,000 unread emails.",
+    "Calendar Tetris.",
+    "Back-to-back meetings with no bathroom break.",
+    "The quarterly town hall.",
+    "An employee engagement survey.",
+    "An \"anonymous\" feedback form.",
+    "A suggestion box full of complaints.",
+    "Team-building paintball.",
+    "The forced fun committee.",
+    "A trophy for \"Most Improved Attitude.\"",
+    "Spreadsheets as a personality.",
+    "A whiteboard nobody ever erases.",
+    "Dry-erase markers that don't work.",
+    "The good stapler.",
+    "Hoarding office supplies.",
+    "Stealing pens by the fistful.",
+    "A desk drawer full of soy sauce packets.",
+    "A desk plant that died in 2021.",
+    "The cleaning crew who knows everything.",
+    "A security guard who has seen it all.",
+    "The 4:59 p.m. email.",
+    "The Sunday scaries.",
+    "Monday.",
+    "Unpaid overtime.",
+    "Burnout.",
+    "A mental health day spent doing laundry.",
+    "Calling in sick to go to a concert.",
+    "A \"dentist appointment\" that's really a job interview.",
+    "Two monitors and zero motivation.",
+    "A keyboard full of crumbs.",
+    "Shareholder value.",
+    "Stock options that expired worthless.",
+    "A pizza party to celebrate record profits.",
+    "The org chart.",
+    "Secretly outsourcing my job to a chatbot.",
+    "An AI that took my job and my parking spot.",
+    "A robot in the break room.",
+    "Mandatory smiling.",
+    "A LinkedIn post about what a toddler taught me about B2B sales.",
+    "A webinar that could have been a tweet.",
+    "A conference badge that says \"Hello, I'm Tired.\"",
+    "Swag bags full of stress balls.",
+    "A stress ball that's been squeezed to death.",
+    "A whiteboard drawing of a funnel.",
+    "Circling the drain.",
+    "A deliverable.",
+    "Action items.",
+    "A parking lot of ideas.",
+    "Going forward.",
+    "A quick sync.",
+    "The Q4 push.",
+    "An all-hands with no hands.",
+    "A raise of 0.5%.",
+    "A fruit bowl with one sad banana.",
+    "Free bagels and an announcement.",
+    "The CFO's mysterious Tuesday absences.",
+    "The guy who clips his nails at his desk.",
+    "A sneeze into the keyboard.",
+    "A coworker who whistles.",
+    "Loud speakerphone calls in an open office.",
+    "A bathroom stall phone call.",
+    "Someone's Bluetooth headset at the urinal.",
+    "A 47-minute voicemail from my boss.",
+    "A team-building trip to the axe-throwing place.",
+    "A beanbag chair that has absorbed too much.",
+    "A dress code memo.",
+    "Heels in the server room.",
+    "The server room's suspicious heat.",
+    "A cable labeled \"DO NOT UNPLUG.\"",
+    "Somebody unplugging it.",
+    "Restarting the router during the CEO's presentation.",
+    "The intranet homepage, untouched since 2008.",
+    "A password reset every 30 days.",
+    "A sticky note with all my passwords on it."
+  ]
+}

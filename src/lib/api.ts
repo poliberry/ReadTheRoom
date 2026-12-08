@@ -1,0 +1,115 @@
+import type { GameSettings, PackData, PackSummary, PublicView, ResponseCard, RoomInfo } from "../../shared/types";
+
+export const API_URL = (import.meta.env.VITE_API_URL || "https://br-dry-rain-be5eamp4-api.compute.c-9.us-east-2.aws.neon.tech").replace(/\/$/, "");
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+
+export interface Snapshot {
+  room: { id: string; code: string; isPublic: boolean };
+  view: PublicView;
+  hand: ResponseCard[];
+  submitted: ResponseCard[];
+}
+
+export interface AuthResult {
+  session?: string;
+  jwt: string;
+  user: { id: string; name: string; email: string };
+}
+
+export interface Me {
+  id: string;
+  email: string;
+  name: string;
+  avatar: number;
+  gamesPlayed: number;
+  gamesWon: number;
+  roundsWon: number;
+  roomId: string | null;
+}
+
+export interface PackInput {
+  name: string;
+  description: string;
+  isPublic: boolean;
+  prompts: { text: string; pick: number }[];
+  responses: string[];
+}
+
+/** Server clock minus local clock, estimated from response Date headers (ms). */
+export let serverOffset = 0;
+
+type TokenProvider = () => Promise<string | null>;
+let tokenProvider: TokenProvider = async () => null;
+export function setTokenProvider(p: TokenProvider) {
+  tokenProvider = p;
+}
+
+async function request<T>(path: string, opts: { method?: string; body?: unknown; auth?: boolean } = {}): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (opts.body !== undefined) headers["content-type"] = "application/json";
+  if (opts.auth !== false) {
+    const t = await tokenProvider();
+    if (t) headers.authorization = `Bearer ${t}`;
+  }
+  const sent = Date.now();
+  let res: Response;
+  try {
+    res = await fetch(API_URL + path, {
+      method: opts.method ?? "GET",
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+  } catch {
+    throw new ApiError("Can't reach the game server. Check your connection.", 0);
+  }
+  const date = res.headers.get("date");
+  if (date) {
+    const rtt = Date.now() - sent;
+    const est = new Date(date).getTime() + 500 - (sent + rtt / 2);
+    if (Number.isFinite(est)) serverOffset = serverOffset === 0 ? est : serverOffset * 0.7 + est * 0.3;
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError((data as { error?: string }).error ?? `Request failed (${res.status})`, res.status);
+  return data as T;
+}
+
+const post = <T>(path: string, body?: unknown) => request<T>(path, { method: "POST", body: body ?? {} });
+
+export const api = {
+  config: () => request<{ realtimeUrl: string | null; realtime: boolean }>("/config", { auth: false }),
+
+  signUp: (email: string, password: string, name: string) =>
+    request<AuthResult>("/auth/sign-up", { method: "POST", body: { email, password, name }, auth: false }),
+  signIn: (email: string, password: string) =>
+    request<AuthResult>("/auth/sign-in", { method: "POST", body: { email, password }, auth: false }),
+  refresh: (session: string) => request<AuthResult>("/auth/token", { method: "POST", body: { session }, auth: false }),
+  signOut: (session: string) => request("/auth/sign-out", { method: "POST", body: { session }, auth: false }),
+
+  me: () => request<Me>("/me"),
+  updateMe: (patch: { name?: string; avatar?: number }) => request("/me", { method: "PUT", body: patch }),
+
+  listPacks: (scope: "public" | "mine", q = "") =>
+    request<PackSummary[]>(`/packs?scope=${scope}&q=${encodeURIComponent(q)}`),
+  getPack: (id: string) => request<PackData>(`/packs/${encodeURIComponent(id)}`),
+  createPack: (p: PackInput) => request<PackSummary>("/packs", { method: "POST", body: p }),
+  updatePack: (id: string, p: PackInput) => request<PackSummary>(`/packs/${encodeURIComponent(id)}`, { method: "PUT", body: p }),
+  deletePack: (id: string) => request(`/packs/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  listRooms: () => request<RoomInfo[]>("/rooms"),
+  createRoom: (isPublic: boolean, settings: Partial<GameSettings>) => post<Snapshot>("/rooms", { isPublic, settings }),
+  joinRoom: (code: string) => post<Snapshot>("/rooms/join", { code }),
+  joinRoomById: (roomId: string) => post<Snapshot>("/rooms/join", { roomId }),
+  quickMatch: () => post<Snapshot>("/rooms/quick"),
+  room: (id: string) => request<Snapshot>(`/rooms/${id}`),
+  live: (id: string) => post<{ sealed: unknown }>(`/rooms/${id}/live`),
+  action: (id: string, action: string, body?: unknown) => post<Snapshot>(`/rooms/${id}/${action}`, body),
+  leave: (id: string) => post(`/rooms/${id}/leave`),
+};

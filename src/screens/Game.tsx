@@ -1,0 +1,542 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { PublicView } from "../../shared/types";
+import { act, useGame } from "../game/store";
+import { serverOffset } from "../lib/api";
+import { useSettings } from "../lib/settings";
+import { useUI } from "../lib/ui";
+import { TableScene } from "../three/TableScene";
+import { Avatar, Modal } from "../ui/common";
+import { Confetti } from "../ui/Confetti";
+import { Icon } from "../ui/icons";
+import { sfx } from "../ui/sound";
+
+export function Game() {
+  const { view, hand, meId, mySubmitted, ctl, room, connection } = useGame();
+  const settings = useSettings();
+  const ui = useUI();
+  const [selected, setSelected] = useState<string[]>([]);
+  const [judgePick, setJudgePick] = useState<number | null>(null);
+  const paused = useUI((s) => s.paused);
+  const setPaused = useUI((s) => s.setPaused);
+  useEffect(() => () => setPaused(false), []);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const roundKey = view ? `${view.round}-${view.phase}` : "";
+
+  useEffect(() => {
+    setSelected([]);
+    setJudgePick(null);
+  }, [roundKey]);
+
+  useSounds(view, meId);
+
+  const me = view?.players.find((p) => p.id === meId);
+  const isJudge = view?.czarId === meId;
+  const pick = view?.prompt?.pick ?? 1;
+  const canPlay = !!view && view.phase === "submitting" && !isJudge && !me?.submitted;
+  const canJudge = !!view && view.phase === "judging" && isJudge;
+
+  const run = async (fn: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fn();
+    } finally {
+      setBusy(false);
+    }
+  };
+  const toggleCard = (id: string) => {
+    if (!canPlay) return;
+    sfx.select();
+    setSelected((cur) => {
+      if (cur.includes(id)) return cur.filter((c) => c !== id);
+      if (pick === 1) return [id];
+      if (cur.length >= pick) return [...cur.slice(1), id];
+      return [...cur, id];
+    });
+  };
+  const playCards = (ids = selected) => {
+    if (!canPlay || ids.length !== pick) return;
+    sfx.play();
+    run(() => act((c) => c.submit(ids)));
+  };
+  const chooseSubmission = (i: number) => {
+    if (!canJudge) return;
+    sfx.select();
+    setJudgePick(i);
+  };
+  const crown = (index = judgePick) => {
+    if (!canJudge || index === null) return;
+    run(() => act((c) => c.judge(index)));
+  };
+  const leave = () => act((c) => c.leave());
+  const requestLeave = () => (settings.confirmLeave ? setConfirmLeave(true) : leave());
+
+  // keyboard: 1-9 select, Enter play/crown, Esc pause
+  const keyState = useRef({ canPlay, canJudge, hand, selected, judgePick, view, paused, overlay: ui.overlay, confirmLeave });
+  keyState.current = { canPlay, canJudge, hand, selected, judgePick, view, paused, overlay: ui.overlay, confirmLeave };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const k = keyState.current;
+      if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+      if (k.overlay || k.confirmLeave) return;
+      if (e.key === "Escape") {
+        sfx.click();
+        setPaused(!useUI.getState().paused);
+        return;
+      }
+      if (k.paused) return;
+      const n = Number(e.key);
+      if (n >= 1 && n <= 9) {
+        if (k.canPlay && k.hand[n - 1]) toggleCard(k.hand[n - 1].id);
+        else if (k.canJudge && k.view && n - 1 < k.view.submissions.length) chooseSubmission(n - 1);
+      } else if (e.key === "Enter") {
+        if (k.canPlay) playCards(k.selected);
+        else if (k.canJudge) crown(k.judgePick);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  if (!view || !ctl) return null;
+
+  return (
+    <div className="screen">
+      <TableScene
+        view={view}
+        hand={hand}
+        meId={meId}
+        mySubmitted={mySubmitted}
+        selected={selected}
+        judgePick={judgePick}
+        onHandClick={toggleCard}
+        onHandDoubleClick={(id) => settings.doubleClickPlay && pick === 1 && canPlay && playCards([id])}
+        onJudgeClick={chooseSubmission}
+        onJudgeDoubleClick={(i) => settings.doubleClickPlay && canJudge && crown(i)}
+      />
+      <div className="hud">
+        <div className="hud-top-left">
+          <button className="icon-btn" title="Menu (Esc)" onClick={() => (sfx.click(), setPaused(true))}>
+            <Icon name="pause" />
+          </button>
+          {room && (
+            <span className="tag ghost" style={{ fontSize: 12, padding: "6px 9px", letterSpacing: "0.2em" }}>
+              {room.code}
+            </span>
+          )}
+          {ctl.mode === "online" && (
+            <span className={`tag ghost ${connection === "live" ? "live" : ""}`} style={{ padding: "6px 9px" }}>
+              {connection === "live" ? "Live" : "Syncing"}
+            </span>
+          )}
+        </div>
+        <Plates view={view} meId={meId} />
+        <div className="hud-top-right">
+          <Timer deadline={view.deadline} phase={view.phase} />
+        </div>
+        <Callout view={view} meId={meId} pick={pick} hints={settings.tableHints} />
+
+        {(canPlay || canJudge) && (
+          <div className="action-dock" key={view.phase}>
+            {canPlay && pick > 1 && (
+              <div className="row" style={{ gap: 8 }}>
+                <span className="hint">
+                  {selected.length}/{pick} chosen
+                </span>
+                <div className="pick-pips">
+                  {Array.from({ length: pick }, (_, i) => (
+                    <i key={i} className={i < selected.length ? "on" : ""} />
+                  ))}
+                </div>
+              </div>
+            )}
+            {canPlay && (
+              <button className="btn primary xl" disabled={selected.length !== pick || busy} onClick={() => playCards()}>
+                {pick > 1 ? `Play ${pick} cards` : "Play card"}
+                <Icon name="play" size={20} />
+              </button>
+            )}
+            {canJudge && (
+              <button className="btn mustard xl" disabled={judgePick === null || busy} onClick={() => crown()}>
+                <Icon name="crown" size={22} />
+                Crown winner
+              </button>
+            )}
+            {settings.tableHints && (
+              <span className="hint">
+                <span className="kbd">Enter</span> to confirm
+              </span>
+            )}
+          </div>
+        )}
+
+        {view.phase === "reveal" && view.winningIndex !== null && view.prompt && <Reveal view={view} meId={meId} />}
+
+        <div className="deck-info">
+          <span>{view.promptsLeft} prompts</span>
+          <span>{view.responsesLeft} answers</span>
+          <span>First to {view.settings.pointsToWin}</span>
+          <span>Round {view.round}</span>
+        </div>
+      </div>
+
+      {view.phase === "gameOver" && <Results view={view} meId={meId} onLeave={leave} />}
+      {view.phase === "reveal" && view.roundWinnerId === meId && <Confetti />}
+
+      {paused && !ui.overlay && !confirmLeave && (
+        <PauseMenu
+          online={ctl.mode === "online"}
+          onResume={() => setPaused(false)}
+          onSettings={() => ui.open("settings")}
+          onHelp={() => ui.open("help")}
+          onLeave={requestLeave}
+        />
+      )}
+      {confirmLeave && (
+        <Modal onClose={() => setConfirmLeave(false)} title="Leave game?" eyebrow={ctl.mode === "online" ? "Online game" : "Offline game"}>
+          <p className="muted" style={{ margin: "0 0 20px", fontWeight: 600, lineHeight: 1.45 }}>
+            {ctl.mode === "online"
+              ? "A bot will play for you. You can rejoin from the main menu."
+              : "Your progress in this game will be lost."}
+          </p>
+          <div className="row" style={{ justifyContent: "flex-end" }}>
+            <button className="btn" onClick={() => setConfirmLeave(false)}>
+              Stay
+            </button>
+            <button className="btn primary" onClick={leave}>
+              <Icon name="door" size={18} />
+              Leave
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- plates */
+
+function Plates({ view, meId }: { view: PublicView; meId: string }) {
+  // remember scores to show +1 pops
+  const prevScores = useRef<Record<string, number>>({});
+  const [pops, setPops] = useState<Record<string, number>>({});
+  useEffect(() => {
+    const next: Record<string, number> = {};
+    const gained: Record<string, number> = {};
+    for (const p of view.players) {
+      next[p.id] = p.score;
+      const before = prevScores.current[p.id];
+      if (before !== undefined && p.score > before) gained[p.id] = Date.now();
+    }
+    prevScores.current = next;
+    if (Object.keys(gained).length) {
+      sfx.point();
+      setPops((cur) => ({ ...cur, ...gained }));
+    }
+  }, [view.players]);
+
+  return (
+    <div className="plates">
+      {view.players.map((p) => {
+        const judge = p.id === view.czarId && view.phase !== "gameOver";
+        const won = (view.phase === "reveal" || view.phase === "gameOver") && view.roundWinnerId === p.id;
+        let status: React.ReactNode = "";
+        let done = false;
+        if (judge) status = view.phase === "judging" ? "Picking" : "Judge";
+        else if (view.phase === "submitting") {
+          if (p.submitted) {
+            status = (
+              <>
+                <Icon name="check" size={12} strokeWidth={3} /> Played
+              </>
+            );
+            done = true;
+          } else
+            status = (
+              <>
+                Choosing
+                <span className="thinking">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              </>
+            );
+        } else if (won) status = "+1 point";
+        else if (!p.connected) status = "Away";
+        return (
+          <div key={p.id} className={`plate ${p.id === meId ? "me" : ""} ${judge ? "judge" : ""} ${won ? "won" : ""} ${p.connected ? "" : "away"}`}>
+            {judge && (
+              <span className="tag accent judge-tab">
+                <Icon name="crown" size={11} strokeWidth={2.6} />
+                Judge
+              </span>
+            )}
+            <Avatar index={p.avatar} name={p.name} size={34} bot={p.isBot} />
+            <div className="who">
+              <div className="nm">{p.id === meId ? "You" : p.name}</div>
+              <div className={`st ${done ? "done" : ""}`}>{status}</div>
+            </div>
+            <div className="pts">{p.score}</div>
+            {pops[p.id] && (
+              <span key={pops[p.id]} className="plus">
+                +1
+              </span>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- callout */
+
+function Callout({ view, meId, pick, hints }: { view: PublicView; meId: string; pick: number; hints: boolean }) {
+  const judge = view.players.find((p) => p.id === view.czarId);
+  const me = view.players.find((p) => p.id === meId);
+  const isJudge = view.czarId === meId;
+  let big = "";
+  let tone = "";
+  let small = "";
+  if (view.phase === "submitting") {
+    const played = view.players.filter((p) => p.submitted).length;
+    const total = view.players.length - 1;
+    if (isJudge) {
+      big = "You're the judge";
+      tone = "mustard";
+      small = `${played}/${total} played`;
+    } else if (me?.submitted) {
+      big = "Waiting for others";
+      small = `${played}/${total} played`;
+    } else {
+      big = pick > 1 ? `Pick ${pick} cards` : "Play a card";
+      tone = "accent";
+      small = pick > 1 ? `Pick them in order. Your first card goes in the first blank.` : "";
+    }
+  } else if (view.phase === "judging") {
+    if (isJudge) {
+      big = "Pick a winner";
+      tone = "mustard";
+      small = "";
+    } else {
+      big = `${judge?.name ?? "The judge"} is picking`;
+      small = "";
+    }
+  } else if (view.phase === "reveal") {
+    const w = view.players.find((p) => p.id === view.roundWinnerId);
+    big = w?.id === meId ? "You won the round!" : `${w?.name ?? "Someone"} wins the round`;
+    tone = w?.id === meId ? "mustard" : "";
+    small = "";
+  }
+  if (!big) return null;
+  return (
+    <div className="callout" key={big}>
+      <div className={`big ${tone}`}>{big}</div>
+      {hints && small && <div className="small">{small}</div>}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- timer */
+
+function Timer({ deadline, phase }: { deadline: number | null; phase: string }) {
+  const [now, setNow] = useState(Date.now());
+  const total = useRef(1);
+  const lastSec = useRef(0);
+  useEffect(() => {
+    if (!deadline) return;
+    total.current = Math.max(1000, deadline - (Date.now() + serverOffset));
+    const t = window.setInterval(() => setNow(Date.now()), 200);
+    return () => window.clearInterval(t);
+  }, [deadline]);
+  if (!deadline || phase === "reveal") return null;
+  const left = Math.max(0, deadline - (now + serverOffset));
+  const frac = Math.min(1, left / total.current);
+  const secs = Math.ceil(left / 1000);
+  if (secs <= 5 && secs > 0 && secs !== lastSec.current) {
+    lastSec.current = secs;
+    sfx.tick();
+  }
+  const r = 24;
+  const c = 2 * Math.PI * r;
+  const low = secs <= 10;
+  return (
+    <div className={`timer ${low ? "low" : ""}`} title="Time left">
+      <svg viewBox="0 0 58 58">
+        <circle cx="29" cy="29" r="27" fill="var(--card)" stroke="var(--ink)" strokeWidth="2" />
+        <circle cx="29" cy="29" r={r} fill="none" stroke="rgba(22,19,15,0.1)" strokeWidth="5" />
+        <circle
+          cx="29"
+          cy="29"
+          r={r}
+          fill="none"
+          stroke={low ? "var(--accent)" : "var(--ink)"}
+          strokeWidth="5"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - frac)}
+          transform="rotate(-90 29 29)"
+          style={{ transition: "stroke-dashoffset 0.2s linear" }}
+        />
+      </svg>
+      <div className="t" style={{ color: low ? "var(--accent)" : "var(--ink)" }}>
+        {secs}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- reveal */
+
+function Reveal({ view, meId }: { view: PublicView; meId: string }) {
+  const sub = view.submissions[view.winningIndex!];
+  const answers = (sub?.cards ?? []).map((c) => c.text.replace(/\.$/, ""));
+  const winner = view.players.find((p) => p.id === view.roundWinnerId);
+  const parts = useMemo(() => {
+    const text = view.prompt!.text;
+    if (!text.includes("_")) return [{ t: text + " ", b: false }, { t: answers.join(" / "), b: true }];
+    const segs: { t: string; b: boolean }[] = [];
+    text.split(/_+/).forEach((piece, i) => {
+      if (i > 0) segs.push({ t: answers[i - 1] ?? "____", b: true });
+      segs.push({ t: piece, b: false });
+    });
+    return segs;
+  }, [view.prompt, answers.join("|")]);
+  return (
+    <div className="paper reveal">
+      <div className="row" style={{ justifyContent: "center", gap: 8, marginBottom: 8 }}>
+        {winner && <Avatar index={winner.avatar} name={winner.name} size={24} bot={winner.isBot} />}
+        <span className="eyebrow" style={{ color: "var(--ink)" }}>
+          {winner?.id === meId ? "Your answer" : `${winner?.name ?? "Winner"}'s answer`}
+        </span>
+      </div>
+      <div className="line">{parts.map((p, i) => (p.b ? <b key={i}>{p.t}</b> : <span key={i}>{p.t}</span>))}</div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- pause */
+
+function PauseMenu({ online, onResume, onSettings, onHelp, onLeave }: { online: boolean; onResume: () => void; onSettings: () => void; onHelp: () => void; onLeave: () => void }) {
+  const item = (icon: Parameters<typeof Icon>[0]["name"], label: string, fn: () => void, cls = "") => (
+    <button className={`btn lg block ${cls}`} style={{ justifyContent: "flex-start" }} onMouseEnter={sfx.hover} onClick={() => (sfx.click(), fn())}>
+      <Icon name={icon} size={22} />
+      {label}
+    </button>
+  );
+  return (
+    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onResume()}>
+      <div className="col stagger" style={{ width: 340, gap: 12 }}>
+        <div style={{ textAlign: "center", marginBottom: 10 }}>
+          <div className="display" style={{ fontSize: 64, color: "var(--card)" }}>
+            Paused
+          </div>
+          <div style={{ color: "var(--muted-2)", fontWeight: 700, fontSize: 13, marginTop: 6 }}>
+            {online ? "The game keeps going while you're here" : "Game paused"}
+          </div>
+        </div>
+        {item("play", "Resume", onResume, "primary")}
+        {item("gear", "Settings", onSettings)}
+        {item("help", "How to play", onHelp)}
+        {item("door", "Quit to menu", onLeave, "dark")}
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- results */
+
+function Results({ view, meId, onLeave }: { view: PublicView; meId: string; onLeave: () => void }) {
+  const ranked = [...view.players].sort((a, b) => b.score - a.score);
+  const winner = view.players.find((p) => p.id === view.gameWinnerId) ?? ranked[0];
+  const isHost = view.hostId === meId;
+  const iWon = winner?.id === meId;
+  const target = view.settings.pointsToWin;
+  return (
+    <div className="modal-bg">
+      {iWon && <Confetti />}
+      <div className="paper modal wide" style={{ padding: 0, overflow: "hidden" }}>
+        <div style={{ background: iWon ? "var(--mustard)" : "var(--ink)", color: iWon ? "var(--ink)" : "var(--card)", padding: "26px 30px 22px", borderBottom: "2px solid var(--ink)" }}>
+          <div className="row" style={{ gap: 18 }}>
+            <Avatar index={winner.avatar} name={winner.name} size={76} bot={winner.isBot} />
+            <div className="grow">
+              <div className="eyebrow" style={{ color: "inherit", opacity: 0.7 }}>
+                Game over · {view.round} rounds
+              </div>
+              <div className="display" style={{ fontSize: 60, marginTop: 6 }}>
+                {iWon ? "You win!" : `${winner.name} wins`}
+              </div>
+            </div>
+            <Icon name="trophy" size={58} strokeWidth={1.6} />
+          </div>
+        </div>
+        <div style={{ padding: "22px 30px 26px" }}>
+          <div className="eyebrow" style={{ marginBottom: 10 }}>
+            Final standings
+          </div>
+          <div className="standings">
+            {ranked.map((p, i) => (
+              <div key={p.id} className={`standing ${i === 0 ? "first" : ""}`} style={{ animationDelay: `${i * 0.07}s` }}>
+                <div className="rank">{i + 1}</div>
+                <Avatar index={p.avatar} name={p.name} size={36} bot={p.isBot} />
+                <div style={{ fontWeight: 800 }}>
+                  {p.id === meId ? "You" : p.name}
+                  {p.isBot && (
+                    <span className="tag outline" style={{ marginLeft: 8 }}>
+                      Bot
+                    </span>
+                  )}
+                </div>
+                <div className="bar">
+                  <i style={{ width: `${Math.min(100, (p.score / target) * 100)}%` }} />
+                </div>
+                <div className="display num" style={{ fontSize: 26, textAlign: "right" }}>
+                  {p.score}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="row" style={{ marginTop: 22 }}>
+            <button className="btn" onClick={onLeave}>
+              <Icon name="back" size={18} />
+              Main menu
+            </button>
+            <div className="grow" />
+            {isHost ? (
+              <button className="btn primary lg" onClick={() => (sfx.deal(), act((c) => c.start()))}>
+                <Icon name="refresh" size={20} />
+                Play again
+              </button>
+            ) : (
+              <span className="muted" style={{ fontWeight: 700 }}>
+                Waiting for the host…
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- sounds */
+
+function useSounds(view: PublicView | null, meId: string) {
+  const prev = useRef<{ phase?: string; round?: number; subs?: number }>({});
+  useEffect(() => {
+    if (!view) return;
+    const p = prev.current;
+    if (p.round !== view.round && view.phase === "submitting") {
+      sfx.deal();
+      if (view.czarId === meId) setTimeout(sfx.yourTurn, 400);
+    }
+    if (p.phase !== view.phase) {
+      if (view.phase === "judging" && view.czarId === meId) sfx.yourTurn();
+      if (view.phase === "judging") setTimeout(sfx.card, 150);
+      if (view.phase === "reveal") view.roundWinnerId === meId ? sfx.win() : sfx.card();
+      if (view.phase === "gameOver") view.gameWinnerId === meId ? sfx.win() : sfx.lose();
+    } else if (view.phase === "submitting" && (p.subs ?? 0) < view.submissions.length) sfx.card();
+    prev.current = { phase: view.phase, round: view.round, subs: view.submissions.length };
+  }, [view, meId]);
+}

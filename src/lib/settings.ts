@@ -1,0 +1,83 @@
+import { create } from "zustand";
+
+export type Quality = "low" | "medium" | "high";
+
+export interface Settings {
+  volume: number; // 0..1
+  musicVolume: number; // 0..1, relative to volume
+  muted: boolean;
+  quality: Quality;
+  reduceMotion: boolean;
+  fullscreen: boolean;
+  doubleClickPlay: boolean;
+  confirmLeave: boolean;
+  tableHints: boolean;
+}
+
+const DEFAULTS: Settings = {
+  volume: 0.7,
+  musicVolume: 0.6,
+  muted: false,
+  quality: "high",
+  reduceMotion: false,
+  fullscreen: false,
+  doubleClickPlay: true,
+  confirmLeave: true,
+  tableHints: true,
+};
+
+const KEY = "rtr.settings";
+
+function load(): Settings {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
+  } catch {
+    return DEFAULTS;
+  }
+}
+
+interface SettingsStore extends Settings {
+  set(patch: Partial<Settings>): void;
+  reset(): void;
+}
+
+export const useSettings = create<SettingsStore>((set, get) => ({
+  ...load(),
+  set(patch) {
+    set(patch);
+    const { set: _s, reset: _r, ...data } = { ...get(), ...patch };
+    localStorage.setItem(KEY, JSON.stringify(data));
+    apply(patch);
+  },
+  reset() {
+    set(DEFAULTS);
+    localStorage.setItem(KEY, JSON.stringify(DEFAULTS));
+    apply(DEFAULTS);
+  },
+}));
+
+/** Side effects for settings that touch the OS window / document. */
+async function apply(patch: Partial<Settings>) {
+  if (patch.reduceMotion !== undefined) document.body.classList.toggle("reduce-motion", patch.reduceMotion);
+  if (patch.fullscreen !== undefined) await setFullscreen(patch.fullscreen);
+}
+
+async function setFullscreen(on: boolean) {
+  try {
+    if ((window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__) {
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      await getCurrentWindow().setFullscreen(on);
+    } else if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen();
+    else if (!on && document.fullscreenElement) await document.exitFullscreen();
+  } catch {
+    /* not supported */
+  }
+}
+
+export function applyStoredSettings() {
+  const s = useSettings.getState();
+  document.body.classList.toggle("reduce-motion", s.reduceMotion);
+  if (s.fullscreen) setFullscreen(true);
+}
+
+export const qualityDpr = (q: Quality): [number, number] => (q === "high" ? [1, 2] : q === "medium" ? [1, 1.5] : [1, 1]);

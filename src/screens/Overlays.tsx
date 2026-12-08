@@ -1,0 +1,262 @@
+import { useState } from "react";
+import { AVATAR_COLORS } from "../../shared/types";
+import { displayAvatar, displayName, useAuth } from "../lib/auth";
+import { useSettings, type Quality } from "../lib/settings";
+import { errorMessage, useUI } from "../lib/ui";
+import { Avatar, Modal, Seg, SettingRow, Switch } from "../ui/common";
+import { Icon } from "../ui/icons";
+import { sfx } from "../ui/sound";
+
+/** Renders whichever global overlay is open (settings / how to play / profile). */
+export function Overlays() {
+  const { overlay, open } = useUI();
+  const close = () => open(null);
+  if (overlay === "settings") return <SettingsModal onClose={close} />;
+  if (overlay === "help") return <HowToPlay onClose={close} />;
+  if (overlay === "profile") return <ProfileModal onClose={close} />;
+  return null;
+}
+
+function SettingsModal({ onClose }: { onClose: () => void }) {
+  const s = useSettings();
+  const [tab, setTab] = useState<"audio" | "graphics" | "gameplay">("audio");
+  return (
+    <Modal onClose={onClose} title="Settings" eyebrow="Options">
+      <Seg
+        block
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "audio", label: "Audio" },
+          { value: "graphics", label: "Graphics" },
+          { value: "gameplay", label: "Gameplay" },
+        ]}
+      />
+      <div className="col" style={{ gap: 0, marginTop: 10, minHeight: 180 }}>
+        {tab === "audio" && (
+          <>
+            <SettingRow label="Master volume" hint={`${Math.round(s.volume * 100)}%`}>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round(s.volume * 100)}
+                style={{ width: 200, ["--fill" as string]: `${s.volume * 100}%` }}
+                onChange={(e) => s.set({ volume: Number(e.target.value) / 100 })}
+                onMouseUp={() => sfx.select()}
+              />
+            </SettingRow>
+            <hr className="divider" />
+            <SettingRow label="Music" hint={`${Math.round(s.musicVolume * 100)}%`}>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round(s.musicVolume * 100)}
+                style={{ width: 200, ["--fill" as string]: `${s.musicVolume * 100}%` }}
+                onChange={(e) => s.set({ musicVolume: Number(e.target.value) / 100 })}
+              />
+            </SettingRow>
+            <hr className="divider" />
+            <SettingRow label="Mute all sound" >
+              <Switch on={s.muted} onChange={(v) => s.set({ muted: v })} />
+            </SettingRow>
+          </>
+        )}
+        {tab === "graphics" && (
+          <>
+            <SettingRow label="Quality" hint="Turn this down if the game runs slowly">
+              <Seg<Quality>
+                value={s.quality}
+                onChange={(v) => s.set({ quality: v })}
+                options={[
+                  { value: "low", label: "Low" },
+                  { value: "medium", label: "Med" },
+                  { value: "high", label: "High" },
+                ]}
+              />
+            </SettingRow>
+            <hr className="divider" />
+            <SettingRow label="Fullscreen">
+              <Switch on={s.fullscreen} onChange={(v) => s.set({ fullscreen: v })} />
+            </SettingRow>
+            <hr className="divider" />
+            <SettingRow label="Reduce motion" hint="Turns off most menu animations">
+              <Switch on={s.reduceMotion} onChange={(v) => s.set({ reduceMotion: v })} />
+            </SettingRow>
+          </>
+        )}
+        {tab === "gameplay" && (
+          <>
+            <SettingRow label="Double-click to play" hint="Double-click a card to play it without confirming">
+              <Switch on={s.doubleClickPlay} onChange={(v) => s.set({ doubleClickPlay: v })} />
+            </SettingRow>
+            <hr className="divider" />
+            <SettingRow label="Show tips" hint="Small reminders under the round banner">
+              <Switch on={s.tableHints} onChange={(v) => s.set({ tableHints: v })} />
+            </SettingRow>
+            <hr className="divider" />
+            <SettingRow label="Ask before leaving a game">
+              <Switch on={s.confirmLeave} onChange={(v) => s.set({ confirmLeave: v })} />
+            </SettingRow>
+          </>
+        )}
+      </div>
+      <div className="row" style={{ marginTop: 14 }}>
+        <button className="link" onClick={s.reset}>
+          Reset to defaults
+        </button>
+        <div className="grow" />
+        <button className="btn dark" onClick={onClose}>
+          Done
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+const STEPS = [
+  {
+    n: "01",
+    t: "Flip a prompt",
+    d: "Each round, one player is the judge. A red prompt card is flipped over.",
+  },
+  {
+    n: "02",
+    t: "Play your answers",
+    d: "Everyone else plays a card from their hand. Some prompts ask for two cards.",
+  },
+  {
+    n: "03",
+    t: "Judge picks a winner",
+    d: "The answers are shuffled so nobody knows who played what. The judge picks their favorite.",
+  },
+  {
+    n: "04",
+    t: "Next judge",
+    d: "The winner gets a point and the next player becomes judge. First to the target score wins.",
+  },
+];
+
+function HowToPlay({ onClose }: { onClose: () => void }) {
+  return (
+    <Modal onClose={onClose} title="How to play" eyebrow="Rules" wide>
+      <div className="grid stagger" style={{ gridTemplateColumns: "1fr 1fr" }}>
+        {STEPS.map((s) => (
+          <div key={s.n} className="tile flat" style={{ display: "grid", gridTemplateColumns: "48px 1fr", gap: 12 }}>
+            <div className="display" style={{ fontSize: 38, color: "var(--accent)" }}>
+              {s.n}
+            </div>
+            <div>
+              <div className="h3" style={{ fontSize: 16 }}>
+                {s.t}
+              </div>
+              <div className="muted" style={{ fontWeight: 600, fontSize: 14, marginTop: 4, lineHeight: 1.4 }}>
+                {s.d}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="row" style={{ marginTop: 18, fontSize: 13, fontWeight: 600 }}>
+        <span className="muted">
+          Shortcuts: <span className="kbd">1</span>–<span className="kbd">9</span> select a card · <span className="kbd">Enter</span> play ·{" "}
+          <span className="kbd">Esc</span> menu
+        </span>
+        <div className="grow" />
+        <button className="btn dark" onClick={onClose}>
+          Got it
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function ProfileModal({ onClose }: { onClose: () => void }) {
+  const auth = useAuth();
+  const ui = useUI();
+  const [name, setName] = useState(displayName());
+  const [avatar, setAvatar] = useState(displayAvatar());
+  const [busy, setBusy] = useState(false);
+  const me = auth.me;
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      await auth.updateProfile({ name: name.trim(), avatar });
+      onClose();
+    } catch (e) {
+      ui.showToast(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal onClose={onClose} title="Profile" eyebrow={me ? me.email : "Guest"}>
+      <div className="row" style={{ gap: 16, marginBottom: 16 }}>
+        <Avatar index={avatar} name={name || "?"} size={72} />
+        <div className="col grow" style={{ gap: 6 }}>
+          <label className="field">
+            <span>Display name</span>
+            <input value={name} maxLength={24} onChange={(e) => setName(e.target.value)} />
+          </label>
+        </div>
+      </div>
+      <div className="field" style={{ marginBottom: 16 }}>
+        <span>Colour</span>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(12, 1fr)", gap: 6 }}>
+          {AVATAR_COLORS.map((c, i) => (
+            <button
+              key={c}
+              aria-label={`Colour ${i + 1}`}
+              onClick={() => (sfx.click(), setAvatar(i))}
+              style={{
+                width: "100%",
+                aspectRatio: "1",
+                borderRadius: "50%",
+                background: c,
+                border: "2px solid var(--ink)",
+                cursor: "pointer",
+                boxShadow: avatar === i ? "0 0 0 3px var(--card), 0 0 0 5px var(--ink)" : "none",
+              }}
+            />
+          ))}
+        </div>
+      </div>
+      {me && (
+        <div className="grid" style={{ gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginBottom: 18 }}>
+          {(
+            [
+              ["Games", me.gamesPlayed],
+              ["Wins", me.gamesWon],
+              ["Rounds won", me.roundsWon],
+            ] as const
+          ).map(([l, v]) => (
+            <div key={l} className="tile flat" style={{ padding: 12 }}>
+              <div className="display num" style={{ fontSize: 34 }}>
+                {v}
+              </div>
+              <div className="eyebrow" style={{ marginTop: 4 }}>
+                {l}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="row">
+        <button className="btn sm" onClick={() => (onClose(), auth.signOut())}>
+          <Icon name="logout" size={16} />
+          {me ? "Sign out" : "Sign in"}
+        </button>
+        <div className="grow" />
+        <button className="btn" onClick={onClose}>
+          Cancel
+        </button>
+        <button className="btn dark" disabled={busy || name.trim().length < 2} onClick={save}>
+          Save
+        </button>
+      </div>
+    </Modal>
+  );
+}
