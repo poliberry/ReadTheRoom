@@ -2,7 +2,7 @@
 
 A fill-in-the-blank party card game for desktop and the web. One player is the judge and flips a prompt card. Everyone else plays their funniest answer from their hand, and the judge picks a winner. Play offline against bots or online with friends, and write your own card packs.
 
-![Main menu](screenshots/04-home.jpg)
+![Main menu](screenshots/50-home-v3.jpg)
 
 Built with **Tauri 2 + React 19 + three.js** (via @react-three/fiber). The backend runs entirely on **Neon**: Postgres, Neon Auth, Neon Functions and Neon Realtime.
 
@@ -134,5 +134,16 @@ Linux builds need `libwebkit2gtk-4.1-dev`, `libappindicator3-dev`, `librsvg2-dev
 The bundled packs are original writing. Imported or user-made packs are the responsibility of whoever publishes them. Only publish cards you have the right to share.
 
 ## Screenshots
+
+| | |
+|---|---|
+| ![The judge picks the prompt](screenshots/57-judge-picks-prompt.jpg) | ![Reveal shows who played each card](screenshots/59-reveal-who-played.jpg) |
+| The judge picks one of three prompts | The reveal names who played each card |
+| ![Skyline card theme](screenshots/60-skyline-theme.jpg) | ![Look settings](screenshots/51-settings-look.jpg) |
+| The Skyline card theme on the Midnight table | Settings → Look |
+| ![Writing a custom card](screenshots/55-write-card.jpg) | ![Lobby with shared packs and custom cards](screenshots/56-lobby-custom-cards.jpg) |
+| Writing a card with Card Points | Lobby packs and custom cards |
+| ![Phone, landscape](screenshots/64-phone-game.jpg) | ![Profile photo](screenshots/53-profile-photo.jpg) |
+| On a phone in the browser | Profile photo |
 
 All screenshots are in [`screenshots/`](screenshots).
