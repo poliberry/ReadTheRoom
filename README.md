@@ -78,7 +78,13 @@ DEPLOY_TOKEN=... node deploy.mjs        # uploads to the Neon Function loader
 node test/e2e.mjs                       # end-to-end test against the live API
 ```
 
-Smarter bots need an OpenRouter key: set `OPENROUTER_API_KEY` as an environment variable on the Neon Function. Without it, bots play at random as before. `BOT_MODEL` can name a different model, but only free ones are accepted (`openrouter/free`, the default, or any `:free` model), and every request carries a $0 price cap. OpenRouter allows 50 free-model requests a day on an account that has never bought credits, or 1,000 a day once it has bought $10 of credits (free models never spend them). A game uses about three requests a round. When the quota runs out, the server stops asking until it resets, and bots play at random until then.
+Smarter bots need an OpenRouter key. Either deploy the function with an `OPENROUTER_API_KEY` environment variable (`neon functions deploy ... --env OPENROUTER_API_KEY=...`), or put it in the database from the Neon console's SQL Editor (picked up within a minute, no redeploy):
+
+```sql
+INSERT INTO private.settings (name, value) VALUES ('OPENROUTER_API_KEY', 'sk-or-...')
+ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
+```
+ Without it, bots play at random as before. `BOT_MODEL` can name a different model, but only free ones are accepted (`openrouter/free`, the default, or any `:free` model), and every request carries a $0 price cap. OpenRouter allows 50 free-model requests a day on an account that has never bought credits, or 1,000 a day once it has bought $10 of credits (free models never spend them). A game uses about three requests a round. When the quota runs out, the server stops asking until it resets, and bots play at random until then.
 
 The Neon Function (`server/loader/index.mjs`) is a small loader that runs the latest uploaded bundle. That keeps deploys fast and avoids function size limits.
 

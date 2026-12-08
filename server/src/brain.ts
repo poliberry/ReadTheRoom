@@ -4,6 +4,7 @@
 // refuses rather than bills if a paid model would ever be chosen.
 
 import { brainMessages, parseBrainReply, type BotPlan, type BotWork } from "../../shared/bots";
+import { pool } from "./db";
 
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 const DEFAULT_MODEL = "openrouter/free";
@@ -23,11 +24,29 @@ function model(): string {
 let pausedUntil = 0;
 const COOLDOWN_MS = 15 * 60_000;
 
-export const brainEnabled = () => !!process.env.OPENROUTER_API_KEY && Date.now() >= pausedUntil;
+// The key comes from the OPENROUTER_API_KEY environment variable, or else from the database
+// (private.settings), which can be set from the Neon console's SQL editor without a redeploy:
+//   INSERT INTO private.settings (name, value) VALUES ('OPENROUTER_API_KEY', 'sk-or-...')
+//   ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
+const KEY_TTL_MS = 60_000;
+let cachedKey: { value: string | null; at: number } = { value: null, at: 0 };
+async function apiKey(): Promise<string | null> {
+  if (process.env.OPENROUTER_API_KEY) return process.env.OPENROUTER_API_KEY;
+  if (Date.now() - cachedKey.at < KEY_TTL_MS) return cachedKey.value;
+  try {
+    const { rows } = await pool.query("SELECT value FROM private.settings WHERE name = 'OPENROUTER_API_KEY'");
+    cachedKey = { value: rows[0]?.value?.trim() || null, at: Date.now() };
+  } catch {
+    cachedKey = { value: null, at: Date.now() }; // table missing: same as no key
+  }
+  return cachedKey.value;
+}
+
+export const brainEnabled = async () => Date.now() >= pausedUntil && !!(await apiKey());
 
 /** Ask the model; resolves to a validated plan, or null on any failure (bots then play as usual). */
 export async function think(work: BotWork): Promise<BotPlan | null> {
-  const key = process.env.OPENROUTER_API_KEY;
+  const key = await apiKey();
   if (!key) return null;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);

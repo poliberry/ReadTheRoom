@@ -94,3 +94,13 @@ CREATE TABLE IF NOT EXISTS room_hands (
   submitted jsonb NOT NULL DEFAULT '[]',
   PRIMARY KEY (room_id, user_id)
 );
+
+-- Server-only settings (e.g. OPENROUTER_API_KEY for smarter bots), not readable by other roles.
+CREATE SCHEMA IF NOT EXISTS private;
+REVOKE ALL ON SCHEMA private FROM PUBLIC;
+CREATE TABLE IF NOT EXISTS private.settings (
+  name text PRIMARY KEY,
+  value text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+REVOKE ALL ON private.settings FROM PUBLIC;

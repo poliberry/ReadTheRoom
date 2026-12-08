@@ -143,7 +143,7 @@ export async function mutate(
     const pointsBefore = new Map(s.players.filter((p) => !p.isBot).map((p) => [p.id, p.cardPoints ?? 0]));
     await fn(s, c);
     asGameError(() => engine.tick(s));
-    if (brainEnabled()) work = engine.claimBotWork(s);
+    if (await brainEnabled()) work = engine.claimBotWork(s);
     // Card Points live on the player's profile: apply what was won or spent here.
     for (const p of s.players) {
       const was = pointsBefore.get(p.id);
