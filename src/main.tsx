@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./styles.css";
+import "./ui/uiSounds";
 
 // Card faces are drawn to canvas textures, so the display font must be ready first.
 const fontsReady = Promise.race([

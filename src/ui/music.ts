@@ -3,15 +3,20 @@
 //  - "intermission": a light swing groove for the lobby, between rounds and results.
 // Everything is synthesized at runtime, so there are no audio files to ship or license.
 import { useSettings } from "../lib/settings";
+import { audioContext } from "./audio";
 
-export type Track = "pause" | "intermission";
+export type Track = "pause" | "intermission" | "round";
+/** "tense" thins the in-game loop out (no kick/snare, a ticking rim) while the judge decides. */
+export type Mood = "full" | "tense";
+let mood: Mood = "full";
+export function setMusicMood(m: Mood) {
+  mood = m;
+}
 
 let ctx: AudioContext | null = null;
 let input: GainNode | null = null; // tracks connect here
 let master: GainNode | null = null;
 let noise: AudioBuffer | null = null;
-let unlocked = false;
-let wanted: Track | null = null;
 let current: { name: Track; stop(): void } | null = null;
 
 const level = () => {
@@ -22,7 +27,8 @@ const hz = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
 
 function setup() {
   if (ctx) return ctx;
-  ctx = new AudioContext();
+  ctx = audioContext();
+  if (!ctx) return null;
   master = ctx.createGain();
   master.gain.value = level();
   const comp = ctx.createDynamicsCompressor();
@@ -116,6 +122,22 @@ function bass(out: AudioNode, t: number, midi: number, dur: number, vel: number)
   o.stop(t + dur + 0.1);
 }
 
+function pluck(out: AudioNode, t: number, midi: number, vel: number) {
+  const c = ctx!;
+  const o = c.createOscillator();
+  o.type = "triangle";
+  o.frequency.value = hz(midi);
+  const f = c.createBiquadFilter();
+  f.type = "lowpass";
+  f.frequency.setValueAtTime(3200, t);
+  f.frequency.exponentialRampToValueAtTime(700, t + 0.35);
+  const g = c.createGain();
+  env(g, t, vel * 0.11, 0.004, 0.6);
+  o.connect(f).connect(g).connect(out);
+  o.start(t);
+  o.stop(t + 0.7);
+}
+
 function kick(out: AudioNode, t: number, vel: number) {
   const c = ctx!;
   const o = c.createOscillator();
@@ -179,6 +201,20 @@ const GROOVE_MELODY: [number, number, number][] = [
   [3, 4, 74], [3, 8, 71], [3, 12, 67],
 ];
 
+// In-game loop: a mellow lo-fi groove in A minor.
+const ROUND_CHORDS: [number, number[]][] = [
+  [45, [55, 59, 60, 64]], // Am9
+  [41, [52, 55, 57, 60]], // Fmaj9
+  [38, [53, 57, 60, 64]], // Dm9
+  [40, [50, 56, 59, 65]], // E7b9
+];
+const ROUND_MELODY: [number, number, number][] = [
+  [0, 3, 76], [0, 6, 72], [0, 11, 74],
+  [1, 2, 72], [1, 8, 69],
+  [2, 3, 77], [2, 6, 76], [2, 11, 72],
+  [3, 4, 71], [3, 10, 68],
+];
+
 const TRACKS: Record<Track, TrackDef> = {
   pause: {
     bpm: 68,
@@ -195,6 +231,41 @@ const TRACKS: Record<Track, TrackDef> = {
       if (s === 8) bass(out, t, root + 7, sd * 6, 0.6);
       for (const [b, st, n] of PAUSE_MELODY) if (b === bar && st === s) vibes(out, t, n, 0.55);
       if (s % 4 === 2) noiseHit(out, t, 0.012, "highpass", 8000, 0.03); // faint brush
+    },
+  },
+  round: {
+    bpm: 88,
+    bars: 4,
+    cutoff: 5200,
+    gain: 0.8,
+    step(out, t, step, sd) {
+      const bar = Math.floor(step / 16);
+      const s = step % 16;
+      const [root, voicing] = ROUND_CHORDS[bar];
+      const tense = mood === "tense";
+      const tt = s % 2 === 1 ? t + sd * 0.18 : t; // light swing on the 16ths
+      // keys: long chord on 1, a softer re-strike on the "and" of 2
+      if (s === 0) voicing.forEach((n, i) => epiano(out, t + i * 0.018, n, sd * 9, tense ? 0.5 : 0.7));
+      if (s === 6 && !tense) voicing.slice(1).forEach((n) => epiano(out, tt, n, sd * 4, 0.4));
+      // bass
+      if (s === 0) bass(out, t, root, sd * (tense ? 14 : 8), 0.85);
+      if (!tense && s === 10) bass(out, tt, root + 7, sd * 3, 0.6);
+      if (!tense && s === 14) bass(out, t, root + 12, sd * 1.6, 0.5);
+      if (tense) {
+        // hold your breath: a ticking rim on the quarters, hats only on the off-beats
+        if (s % 4 === 0) noiseHit(out, t, 0.05, "bandpass", 2400, 0.04);
+        if (s % 4 === 2) noiseHit(out, t, 0.025, "highpass", 8000, 0.03);
+        return;
+      }
+      // drums
+      if (s === 0 || s === 7 || s === 10) kick(out, tt, s === 0 ? 0.9 : 0.6);
+      if (s === 4 || s === 12) {
+        noiseHit(out, t, 0.11, "bandpass", 1700, 0.12);
+        noiseHit(out, t + 0.012, 0.05, "highpass", 5000, 0.08);
+      }
+      if (s % 2 === 0) noiseHit(out, tt, s % 4 === 0 ? 0.03 : 0.045, "highpass", 7800, 0.03);
+      else noiseHit(out, tt, 0.012, "highpass", 9500, 0.02);
+      for (const [b, st, n] of ROUND_MELODY) if (b === bar && st === s) pluck(out, tt, n, 0.55);
     },
   },
   intermission: {
@@ -228,6 +299,7 @@ const TRACKS: Record<Track, TrackDef> = {
 
 function start(name: Track) {
   const c = setup();
+  if (!c) return null;
   const def = TRACKS[name];
   const bus = c.createGain();
   bus.gain.value = 0.0001;
@@ -259,21 +331,11 @@ function start(name: Track) {
   };
 }
 
-/** Switch the background loop (null = silence). Crossfades; safe to call every render. */
+/** Switch the background loop (null = silence). Crossfades; safe to call every render.
+ *  If the audio context is still suspended (no gesture yet), the loop simply waits:
+ *  the scheduler follows ctx.currentTime, which doesn't move until audio is allowed. */
 export function setMusic(name: Track | null) {
-  wanted = name;
-  if (current?.name === name) return;
+  if ((current?.name ?? null) === name) return;
   current?.stop();
-  current = null;
-  if (name && unlocked) current = start(name);
+  current = name ? start(name) : null;
 }
-
-// Browsers only allow audio after a user gesture.
-function unlock() {
-  if (unlocked) return;
-  unlocked = true;
-  setup().resume().catch(() => {});
-  if (wanted && !current) current = start(wanted);
-}
-window.addEventListener("pointerdown", unlock, { once: true });
-window.addEventListener("keydown", unlock, { once: true });

@@ -1519,3 +1519,68 @@ input[type="range"]::-webkit-slider-thumb {
 .room-tile .seats > *:first-child {
   margin-left: 0;
 }
+
+/* ---------- update card ---------- */
+.update-card {
+  position: fixed;
+  left: 50%;
+  top: 22px;
+  transform: translateX(-50%);
+  z-index: 60;
+  width: 340px;
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 14px 16px 16px 14px;
+  background: var(--card);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: var(--lift-lg), var(--shadow);
+  animation: update-in 0.45s var(--spring);
+}
+.update-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--card);
+  border: 2px solid var(--ink);
+}
+.update-title {
+  font-weight: 850;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.update-sub {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.update-bar {
+  margin-top: 10px;
+  height: 8px;
+  border-radius: 99px;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  overflow: hidden;
+}
+.update-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.25s ease;
+}
+@keyframes update-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -24px);
+  }
+}
+.reduce-motion .update-card {
+  animation: none;
+}

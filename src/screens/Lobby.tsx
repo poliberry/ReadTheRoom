@@ -48,7 +48,6 @@ export function Lobby() {
   const set = (patch: Partial<GameSettings>) => act((c) => c.updateSettings(patch));
   const togglePack = (id: string) => {
     if (!isHost) return;
-    sfx.click();
     const on = s.packIds.includes(id);
     if (on && s.packIds.length === 1) return ui.showToast("You need at least one pack.");
     set({ packIds: on ? s.packIds.filter((p) => p !== id) : [...s.packIds, id] });
@@ -65,7 +64,7 @@ export function Lobby() {
     <div className="screen">
       <MenuBackdrop />
       <div className="topbar">
-        <button className="icon-btn" title="Leave" onClick={() => (sfx.click(), act((c) => c.leave()))}>
+        <button className="icon-btn" title="Leave" onClick={() => (act((c) => c.leave()))}>
           <Icon name="back" />
         </button>
         <div>
@@ -83,7 +82,6 @@ export function Lobby() {
             title="Copy room code"
             onClick={() => {
               navigator.clipboard?.writeText(room.code).catch(() => {});
-              sfx.click();
               ui.showToast(`Room code ${room.code} copied`);
             }}
           >
@@ -111,7 +109,7 @@ export function Lobby() {
               </div>
             </div>
             {isHost && view.players.length < s.maxPlayers && (
-              <button className="btn sm" onClick={() => (sfx.click(), act((c) => c.addBot()))}>
+              <button className="btn sm" onClick={() => (act((c) => c.addBot()))}>
                 <Icon name="bot" size={16} />
                 Add bot
               </button>
@@ -145,7 +143,7 @@ export function Lobby() {
                 key={`empty${i}`}
                 className="tile flat"
                 disabled={!isHost}
-                onClick={() => isHost && (sfx.click(), act((c) => c.addBot()))}
+                onClick={() => isHost && (act((c) => c.addBot()))}
                 style={{ borderStyle: "dashed", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 154, background: "transparent", cursor: isHost ? "pointer" : "default", color: "var(--muted)", fontWeight: 750 }}
               >
                 <span style={{ width: 64, height: 64, borderRadius: "50%", border: "2px dashed rgba(22,19,15,0.25)", display: "grid", placeItems: "center" }}>
@@ -157,7 +155,7 @@ export function Lobby() {
           </div>
           <div className="grow" />
           {isHost ? (
-            <button className="btn primary xl block" disabled={!canStart} onClick={() => (sfx.deal(), act((c) => c.start()))}>
+            <button data-sfx="none" className="btn primary xl block" disabled={!canStart} onClick={() => (sfx.deal(), act((c) => c.start()))}>
               {canStart ? (
                 <>
                   Start game <Icon name="play" size={20} />

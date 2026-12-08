@@ -86,7 +86,9 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio gstreamer1.0-alsa
+          # ^ GStreamer gets bundled into the AppImage so WebKit has an audio output on every distro
 
       - uses: actions/setup-node@v5
         with:
@@ -103,22 +105,52 @@ jobs:
 
       - run: npm ci
 
+      # Auto-update packages are only built when signing is set up: a TAURI_SIGNING_PRIVATE_KEY
+      # secret (plus TAURI_SIGNING_PRIVATE_KEY_PASSWORD) and a TAURI_UPDATER_PUBKEY variable.
+      - name: Updater signing
+        shell: bash
+        env:
+          PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          if [ -n "$PUBKEY" ] && [ "$HAS_KEY" = "true" ]; then
+            printf '{"bundle":{"createUpdaterArtifacts":true},"plugins":{"updater":{"pubkey":"%s"}}}' "$PUBKEY" > updater.conf.json
+            echo "Updater signing on"
+          else
+            echo '{}' > updater.conf.json
+            echo "::notice::Updater signing isn't configured, so this build can't auto-update. See README > Auto-updates."
+          fi
+
       # Builds the installers and uploads them to the release, replacing any
       # files with the same name from an earlier build of this version.
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Discord application ID for Rich Presence (no Discord status without it).
+          DISCORD_CLIENT_ID: ${{ vars.DISCORD_CLIENT_ID }}
           # Optional API override baked into the build (defaults to the Neon function URL).
           VITE_API_URL: ${{ vars.VITE_API_URL }}
         with:
           releaseId: ${{ needs.release.outputs.id }}
-          args: ${{ matrix.args }}
+          # latest.json is written once by the publish job, not raced by four build jobs.
+          includeUpdaterJson: false
+          args: ${{ matrix.args }} --config updater.conf.json
 
   publish:
     needs: [release, build]
     runs-on: ubuntu-latest
     steps:
-      - env:
+      - uses: actions/checkout@v5
+      - name: Write latest.json for the updater
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.release.outputs.id }}
+        run: VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version") node .github/scripts/updater-manifest.mjs
+      - name: Publish
+        env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh api -X PATCH "repos/${{ github.repository }}/releases/${{ needs.release.outputs.id }}" \
