@@ -56,7 +56,7 @@ export function WriteCardModal({ onClose }: { onClose: () => void }) {
         {inGame
           ? "It gets shuffled into this game's deck straight away, so anyone might draw it. It stays in the room for the next game too."
           : "It goes into the deck for the next game in this room."}{" "}
-        You earn Card Points when your card wins a round (1-3), when you win a game (2-5), when someone favourites your card (+1), and for every hour you play (+10).
+        You earn Card Points when your card wins a round (1-3), when you win a game (2-5), when someone favourites your card (+1), when the card you favourited wins (+1), and for every hour you play (+10).
       </p>
       <Seg
         value={kind}

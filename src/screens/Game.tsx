@@ -553,7 +553,13 @@ function PileTags({
                     </button>
                     <button
                       className={`react-btn fav ${faved ? "on" : ""}`}
-                      title={faved ? "Your favourite this round (+1 Card Point for whoever played it)" : "Favourite: +1 Card Point for whoever played it"}
+                      title={
+                        faved
+                          ? "Your favourite this round: +1 Card Point for whoever played it, and +1 for you if it wins"
+                          : view.phase === "judging"
+                            ? "Favourite: +1 Card Point for whoever played it, and +1 for you if it wins"
+                            : "Favourite: +1 Card Point for whoever played it"
+                      }
                       aria-label="Favourite"
                       aria-pressed={faved}
                       onClick={() => onFavourite(t.index)}
@@ -589,6 +595,7 @@ function awardMessage(mine: CardPointAward[]) {
   if (sum("round")) parts.push(`your card won: +${pts(sum("round"))}`);
   const favs = mine.filter((a) => a.reason === "favourite").length;
   if (favs) parts.push(`${favs === 1 ? "someone" : `${favs} players`} favourited your card: +${pts(sum("favourite"))}`);
+  if (sum("backed")) parts.push(`you favourited the winner: +${pts(sum("backed"))}`);
   if (sum("time")) parts.push(`an hour of play: +${pts(sum("time"))}`);
   const text = parts.join(", ");
   return text.charAt(0).toUpperCase() + text.slice(1) + (sum("game") ? "! Spend them on custom cards." : "");

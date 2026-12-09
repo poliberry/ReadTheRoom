@@ -199,6 +199,16 @@ export function favourite(s: S, byId: string, index: number, now = Date.now()) {
   bump(s);
 }
 
+/** Favourites given before the judge picked (so still unpaid) that went to the winning card:
+ *  +1 for the player who backed it. The judge doesn't count, since they chose the winner. */
+function payBackers(s: S, winnerId: string) {
+  for (const [by, f] of Object.entries(s.favourites ?? {})) {
+    if (f.paid || f.author !== winnerId || by === s.czarId) continue;
+    const p = getPlayer(s, by);
+    if (p) award(s, p, REWARDS.backedWinner, "backed");
+  }
+}
+
 function payFavourites(s: S) {
   for (const f of Object.values(s.favourites ?? {})) {
     if (f.paid) continue;
@@ -614,6 +624,7 @@ export function judge(s: S, czarId: string, index: number, now = Date.now(), aut
   s.deadline = now + s.settings.revealSeconds * 1000;
   if (!auto) playedAt(s, czarId, now);
   s.lastEvent = { type: "roundWon", playerId: winnerId, index };
+  payBackers(s, winnerId);
   botReactions(s);
   payFavourites(s);
   bump(s);

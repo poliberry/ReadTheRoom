@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { AdaptiveDpr, useDpr } from "./adaptiveDpr";
+import { AdaptiveDpr, useDpr, useShadows } from "./adaptiveDpr";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import base from "../../shared/packs/base.json";
 import { useSettings } from "../lib/settings";
@@ -115,19 +115,20 @@ export function MenuBackdrop({ active = true }: { active?: boolean }) {
     }
     return out;
   }, []);
+  const shadows = useShadows(quality !== "low");
   return (
     <div className="backdrop">
       <Canvas
         frameloop={active ? "demand" : "never"}
-        shadows={quality !== "low" ? "percentage" : false}
+        shadows={shadows ? "percentage" : false}
         dpr={dpr}
         camera={{ fov: 42, position: [1.4, 9.5, 3.2] }}
-        gl={{ antialias: quality !== "low", powerPreference: "low-power" }}
+        gl={{ antialias: true, powerPreference: "low-power" }}
       >
         <color attach="background" args={[table.bg]} />
         <Drift active={active} />
-        <AdaptiveDpr targetMs={1000 / FPS} />
-        <Lighting shadows={quality !== "low"} mapSize={quality === "high" ? 2048 : 1024} />
+        <AdaptiveDpr targetMs={1000 / FPS} shadows={shadows} />
+        <Lighting shadows={shadows} mapSize={quality === "high" ? 2048 : 1024} />
         <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={[26, 26]} />
           <meshStandardMaterial map={felt} roughness={0.96} />
