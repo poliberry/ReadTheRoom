@@ -49,6 +49,8 @@ export interface Player {
   cardPoints?: number; // spendable on custom cards; won at random by winning rounds and games
   score: number;
   connected: boolean;
+  /** Joined mid-round: watching until the next round deals them in. */
+  waiting?: boolean;
 }
 
 export interface GameSettings {
@@ -61,6 +63,7 @@ export interface GameSettings {
   packIds: string[];
   choosePrompt?: boolean; // the judge picks the round's prompt from three (default on)
   smartBots?: boolean; // bots ask a free language model for their moves (default on)
+  allowNsfw?: boolean; // public rooms: 18+ packs are off unless the host turns this on
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -100,6 +103,14 @@ export interface CustomCard {
 /** What custom cards cost, in Card Points. */
 export const CARD_COST = { response: 10, prompt: 10 } as const;
 
+/** What the in-game extras cost, in Card Points. */
+export const PURCHASES = {
+  swap: 3, // throw your hand away and draw a fresh one
+  double: 6, // play a second answer this round; the judge picks from both
+  blank: 4, // write a one-off answer card straight into your hand
+} as const;
+export type Purchase = keyof typeof PURCHASES;
+
 /** Card Points rewards. */
 export const REWARDS = {
   cardWin: [1, 3], // your card wins a round
@@ -107,7 +118,64 @@ export const REWARDS = {
   favourite: 1, // someone favourites your card
   backedWinner: 1, // you favourited the winning card before the judge picked it
   perHour: 10, // every hour of play
+  crowd: 1, // the audience voted for your card
 } as const;
+
+/** Quick table emotes. */
+export const EMOTES = ["👋", "⏰", "😂", "🔥", "🤔", "😤", "🫡", "GG"] as const;
+export const EMOTE_LABELS: Record<string, string> = {
+  "👋": "Hi!",
+  "⏰": "Hurry up!",
+  "😂": "Haha",
+  "🔥": "Nice one",
+  "🤔": "Hmm…",
+  "😤": "Rigged!",
+  "🫡": "Respect",
+  GG: "Good game",
+};
+
+export interface ChatMessage {
+  seq: number;
+  by: string | null; // player id; null for the room itself
+  name: string;
+  text: string;
+  at: number;
+  bot?: boolean;
+}
+
+export interface Emote {
+  seq: number;
+  by: string;
+  emote: string;
+  at: number;
+}
+
+/** One finished round, for the end-of-game highlights and the hall of fame. */
+export interface RoundRecord {
+  round: number;
+  prompt: string;
+  answers: string[];
+  winnerId: string;
+  winnerName: string;
+  winnerBot: boolean;
+  judgeName: string;
+  favourites: number;
+  reactions: number;
+  crowd: number;
+  packId?: string;
+}
+
+/** Per-game counts for each player, added to their profile stats as they happen. */
+export interface Tally {
+  roundsWon: number;
+  favsReceived: number;
+  favsGiven: number;
+  backed: number;
+  reactionsReceived: number;
+  crowdWins: number;
+  cardsWritten: number;
+  purchases: number;
+}
 
 /** Full authoritative state. Never sent to clients as-is (hands + decks are secret). */
 export interface GameState {
@@ -145,19 +213,37 @@ export interface GameState {
   playTime?: Record<string, { ms: number; at: number }>;
   /** Smarter bots: the decision currently being asked of the model, and its answer once it arrives. */
   botBrain?: BotBrain | null;
+  /** Lines bots will say if their card wins this round (from the model). */
+  botQuips?: Record<string, string>;
+  /** Which played pile won (submissions can be a player's second answer, keyed `id#2`). */
+  winningKey?: string | null;
+  /** Players who bought a second answer this round. */
+  doubles?: Record<string, boolean>;
+  chat?: ChatMessage[];
+  emotes?: Emote[];
+  /** Game over: who wants a rematch. */
+  rematch?: string[];
+  /** Audience (spectators who joined by link): audience id -> index of the answer they like. */
+  crowd?: Record<string, number>;
+  audienceCount?: number;
+  history?: RoundRecord[];
+  tally?: Record<string, Tally>;
+  /** Reported player-written cards: lowercased text -> who reported it. */
+  reports?: Record<string, string[]>;
+  seq?: number; // counter for chat/emote ids
 }
 
 export interface BotBrain {
   key: string; // `${round}:${phase}`
   askedAt: number;
-  plan?: { plays?: Record<string, string[]>; index?: number };
+  plan?: { plays?: Record<string, string[]>; index?: number; quips?: Record<string, string>; quip?: string };
   failed?: boolean;
 }
 
 export interface CardPointAward {
   playerId: string;
   amount: number;
-  reason: "round" | "game" | "favourite" | "backed" | "time";
+  reason: "round" | "game" | "favourite" | "backed" | "time" | "crowd";
   seq: number; // increases with every award, so clients can tell repeats apart
 }
 
@@ -177,6 +263,8 @@ export interface PublicSubmission {
   playerId: string | null; // revealed only after the round is won
   reactions: Record<string, string[]>; // emoji -> ids of the players who reacted
   favouritedBy: string[];
+  crowd?: number; // audience votes
+  custom?: boolean; // contains a card a player wrote (reportable)
 }
 
 /** Reactions players can put on played cards. */
@@ -207,6 +295,13 @@ export interface PublicView {
   responsesLeft: number;
   lastEvent: GameEvent | null;
   nextTimerAt: number | null;
+  chat: ChatMessage[];
+  emotes: Emote[];
+  rematch: string[];
+  audience: number;
+  history: RoundRecord[];
+  /** Players who bought a second answer this round. */
+  doubles: string[];
 }
 
 export interface RoomInfo {
@@ -219,6 +314,7 @@ export interface RoomInfo {
   maxPlayers: number;
   status: Phase;
   packNames: string[];
+  nsfw?: boolean;
 }
 
 // Print-ink player colours (index = Player.avatar)

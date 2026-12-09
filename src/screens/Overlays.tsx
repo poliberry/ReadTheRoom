@@ -9,6 +9,10 @@ import { Avatar, Modal, Seg, SettingRow, Switch } from "../ui/common";
 import { Icon } from "../ui/icons";
 import { checkForUpdates, download, installAndRestart, useUpdates } from "../lib/updater";
 import { useDiscord } from "../lib/discord";
+import { ACHIEVEMENTS } from "../../shared/achievements";
+import { api, type HallEntry } from "../lib/api";
+import { Spinner } from "../ui/common";
+import { ReportModal, ShareButton } from "../ui/TableExtras";
 
 /** Renders whichever global overlay is open (settings / how to play / profile). */
 export function Overlays() {
@@ -18,6 +22,7 @@ export function Overlays() {
   if (overlay === "settings") return <SettingsModal onClose={close} />;
   if (overlay === "help") return <HowToPlay onClose={close} />;
   if (overlay === "profile") return <ProfileModal onClose={close} />;
+  if (overlay === "hall") return <HallOfFame onClose={close} />;
   return null;
 }
 
@@ -273,6 +278,10 @@ function SystemTab() {
       <SettingRow label="Discord status" hint={discord ? "Show what you're playing on your Discord profile" : "Only in the desktop app"}>
         <Switch on={s.discordPresence && discord} disabled={!discord} onChange={(v) => s.set({ discordPresence: v })} />
       </SettingRow>
+      <hr className="divider" />
+      <SettingRow label="Discord join button" hint="Friends can join your online game from your Discord profile">
+        <Switch on={s.discordJoin && s.discordPresence && discord} disabled={!discord || !s.discordPresence} onChange={(v) => s.set({ discordJoin: v })} />
+      </SettingRow>
         </>
       )}
     </>
@@ -419,23 +428,58 @@ function ProfileModal({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       {me && (
-        <div className="grid" style={{ gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginBottom: 18 }}>
+        <div className="grid" style={{ gridTemplateColumns: "repeat(4, 1fr)", gap: 8, marginBottom: 14 }}>
           {(
             [
               ["Games", me.gamesPlayed],
               ["Wins", me.gamesWon],
               ["Rounds won", me.roundsWon],
+              ["Card Points", me.cardPoints],
+              ...(me.stats
+                ? ([
+                    ["Favourites", me.stats.favsReceived],
+                    ["Reactions", me.stats.reactionsReceived],
+                    ["Backed winners", me.stats.backed],
+                    ["Hours played", me.stats.hoursPlayed],
+                  ] as const)
+                : []),
             ] as const
           ).map(([l, v]) => (
-            <div key={l} className="tile flat" style={{ padding: 12 }}>
-              <div className="display num" style={{ fontSize: 34 }}>
+            <div key={l} className="tile flat" style={{ padding: "10px 10px 8px" }}>
+              <div className="display num" style={{ fontSize: 28 }}>
                 {v}
               </div>
-              <div className="eyebrow" style={{ marginTop: 4 }}>
+              <div className="eyebrow" style={{ marginTop: 2, fontSize: 9.5 }}>
                 {l}
               </div>
             </div>
           ))}
+        </div>
+      )}
+      {me?.stats && (
+        <div style={{ marginBottom: 18 }}>
+          <div className="eyebrow" style={{ marginBottom: 8 }}>
+            Achievements · {ACHIEVEMENTS.filter((a) => (me.stats![a.stat] ?? 0) >= a.goal).length}/{ACHIEVEMENTS.length}
+          </div>
+          <div className="achievements scroll">
+            {ACHIEVEMENTS.map((a) => {
+              const have = me.stats![a.stat] ?? 0;
+              const done = have >= a.goal;
+              return (
+                <div key={a.id} className={`ach ${done ? "done" : ""}`} title={a.desc}>
+                  <span className="ic">{a.icon}</span>
+                  <span className="grow" style={{ minWidth: 0 }}>
+                    <b>{a.name}</b>
+                    <small>{a.desc}</small>
+                  </span>
+                  <span className="num prog">{done ? <Icon name="check" size={16} strokeWidth={3} /> : `${Math.min(have, a.goal)}/${a.goal}`}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="muted" style={{ fontSize: 11.5, fontWeight: 650, marginTop: 6 }}>
+            Stats and achievements count online games.
+          </div>
         </div>
       )}
       <div className="row">
@@ -451,6 +495,103 @@ function ProfileModal({ onClose }: { onClose: () => void }) {
           Save
         </button>
       </div>
+    </Modal>
+  );
+}
+
+/* ---------------------------------------------------------------- hall of fame */
+
+function HallOfFame({ onClose }: { onClose: () => void }) {
+  const signedIn = useAuth((a) => a.status === "signedIn");
+  const myId = useAuth((a) => a.me?.id);
+  const settings = useSettings();
+  const ui = useUI();
+  const [scope, setScope] = useState<"week" | "all" | "me">("week");
+  const [rows, setRows] = useState<HallEntry[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [reporting, setReporting] = useState<HallEntry | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setRows(null);
+    setErr(null);
+    api
+      .hall(scope, { nsfw: settings.hallNsfw })
+      .then((r) => alive && setRows(r))
+      .catch((e) => alive && setErr(errorMessage(e)));
+    return () => {
+      alive = false;
+    };
+  }, [scope, settings.hallNsfw]);
+  const fill = (h: HallEntry) => {
+    const clean = h.answers.map((a) => a.replace(/\.$/, ""));
+    if (!h.prompt.includes("_")) return `${h.prompt} ${h.answers.join(" / ")}`;
+    let i = 0;
+    return h.prompt.replace(/_+/g, () => clean[i++] ?? "____");
+  };
+  return (
+    <Modal onClose={onClose} title="Hall of fame" eyebrow="The funniest winning cards" wide>
+      <div className="row" style={{ gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
+        <Seg
+          value={scope}
+          onChange={(v) => (v === "me" && !signedIn ? ui.showToast("Sign in to see your own winning cards.") : setScope(v))}
+          options={[
+            { value: "week", label: "This week" },
+            { value: "all", label: "All time" },
+            { value: "me", label: "Mine" },
+          ]}
+        />
+        <div className="grow" />
+        <label className="row" style={{ gap: 8, fontWeight: 750, fontSize: 13 }}>
+          Show 18+
+          <Switch on={settings.hallNsfw} onChange={(v) => settings.set({ hallNsfw: v })} />
+        </label>
+      </div>
+      <div className="col scroll" style={{ gap: 8, maxHeight: "min(58vh, 560px)", margin: "0 -6px", padding: "2px 6px" }}>
+        {err && <div className="error">{err}</div>}
+        {!rows && !err && (
+          <div className="row" style={{ justifyContent: "center", padding: 30 }}>
+            <Spinner />
+          </div>
+        )}
+        {rows?.length === 0 && (
+          <div className="muted" style={{ padding: 20, fontWeight: 700, textAlign: "center" }}>
+            {scope === "me" ? "None of your winning cards here yet. Win a round online that people react to!" : "Nothing here yet. Go make people laugh."}
+          </div>
+        )}
+        {rows?.map((h, i) => (
+          <div key={h.id} className="tile flat highlight">
+            <span className="display num" style={{ fontSize: 26, width: 34, textAlign: "center", opacity: 0.5 }}>
+              {i + 1}
+            </span>
+            <div className="grow" style={{ minWidth: 0 }}>
+              <div className="hl-text">{fill(h)}</div>
+              <div className="muted" style={{ fontSize: 12, fontWeight: 700, marginTop: 3 }}>
+                {h.winnerId && h.winnerId === myId ? "You" : h.winnerName} · picked by {h.judgeName}
+                {h.favourites ? ` · ${h.favourites} ♥` : ""}
+                {h.reactions ? ` · ${h.reactions} reactions` : ""}
+                {h.crowd ? ` · ${h.crowd} audience vote${h.crowd === 1 ? "" : "s"}` : ""}
+                {h.nsfw && <span className="tag nsfw" style={{ marginLeft: 6 }}>18+</span>}
+              </div>
+            </div>
+            <ShareButton round={{ prompt: h.prompt, answers: h.answers, winnerName: h.winnerName, judgeName: h.judgeName }} label="" />
+            {signedIn && (
+              <button className="icon-btn sm" title="Report" onClick={() => setReporting(h)}>
+                <Icon name="flag" size={14} />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      {reporting && (
+        <ReportModal
+          what="Hall of fame card"
+          onClose={() => setReporting(null)}
+          onReport={async (reason) => {
+            await api.reportHall(reporting.id, reason);
+            setRows((r) => r?.filter((x) => x.id !== reporting.id) ?? r);
+          }}
+        />
+      )}
     </Modal>
   );
 }

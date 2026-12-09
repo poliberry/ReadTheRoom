@@ -17,7 +17,7 @@ const app = new Hono();
 
 // Auth uses bearer tokens (no cookies), so any origin is fine. Tauri uses
 // tauri://localhost (macOS/Linux) and http://tauri.localhost (Windows).
-app.use("*", cors({ origin: "*", allowHeaders: ["authorization", "content-type"], allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"], exposeHeaders: ["Server-Timing"], maxAge: 600 }));
+app.use("*", cors({ origin: "*", allowHeaders: ["authorization", "content-type", "x-audience"], allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"], exposeHeaders: ["Server-Timing"], maxAge: 600 }));
 
 app.onError((e, c) => {
   if (e instanceof HTTPException) return c.json({ error: e.message || "Request failed" }, e.status);
@@ -125,7 +125,8 @@ app.get("/me", async (c) => {
   const u = await auth.requireUser(c);
   const { rows } = await pool.query(
     `INSERT INTO profiles (user_id, name) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id
-     RETURNING name, avatar, photo_version, card_points, games_played, games_won, rounds_won`,
+     RETURNING name, avatar, photo_version, card_points, games_played, games_won, rounds_won, favs_received, favs_given,
+       backed_winners, reactions_received, crowd_wins, cards_written, purchases, play_ms`,
     [u.id, u.name],
   );
   const p = rows[0];
@@ -139,6 +140,19 @@ app.get("/me", async (c) => {
     gamesPlayed: p.games_played,
     gamesWon: p.games_won,
     roundsWon: p.rounds_won,
+    stats: {
+      gamesPlayed: p.games_played,
+      gamesWon: p.games_won,
+      roundsWon: p.rounds_won,
+      favsReceived: p.favs_received,
+      favsGiven: p.favs_given,
+      backed: p.backed_winners,
+      reactionsReceived: p.reactions_received,
+      crowdWins: p.crowd_wins,
+      cardsWritten: p.cards_written,
+      purchases: p.purchases,
+      hoursPlayed: Math.floor(Number(p.play_ms) / 3_600_000),
+    },
     roomId: await rooms.currentRoom(u),
   });
 });
@@ -217,7 +231,7 @@ app.get("/photos/:id", async (c) => {
 });
 
 // ---------------------------------------------------------------- packs
-const packCols = `id, name, description, owner_id, owner_name, is_public, is_official, prompt_count, response_count, play_count, updated_at`;
+const packCols = `id, name, description, owner_id, owner_name, is_public, is_official, prompt_count, response_count, play_count, updated_at, nsfw`;
 const toSummary = (r: Record<string, any>): PackSummary => ({
   id: r.id,
   name: r.name,
@@ -230,6 +244,7 @@ const toSummary = (r: Record<string, any>): PackSummary => ({
   responseCount: r.response_count,
   playCount: r.play_count,
   updatedAt: new Date(r.updated_at).toISOString(),
+  nsfw: !!r.nsfw,
 });
 
 app.get("/packs", async (c) => {
@@ -241,7 +256,7 @@ app.get("/packs", async (c) => {
     return c.json(rows.map(toSummary));
   }
   const { rows } = await pool.query(
-    `SELECT ${packCols} FROM packs WHERE is_public AND ($1 = '' OR name ILIKE '%' || $1 || '%' OR description ILIKE '%' || $1 || '%')
+    `SELECT ${packCols} FROM packs WHERE is_public AND NOT hidden AND ($1 = '' OR name ILIKE '%' || $1 || '%' OR description ILIKE '%' || $1 || '%')
      ORDER BY is_official DESC, play_count DESC, updated_at DESC LIMIT 100`,
     [q],
   );
@@ -260,6 +275,7 @@ interface PackInput {
   name: string;
   description?: string;
   isPublic?: boolean;
+  nsfw?: boolean;
   prompts: { text: string; pick?: number }[];
   responses: string[];
 }
@@ -282,7 +298,7 @@ function validatePack(b: PackInput) {
     .map((r) => String(r ?? "").trim().slice(0, 150))
     .filter((r) => r && !seen.has("r" + r.toLowerCase()) && seen.add("r" + r.toLowerCase()));
   if (prompts.length + responses.length === 0) throw new HTTPException(400, { message: "Add at least one card." });
-  return { name, description, isPublic: !!b.isPublic, prompts, responses };
+  return { name, description, isPublic: !!b.isPublic, nsfw: !!b.nsfw, prompts, responses };
 }
 
 app.post("/packs", async (c) => {
@@ -294,9 +310,9 @@ app.post("/packs", async (c) => {
   const row = await tx(async (cl) => {
     const prof = await cl.query("SELECT name FROM profiles WHERE user_id = $1", [u.id]);
     const { rows } = await cl.query(
-      `INSERT INTO packs (id, owner_id, owner_name, name, description, is_public, prompt_count, response_count)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${packCols}`,
-      [id, u.id, prof.rows[0]?.name ?? u.name, p.name, p.description, p.isPublic, p.prompts.length, p.responses.length],
+      `INSERT INTO packs (id, owner_id, owner_name, name, description, is_public, prompt_count, response_count, nsfw)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING ${packCols}`,
+      [id, u.id, prof.rows[0]?.name ?? u.name, p.name, p.description, p.isPublic, p.prompts.length, p.responses.length, p.nsfw],
     );
     await replaceCards(cl, id, p.prompts, p.responses);
     return rows[0];
@@ -309,9 +325,9 @@ app.put("/packs/:id", async (c) => {
   const p = validatePack(await body<PackInput>(c));
   const row = await tx(async (cl) => {
     const { rows } = await cl.query(
-      `UPDATE packs SET name = $3, description = $4, is_public = $5, prompt_count = $6, response_count = $7, updated_at = now()
+      `UPDATE packs SET name = $3, description = $4, is_public = $5, prompt_count = $6, response_count = $7, nsfw = $8, updated_at = now()
        WHERE id = $1 AND owner_id = $2 AND NOT is_official RETURNING ${packCols}`,
-      [c.req.param("id"), u.id, p.name, p.description, p.isPublic, p.prompts.length, p.responses.length],
+      [c.req.param("id"), u.id, p.name, p.description, p.isPublic, p.prompts.length, p.responses.length, p.nsfw],
     );
     if (!rows[0]) throw new HTTPException(404, { message: "Pack not found or not yours." });
     await replaceCards(cl, rows[0].id, p.prompts, p.responses);
@@ -325,6 +341,124 @@ app.delete("/packs/:id", async (c) => {
   const { rowCount } = await pool.query("DELETE FROM packs WHERE id = $1 AND owner_id = $2 AND NOT is_official", [c.req.param("id"), u.id]);
   if (!rowCount) throw new HTTPException(404, { message: "Pack not found or not yours." });
   return c.json({ ok: true });
+});
+
+// ---------------------------------------------------------------- reports
+/** Distinct reports that hide a community pack or a hall of fame entry until it's looked at. */
+const REPORTS_TO_HIDE = 3;
+const reason = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 200) : "");
+
+app.post("/packs/:id/report", async (c) => {
+  const u = await auth.requireUser(c);
+  const id = c.req.param("id");
+  const b = await body<{ reason?: string }>(c);
+  const { rows } = await pool.query("SELECT owner_id, is_official FROM packs WHERE id = $1", [id]);
+  if (!rows[0]) throw new HTTPException(404, { message: "Pack not found." });
+  if (rows[0].is_official) throw new HTTPException(400, { message: "Official packs can't be reported. Turn 18+ packs off instead." });
+  if (rows[0].owner_id === u.id) throw new HTTPException(400, { message: "That's your own pack." });
+  await pool.query(`INSERT INTO reports (kind, target, reporter, reason) VALUES ('pack', $1, $2, $3) ON CONFLICT DO NOTHING`, [id, u.id, reason(b.reason)]);
+  await pool.query(
+    `UPDATE packs SET hidden = true WHERE id = $1 AND (SELECT count(*) FROM reports WHERE kind = 'pack' AND target = $1) >= $2`,
+    [id, REPORTS_TO_HIDE],
+  );
+  return c.json({ ok: true });
+});
+
+// ---------------------------------------------------------------- hall of fame
+app.get("/hall", async (c) => {
+  const scope = c.req.query("scope") ?? "week";
+  const nsfw = c.req.query("nsfw") === "1";
+  const cols = `id, prompt, answers, winner_id, winner_name, judge_name, favourites, reactions, crowd, nsfw, created_at`;
+  const rank = `(favourites * 3 + reactions + crowd * 2) DESC, created_at DESC`;
+  let rows: Record<string, any>[];
+  if (scope === "me") {
+    const u = await auth.requireUser(c);
+    ({ rows } = await pool.query(`SELECT ${cols} FROM hall_of_fame WHERE winner_id = $1 AND NOT hidden ORDER BY ${rank} LIMIT 50`, [u.id]));
+  } else if (scope === "room") {
+    const u = await auth.requireUser(c);
+    const room = c.req.query("room") ?? "";
+    if (!/^[0-9a-f-]{36}$/i.test(room)) throw new HTTPException(400, { message: "Which room?" });
+    ({ rows } = await pool.query(
+      `SELECT ${cols} FROM hall_of_fame h WHERE room_id = $1 AND NOT hidden
+         AND EXISTS (SELECT 1 FROM room_members m WHERE m.room_id = $1 AND m.user_id = $2) ORDER BY ${rank} LIMIT 50`,
+      [room, u.id],
+    ));
+  } else {
+    const since = scope === "all" ? "1970-01-01" : new Date(Date.now() - 7 * 86_400_000).toISOString();
+    ({ rows } = await pool.query(
+      `SELECT ${cols} FROM hall_of_fame WHERE created_at > $1 AND NOT hidden AND ($2 OR NOT nsfw)
+         AND (favourites + reactions + crowd) > 0 ORDER BY ${rank} LIMIT 50`,
+      [since, nsfw],
+    ));
+  }
+  return c.json(
+    rows.map((r) => ({
+      id: String(r.id),
+      prompt: r.prompt,
+      answers: r.answers,
+      winnerId: r.winner_id,
+      winnerName: r.winner_name,
+      judgeName: r.judge_name,
+      favourites: r.favourites,
+      reactions: r.reactions,
+      crowd: r.crowd,
+      nsfw: r.nsfw,
+      at: new Date(r.created_at).toISOString(),
+    })),
+  );
+});
+
+app.post("/hall/:id/report", async (c) => {
+  const u = await auth.requireUser(c);
+  const id = c.req.param("id");
+  if (!/^\d+$/.test(id)) throw new HTTPException(404, { message: "Not found." });
+  const b = await body<{ reason?: string }>(c);
+  await pool.query(`INSERT INTO reports (kind, target, reporter, reason) VALUES ('hall', $1, $2, $3) ON CONFLICT DO NOTHING`, [id, u.id, reason(b.reason)]);
+  await pool.query(
+    `UPDATE hall_of_fame SET hidden = true WHERE id = $1::bigint AND (SELECT count(*) FROM reports WHERE kind = 'hall' AND target = $1) >= $2`,
+    [id, REPORTS_TO_HIDE],
+  );
+  return c.json({ ok: true });
+});
+
+// ---------------------------------------------------------------- audience (no account needed)
+const watchHits = new Map<string, number[]>();
+function allowWatch(ip: string) {
+  const now = Date.now();
+  const mine = (watchHits.get(ip) ?? []).filter((t) => now - t < 10 * 60_000);
+  if (mine.length >= 30) return false;
+  mine.push(now);
+  watchHits.set(ip, mine);
+  if (watchHits.size > 5000) watchHits.clear();
+  return true;
+}
+
+app.post("/watch", async (c) => {
+  const ip = (c.req.header("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
+  if (!allowWatch(ip)) throw new HTTPException(429, { message: "Too many tries. Wait a few minutes." });
+  const b = await body<{ code?: string }>(c);
+  const w = await rooms.watchRoom(str(b.code, 10, "Room code"));
+  return c.json({ ...w, ...(await rooms.audienceView(w.roomId)) });
+});
+
+app.get("/watch/:id", async (c) => {
+  const id = c.req.param("id");
+  await rooms.audienceOf(id, c.req.header("x-audience"));
+  return c.json(await rooms.audienceView(id));
+});
+
+app.post("/watch/:id/vote", async (c) => {
+  const id = c.req.param("id");
+  const aid = await rooms.audienceOf(id, c.req.header("x-audience"));
+  const b = await body<{ index?: number }>(c);
+  await rooms.crowdVote(id, aid, Number(b.index));
+  return c.json(await rooms.audienceView(id));
+});
+
+app.post("/watch/:id/live", async (c) => {
+  const id = c.req.param("id");
+  const aid = await rooms.audienceOf(id, c.req.header("x-audience"));
+  return c.json({ sealed: await rooms.sealAudience(id, aid) });
 });
 
 // ---------------------------------------------------------------- rooms
@@ -409,6 +543,21 @@ app.post("/rooms/:id/:action", async (c) => {
       break;
     case "tick":
       state = await rooms.actions.tick(id, u);
+      break;
+    case "say":
+      state = await rooms.actions.say(id, u, String(b.text ?? ""));
+      break;
+    case "emote":
+      state = await rooms.actions.emote(id, u, String(b.emote ?? ""));
+      break;
+    case "buy":
+      state = await rooms.actions.buy(id, u, String(b.item ?? ""), String(b.text ?? ""));
+      break;
+    case "rematch":
+      state = await rooms.actions.rematch(id, u);
+      break;
+    case "report":
+      state = await rooms.actions.report(id, u, String(b.text ?? ""), reason(b.reason));
       break;
     case "leave":
       await rooms.leaveRoom(id, u);

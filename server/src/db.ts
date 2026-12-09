@@ -40,7 +40,7 @@ export function ensureSeeded() {
 async function seedOfficial() {
   for (const p of OFFICIAL_PACKS) {
     const { rows } = await pool.query(
-      "SELECT prompt_count, response_count, name, description FROM packs WHERE id = $1",
+      "SELECT prompt_count, response_count, name, description, nsfw FROM packs WHERE id = $1",
       [p.id],
     );
     const cur = rows[0];
@@ -49,16 +49,17 @@ async function seedOfficial() {
       cur.prompt_count === p.prompts.length &&
       cur.response_count === p.responses.length &&
       cur.name === p.name &&
-      cur.description === p.description
+      cur.description === p.description &&
+      cur.nsfw === !!p.nsfw
     )
       continue;
     await tx(async (c) => {
       await c.query(
-        `INSERT INTO packs (id, owner_id, owner_name, name, description, is_public, is_official, prompt_count, response_count)
-         VALUES ($1, NULL, 'Read The Room', $2, $3, true, true, $4, $5)
+        `INSERT INTO packs (id, owner_id, owner_name, name, description, is_public, is_official, prompt_count, response_count, nsfw)
+         VALUES ($1, NULL, 'Read The Room', $2, $3, true, true, $4, $5, $6)
          ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description,
-           prompt_count = EXCLUDED.prompt_count, response_count = EXCLUDED.response_count, updated_at = now()`,
-        [p.id, p.name, p.description, p.prompts.length, p.responses.length],
+           prompt_count = EXCLUDED.prompt_count, response_count = EXCLUDED.response_count, nsfw = EXCLUDED.nsfw, updated_at = now()`,
+        [p.id, p.name, p.description, p.prompts.length, p.responses.length, !!p.nsfw],
       );
       await replaceCards(c, p.id, p.prompts, p.responses);
     });
@@ -88,7 +89,8 @@ export async function replaceCards(
 
 export async function loadPackData(ids: string[], userId: string | null): Promise<PackData[]> {
   const { rows: packs } = await pool.query(
-    `SELECT id, name, description FROM packs WHERE id = ANY($1::text[]) AND (is_public OR owner_id = $2::uuid)`,
+    `SELECT id, name, description, nsfw FROM packs WHERE id = ANY($1::text[])
+       AND ((is_public AND NOT hidden) OR owner_id = $2::uuid)`,
     [ids, userId],
   );
   if (packs.length === 0) return [];
@@ -100,6 +102,7 @@ export async function loadPackData(ids: string[], userId: string | null): Promis
     id: p.id,
     name: p.name,
     description: p.description,
+    nsfw: p.nsfw,
     prompts: cards.filter((c) => c.pack_id === p.id && c.kind === "prompt").map((c) => ({ text: c.text, pick: c.pick })),
     responses: cards.filter((c) => c.pack_id === p.id && c.kind === "response").map((c) => c.text),
   }));

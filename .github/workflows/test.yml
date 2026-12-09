@@ -1,0 +1,45 @@
+name: Tests
+
+# Game rules and bot-brain tests (vitest), type checks for the app and the server,
+# and the desktop crate's Rust tests (Discord join client).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type check (app and tests)
+        run: npm run typecheck
+      - name: Engine and bot tests
+        run: npm test
+      - name: Type check (server)
+        working-directory: server
+        run: npm ci && npm run typecheck
+
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries for Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Placeholder frontend for tauri::generate_context
+        run: mkdir -p dist && echo '<!doctype html>' > dist/index.html
+      - name: Rust tests
+        working-directory: src-tauri
+        run: cargo test --lib

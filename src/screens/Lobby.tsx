@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { MIN_PLAYERS } from "../../shared/engine";
 import type { GameSettings, PackSummary } from "../../shared/types";
 import { act, useGame } from "../game/store";
-import { api, cachedPacks } from "../lib/api";
+import { api, cachedPacks, watchLink } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { BUNDLED, isNsfw } from "../lib/packs";
 import { useUI } from "../lib/ui";
@@ -12,6 +12,7 @@ import { Icon } from "../ui/icons";
 import { sfx } from "../ui/sound";
 import { TopRight } from "./Home";
 import { CardPointsButton, WriteCardModal } from "../ui/WriteCard";
+import { ChatDock } from "../ui/TableExtras";
 
 export function usePackChoices() {
   const signedIn = useAuth((s) => s.status === "signedIn");
@@ -117,7 +118,25 @@ export function Lobby() {
             </span>
           </button>
         )}
-        {online && <span className={`tag ghost ${connection === "live" ? "live" : ""}`}>{connection === "live" ? "Live" : "Syncing"}</span>}
+        {online && (
+          <span className={`tag ${connection === "reconnecting" ? "accent" : "ghost"} ${connection === "live" ? "live" : ""}`}>
+            {connection === "live" ? "Live" : connection === "reconnecting" ? "Reconnecting…" : "Syncing"}
+          </span>
+        )}
+        {online && room && (
+          <button
+            className="btn sm"
+            style={{ marginLeft: 8 }}
+            title="Anyone with this link can watch from their phone and vote for their favourite answers"
+            onClick={() => {
+              navigator.clipboard?.writeText(watchLink(room.code)).catch(() => {});
+              ui.showToast("Audience link copied. Anyone with it can watch and vote from their phone.");
+            }}
+          >
+            <Icon name="eye" size={15} /> Audience link
+            {view.audience > 0 && <span className="tag num">{view.audience}</span>}
+          </button>
+        )}
         <div className="grow" />
         <TopRight />
       </div>
@@ -244,6 +263,14 @@ export function Lobby() {
                 <SettingRow label="Seats">
                   <Stepper value={s.maxPlayers} min={3} max={12} onChange={(v) => set({ maxPlayers: v })} disabled={!isHost} />
                 </SettingRow>
+                {room?.isPublic && (
+                  <>
+                    <hr className="divider" />
+                    <SettingRow label="18+ packs" hint="Public rooms leave 18+ packs out unless this is on">
+                      <Switch on={!!s.allowNsfw} onChange={(v) => set({ allowNsfw: v })} disabled={!isHost} />
+                    </SettingRow>
+                  </>
+                )}
                 {isHost && room && (
                   <>
                     <hr className="divider" />
@@ -331,6 +358,7 @@ export function Lobby() {
         </div>
       </div>
       {writing && <WriteCardModal onClose={() => setWriting(false)} />}
+      {online && <ChatDock view={view} meId={meId} placement="lobby" />}
     </div>
   );
 }

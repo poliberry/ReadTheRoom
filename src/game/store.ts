@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { GameSettings, PackSummary, PublicView, ResponseCard } from "../../shared/types";
+import type { GameSettings, PackSummary, PublicView, Purchase, ResponseCard } from "../../shared/types";
 
 export interface Controller {
   mode: "offline" | "online";
@@ -15,6 +15,15 @@ export interface Controller {
   react(index: number, emoji: string | null): Promise<void>;
   /** Favourite a played card: +1 Card Point for whoever played it. */
   favourite(index: number): Promise<void>;
+  /** Room chat. */
+  say(text: string): Promise<void>;
+  emote(emote: string): Promise<void>;
+  /** Spend Card Points on an in-round extra (a blank card takes its text). */
+  buy(item: Purchase, text?: string): Promise<void>;
+  /** Game over: vote for a rematch (offline: just starts one). */
+  rematch(): Promise<void>;
+  /** Report a card a player wrote. */
+  report(text: string, reason: string): Promise<void>;
   start(): Promise<void>;
   addBot(): Promise<void>;
   kick(playerId: string): Promise<void>;
@@ -37,7 +46,7 @@ interface GameStore {
   mySubmitted: ResponseCard[];
   room: RoomMeta | null;
   error: string | null;
-  connection: "live" | "polling" | "offline" | "connecting";
+  connection: "live" | "polling" | "offline" | "connecting" | "reconnecting";
   setError(e: unknown): void;
   reset(): void;
 }

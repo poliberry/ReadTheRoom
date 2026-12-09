@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { REACTIONS, type CardPointAward, type PublicView, type ResponseCard } from "../../shared/types";
+import { EMOTE_LABELS, REACTIONS, type CardPointAward, type PublicView, type ResponseCard } from "../../shared/types";
 import { act, useGame } from "../game/store";
-import { serverOffset } from "../lib/api";
+import { serverOffset, watchLink } from "../lib/api";
 import { useSettings } from "../lib/settings";
+import { useAuth } from "../lib/auth";
 import { useUI } from "../lib/ui";
 import { TableScene, type PileTag } from "../three/TableScene";
 import { Avatar, Modal } from "../ui/common";
@@ -10,6 +11,7 @@ import { Confetti } from "../ui/Confetti";
 import { Icon } from "../ui/icons";
 import { sfx } from "../ui/sound";
 import { CardPointsButton, WriteCardModal } from "../ui/WriteCard";
+import { ChatDock, EmoteButton, ExtrasButton, ReportModal, ShareButton } from "../ui/TableExtras";
 
 export function Game() {
   const { view, hand, meId, mySubmitted, ctl, room, connection } = useGame();
@@ -45,7 +47,7 @@ export function Game() {
   const me = view?.players.find((p) => p.id === meId);
   const isJudge = view?.czarId === meId;
   const pick = view?.prompt?.pick ?? 1;
-  const canPlay = !!view && view.phase === "submitting" && !isJudge && !me?.submitted;
+  const canPlay = !!view && view.phase === "submitting" && !isJudge && !me?.submitted && !me?.waiting;
   const canJudge = !!view && view.phase === "judging" && isJudge;
   const canChoose = !!view && view.phase === "choosing" && isJudge;
 
@@ -189,8 +191,13 @@ export function Game() {
             </span>
           )}
           {ctl.mode === "online" && (
-            <span className={`tag ghost ${connection === "live" ? "live" : ""}`} style={{ padding: "6px 9px" }}>
-              {connection === "live" ? "Live" : "Syncing"}
+            <span className={`tag ${connection === "reconnecting" ? "accent" : "ghost"} ${connection === "live" ? "live" : ""}`} style={{ padding: "6px 9px" }}>
+              {connection === "live" ? "Live" : connection === "reconnecting" ? "Reconnecting…" : "Syncing"}
+            </span>
+          )}
+          {view.audience > 0 && (
+            <span className="tag ghost" style={{ padding: "6px 9px" }} title="People watching by link">
+              <Icon name="eye" size={13} /> {view.audience}
             </span>
           )}
           {view.phase !== "gameOver" && <CardPointsButton dark onClick={() => setWriting(true)} />}
@@ -199,7 +206,7 @@ export function Game() {
         <div className="hud-top-right">
           <Timer deadline={view.deadline} phase={view.phase} />
         </div>
-        <Callout view={view} meId={meId} pick={pick} hints={settings.tableHints} />
+        <Callout view={view} meId={meId} pick={pick} hints={settings.tableHints} mineCount={mySubmitted.length} />
 
         {(canPlay || canJudge || canChoose) && (
           <div className="action-dock" key={view.phase}>
@@ -243,6 +250,12 @@ export function Game() {
 
         {view.phase === "reveal" && view.winningIndex !== null && view.prompt && <Reveal view={view} meId={meId} />}
 
+        <div className="side-dock">
+          <ChatDock view={view} meId={meId} />
+          <EmoteButton />
+          {view.phase !== "gameOver" && <ExtrasButton />}
+        </div>
+
         <div className="deck-info">
           <span>{view.promptsLeft} prompts</span>
           <span>{view.responsesLeft} answers</span>
@@ -258,6 +271,14 @@ export function Game() {
       {paused && !ui.overlay && !confirmLeave && (
         <PauseMenu
           online={ctl.mode === "online"}
+          onAudience={
+            room
+              ? () => {
+                  navigator.clipboard?.writeText(watchLink(room.code)).catch(() => {});
+                  ui.showToast("Audience link copied. Anyone with it can watch and vote from their phone.");
+                }
+              : undefined
+          }
           onResume={() => setPaused(false)}
           onSettings={() => ui.open("settings")}
           onHelp={() => ui.open("help")}
@@ -305,6 +326,28 @@ function Plates({ view, meId }: { view: PublicView; meId: string }) {
     }
   }, [view.players]);
 
+  // emotes show over the plate for a few seconds
+  const [, redraw] = useState(0);
+  const latest = useMemo(() => {
+    const out: Record<string, { emote: string; seq: number; at: number }> = {};
+    for (const e of view.emotes ?? []) out[e.by] = e;
+    return out;
+  }, [view.emotes]);
+  const nowServer = Date.now() + serverOffset;
+  const live = Object.values(latest).filter((e) => nowServer - e.at < EMOTE_SHOW_MS);
+  const nextExpiry = live.length ? Math.min(...live.map((e) => e.at + EMOTE_SHOW_MS)) - nowServer : 0;
+  useEffect(() => {
+    if (!live.length) return;
+    const t = window.setTimeout(() => redraw((n) => n + 1), Math.max(50, nextExpiry + 20));
+    return () => window.clearTimeout(t);
+  });
+  const lastEmote = useRef(0);
+  useEffect(() => {
+    const top = Math.max(0, ...(view.emotes ?? []).map((e) => e.seq));
+    if (lastEmote.current && top > lastEmote.current) sfx.select();
+    lastEmote.current = top;
+  }, [view.emotes]);
+
   return (
     <div className="plates">
       {view.players.map((p) => {
@@ -334,6 +377,8 @@ function Plates({ view, meId }: { view: PublicView; meId: string }) {
             );
         } else if (won) status = "+1 point";
         else if (!p.connected) status = "Away";
+        if (p.waiting && !judge) status = "Next round";
+        const em = latest[p.id] && nowServer - latest[p.id].at < EMOTE_SHOW_MS ? latest[p.id] : null;
         return (
           <div key={p.id} className={`plate ${p.id === meId ? "me" : ""} ${judge ? "judge" : ""} ${won ? "won" : ""} ${p.connected ? "" : "away"}`}>
             {judge && (
@@ -353,6 +398,17 @@ function Plates({ view, meId }: { view: PublicView; meId: string }) {
                 +1
               </span>
             )}
+            {view.doubles?.includes(p.id) && view.phase === "submitting" && (
+              <span className="tag mustard double-tag" title="Playing two answers this round">
+                ×2
+              </span>
+            )}
+            {em && (
+              <span key={em.seq} className="emote-bubble">
+                <span className="em">{em.emote}</span>
+                {EMOTE_LABELS[em.emote] && em.emote !== "GG" && <span className="lb">{EMOTE_LABELS[em.emote]}</span>}
+              </span>
+            )}
           </div>
         );
       })}
@@ -360,9 +416,11 @@ function Plates({ view, meId }: { view: PublicView; meId: string }) {
   );
 }
 
+const EMOTE_SHOW_MS = 3500;
+
 /* ---------------------------------------------------------------- callout */
 
-function Callout({ view, meId, pick, hints }: { view: PublicView; meId: string; pick: number; hints: boolean }) {
+function Callout({ view, meId, pick, hints, mineCount }: { view: PublicView; meId: string; pick: number; hints: boolean; mineCount: number }) {
   const judge = view.players.find((p) => p.id === view.czarId);
   const me = view.players.find((p) => p.id === meId);
   const isJudge = view.czarId === meId;
@@ -375,9 +433,13 @@ function Callout({ view, meId, pick, hints }: { view: PublicView; meId: string; 
       tone = "mustard";
       small = "Choose one of three. Everyone else answers it.";
     } else big = `${judge?.name ?? "The judge"} is picking a prompt`;
+  } else if (me?.waiting && view.phase !== "reveal") {
+    big = "You're in from next round";
+    small = "Watch this one: you'll be dealt a hand when the next round starts.";
   } else if (view.phase === "submitting") {
     const played = view.players.filter((p) => p.submitted).length;
-    const total = view.players.length - 1;
+    const total = view.players.filter((p) => !p.waiting).length - 1;
+    const second = !!view.doubles?.includes(meId) && !me?.submitted;
     if (isJudge) {
       big = "You're the judge";
       tone = "mustard";
@@ -385,6 +447,9 @@ function Callout({ view, meId, pick, hints }: { view: PublicView; meId: string; 
     } else if (me?.submitted) {
       big = "Waiting for others";
       small = `${played}/${total} played`;
+    } else if (second && mineCount > 0) {
+      big = pick > 1 ? `Pick ${pick} more for your second answer` : "Play your second answer";
+      tone = "accent";
     } else {
       big = pick > 1 ? `Pick ${pick} cards` : "Play a card";
       tone = "accent";
@@ -481,6 +546,7 @@ function PileTags({
   onFavourite: (index: number) => void;
 }) {
   const [picker, setPicker] = useState<number | null>(null);
+  const [reporting, setReporting] = useState<string | null>(null);
   useEffect(() => setPicker(null), [view.round, view.phase]);
   // a click anywhere else closes the emoji picker
   useEffect(() => {
@@ -536,6 +602,11 @@ function PileTags({
                     {e} <b>{sub.reactions[e].length}</b>
                   </button>
                 ))}
+                {(sub.crowd ?? 0) > 0 && (
+                  <span className="react-chip fav-count" title="Audience votes">
+                    <Icon name="eye" size={13} strokeWidth={2.6} /> <b>{sub.crowd}</b>
+                  </span>
+                )}
                 {sub.favouritedBy.length > 0 && (
                   <span className="react-chip fav-count" title={`Favourited by ${sub.favouritedBy.map(nameOf).join(", ")}`}>
                     <Icon name="heart" size={13} strokeWidth={2.6} /> <b>{sub.favouritedBy.length}</b>
@@ -566,6 +637,16 @@ function PileTags({
                     >
                       <Icon name="heart" size={16} strokeWidth={2.4} />
                     </button>
+                    {sub.custom && (
+                      <button
+                        className="react-btn"
+                        title="Report this player-written card"
+                        aria-label="Report"
+                        onClick={() => setReporting(sub.cards!.find((c) => c.packId === "custom" || c.packId === "blank")?.text ?? null)}
+                      >
+                        <Icon name="flag" size={15} strokeWidth={2.4} />
+                      </button>
+                    )}
                   </>
                 )}
               </div>
@@ -582,6 +663,9 @@ function PileTags({
           </div>
         );
       })}
+      {reporting && (
+        <ReportModal what={`“${reporting}”`} onClose={() => setReporting(null)} onReport={(reason) => act((c) => c.report(reporting, reason))} />
+      )}
     </div>
   );
 }
@@ -597,6 +681,7 @@ function awardMessage(mine: CardPointAward[]) {
   if (favs) parts.push(`${favs === 1 ? "someone" : `${favs} players`} favourited your card: +${pts(sum("favourite"))}`);
   if (sum("backed")) parts.push(`you favourited the winner: +${pts(sum("backed"))}`);
   if (sum("time")) parts.push(`an hour of play: +${pts(sum("time"))}`);
+  if (sum("crowd")) parts.push(`the audience loved your card: +${pts(sum("crowd"))}`);
   const text = parts.join(", ");
   return text.charAt(0).toUpperCase() + text.slice(1) + (sum("game") ? "! Spend them on custom cards." : "");
 }
@@ -638,12 +723,14 @@ function Reveal({ view, meId }: { view: PublicView; meId: string }) {
 
 function PauseMenu({
   online,
+  onAudience,
   onResume,
   onSettings,
   onHelp,
   onLeave,
 }: {
   online: boolean;
+  onAudience?: () => void;
   onResume: () => void;
   onSettings: () => void;
   onHelp: () => void;
@@ -682,6 +769,7 @@ function PauseMenu({
         {item("play", "Resume", onResume, "primary")}
         {item("gear", "Settings", onSettings)}
         {item("help", "How to play", onHelp)}
+        {onAudience && item("eye", "Copy audience link", onAudience)}
         {item("door", "Quit to menu", onLeave, "dark")}
       </div>
     </div>
@@ -694,6 +782,18 @@ function Results({ view, meId, onLeave, onWrite }: { view: PublicView; meId: str
   const ranked = [...view.players].sort((a, b) => b.score - a.score);
   const winner = view.players.find((p) => p.id === view.gameWinnerId) ?? ranked[0];
   const isHost = view.hostId === meId;
+  const online = useGame((g) => g.ctl?.mode === "online");
+  const people = view.players.filter((p) => !p.isBot && p.connected);
+  const votes = view.rematch ?? [];
+  const iVoted = votes.includes(meId);
+  // the funniest rounds of the game: most favourites, then reactions and audience votes
+  // stats and achievements were just updated on the server
+  useEffect(() => {
+    if (!online) return;
+    const t = window.setTimeout(() => useAuth.getState().refreshMe().catch(() => {}), 1500);
+    return () => window.clearTimeout(t);
+  }, []);
+  const best = [...(view.history ?? [])].sort((a, b) => b.favourites * 3 + b.reactions + b.crowd * 2 - (a.favourites * 3 + a.reactions + a.crowd * 2)).slice(0, 3);
   const iWon = winner?.id === meId;
   const target = view.settings.pointsToWin;
   return (
@@ -712,7 +812,7 @@ function Results({ view, meId, onLeave, onWrite }: { view: PublicView; meId: str
             <Avatar index={winner.avatar} name={winner.name} photo={winner.photo} size={76} bot={winner.isBot} />
             <div className="grow">
               <div className="eyebrow" style={{ color: "inherit", opacity: 0.7 }}>
-                Game over · {view.round} rounds
+                Game over · {view.round} {view.round === 1 ? "round" : "rounds"}
               </div>
               <div className="display" style={{ fontSize: 60, marginTop: 6 }}>
                 {iWon ? "You win!" : `${winner.name} wins`}
@@ -758,7 +858,24 @@ function Results({ view, meId, onLeave, onWrite }: { view: PublicView; meId: str
             </button>
             <CardPointsButton onClick={onWrite} />
             <div className="grow" />
-            {isHost ? (
+            {online && view.rematch && people.length > 1 && (
+              <span className="muted num" style={{ fontWeight: 750, fontSize: 13 }} title={votes.map((id) => view.players.find((p) => p.id === id)?.name).join(", ")}>
+                {votes.length}/{people.length} want a rematch
+              </span>
+            )}
+            {online && view.rematch && people.length > 1 ? (
+              <>
+                {isHost && (
+                  <button data-sfx="none" className="btn" onClick={() => (sfx.deal(), act((c) => c.start()))} title="Start the next game now">
+                    Start now
+                  </button>
+                )}
+                <button data-sfx="none" className={`btn lg ${iVoted ? "dark" : "primary"}`} onClick={() => (sfx.select(), act((c) => c.rematch()))}>
+                  <Icon name={iVoted ? "check" : "refresh"} size={20} />
+                  {iVoted ? "Ready" : "Rematch"}
+                </button>
+              </>
+            ) : isHost ? (
               <button data-sfx="none" className="btn primary lg" onClick={() => (sfx.deal(), act((c) => c.start()))}>
                 <Icon name="refresh" size={20} />
                 Play again
@@ -769,10 +886,41 @@ function Results({ view, meId, onLeave, onWrite }: { view: PublicView; meId: str
               </span>
             )}
           </div>
+          {best.length > 0 && (
+            <>
+              <div className="eyebrow" style={{ margin: "22px 0 10px" }}>
+                Best of the game
+              </div>
+              <div className="col" style={{ gap: 8 }}>
+                {best.map((h) => (
+                  <div key={h.round} className="tile flat highlight">
+                    <div className="grow" style={{ minWidth: 0 }}>
+                      <div className="hl-text">{fillAnswers(h.prompt, h.answers)}</div>
+                      <div className="muted" style={{ fontSize: 12, fontWeight: 700, marginTop: 3 }}>
+                        {h.winnerId === meId ? "You" : h.winnerName} · round {h.round}
+                        {h.favourites ? ` · ${h.favourites} ♥` : ""}
+                        {h.reactions ? ` · ${h.reactions} reactions` : ""}
+                        {h.crowd ? ` · ${h.crowd} audience vote${h.crowd === 1 ? "" : "s"}` : ""}
+                      </div>
+                    </div>
+                    <ShareButton round={{ prompt: h.prompt, answers: h.answers, winnerName: h.winnerName, judgeName: h.judgeName }} />
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>
   );
+}
+
+/** A prompt with its answers filled in, as plain text. */
+function fillAnswers(prompt: string, answers: string[]) {
+  const clean = answers.map((a) => a.replace(/\.$/, ""));
+  if (!prompt.includes("_")) return `${prompt} ${answers.join(" / ")}`;
+  let i = 0;
+  return prompt.replace(/_+/g, () => clean[i++] ?? "____");
 }
 
 /* ---------------------------------------------------------------- sounds */

@@ -10,6 +10,8 @@ export interface Settings {
   uiSounds: boolean; // hover/click/toggle sounds in menus
   autoUpdate: boolean; // download updates in the background
   discordPresence: boolean; // show what you're playing on Discord
+  discordJoin: boolean; // let Discord friends join your online game from your profile
+  hallNsfw: boolean; // show 18+ rounds in the hall of fame
   muted: boolean;
   quality: Quality;
   reduceMotion: boolean;
@@ -32,6 +34,8 @@ const DEFAULTS: Settings = {
   uiSounds: true,
   autoUpdate: true,
   discordPresence: true,
+  discordJoin: true,
+  hallNsfw: false,
   muted: false,
   quality: "high",
   reduceMotion: false,

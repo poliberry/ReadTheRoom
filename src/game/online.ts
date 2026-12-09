@@ -8,7 +8,7 @@ type LiveRow = { version: number; view: PublicView; cards: ResponseCard[] | null
 let rtClient: RealtimeClient | null = null;
 let rtUrl: string | null | undefined;
 
-async function realtimeClient() {
+export async function realtimeClient() {
   if (rtUrl === undefined) {
     try {
       rtUrl = (await api.config()).realtimeUrl;
@@ -68,14 +68,27 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
     useGame.setState({ error: msg });
   };
 
+  // Dropped connection: show "Reconnecting", keep trying, and pick the game back up when it returns.
+  const offline = (e: unknown) => {
+    if (disposed || !(e instanceof ApiError) || e.status !== 0) return;
+    useGame.setState({ connection: "reconnecting" });
+  };
+  const online = () => {
+    if (!disposed && useGame.getState().connection === "reconnecting") useGame.setState({ connection: liveStatus === "live" ? "live" : "polling" });
+  };
+
   const run = async (action: string, body?: unknown) => {
     lastRequest = Date.now();
     try {
       const snap = await api.action(roomId, action, body);
+      online();
       apply(snap);
     } catch (e) {
       if (e instanceof ApiError && (e.status === 403 || e.status === 404)) kickedOut(e.message);
-      else throw e;
+      else {
+        offline(e);
+        throw e;
+      }
     }
   };
 
@@ -83,11 +96,7 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
    * Show an action's result at once, then confirm it with the server. `predict` edits a copy of the
    * current state; if the server refuses, the previous state comes back and the error is rethrown.
    */
-  const optimistic = async (
-    action: string,
-    body: unknown,
-    predict: (st: Local) => void,
-  ) => {
+  const optimistic = async (action: string, body: unknown, predict: (st: Local) => void) => {
     const g = useGame.getState();
     if (!g.view || pendingBase != null) return run(action, body);
     const before = { view: g.view, hand: g.hand, mySubmitted: g.mySubmitted };
@@ -159,6 +168,12 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
   }
   startLive();
 
+  // back online: check straight away instead of waiting for the next poll
+  const wake = () => {
+    lastRequest = 0;
+  };
+  window.addEventListener("online", wake);
+
   // --- timers: bot moves / deadlines are advanced by whichever client calls /tick ---
   const loop = window.setInterval(async () => {
     if (disposed) return;
@@ -166,17 +181,22 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
     const now = Date.now() + serverOffset;
     const due = view?.nextTimerAt && now >= view.nextTimerAt + 250 && Date.now() - lastTick > 1200;
     const heartbeat = Date.now() - lastRequest > 15_000;
-    const poll = liveStatus !== "live" && Date.now() - lastRequest > 2000;
-    if (due || heartbeat) {
+    const down = useGame.getState().connection === "reconnecting";
+    const poll = (down || liveStatus !== "live") && Date.now() - lastRequest > 2000;
+    if ((due || heartbeat) && !down) {
       lastTick = Date.now();
       run("tick").catch(() => {});
     } else if (poll) {
       lastRequest = Date.now();
       api
         .room(roomId)
-        .then(apply)
+        .then((snap) => {
+          online();
+          apply(snap);
+        })
         .catch((e) => {
           if (e instanceof ApiError && (e.status === 403 || e.status === 404)) kickedOut(e.message);
+          else offline(e);
         });
     }
   }, 400);
@@ -208,26 +228,67 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
     sharePack: (pack) => run("share", { packId: pack.id }),
     unsharePack: (packId) => run("unshare", { packId }),
     writeCard: (kind, text) => run("write", { kind, text }),
-    react: (index, emoji) =>
-      optimistic("react", { index, emoji }, (st) => {
+    react: (index, emoji) => {
+      let want: string | null | undefined; // fixed on the first run, so a re-run can't toggle it back
+      return optimistic("react", { index, emoji }, (st) => {
         const sub = st.view.submissions[index];
         if (!sub?.cards || !sub.reactions) throw new Error("can't predict");
         const r = sub.reactions;
-        const had = Object.keys(r).find((e) => r[e].includes(meId));
+        const had = Object.keys(r).find((e) => r[e].includes(meId)) ?? null;
+        if (want === undefined) want = emoji && emoji !== had ? emoji : null;
+        if (had === want) throw new Error("already there");
         for (const e of Object.keys(r)) {
           r[e] = r[e].filter((id) => id !== meId);
           if (!r[e].length) delete r[e];
         }
-        if (emoji && emoji !== had) (r[emoji] ??= []).push(meId);
-      }),
-    favourite: (index) =>
-      optimistic("favourite", { index }, (st) => {
+        if (want) (r[want] ??= []).push(meId);
+      });
+    },
+    favourite: (index) => {
+      let want: boolean | null = null;
+      return optimistic("favourite", { index }, (st) => {
         const subs = st.view.submissions;
         if (!subs[index]?.cards || !subs[index].favouritedBy) throw new Error("can't predict");
-        const was = subs[index].favouritedBy.includes(meId);
+        want ??= !subs[index].favouritedBy.includes(meId);
+        if (subs[index].favouritedBy.includes(meId) === want) throw new Error("already there");
         for (const s of subs) s.favouritedBy = (s.favouritedBy ?? []).filter((id) => id !== meId);
-        if (!was) subs[index].favouritedBy.push(meId);
-      }),
+        if (want) subs[index].favouritedBy.push(meId);
+      });
+    },
+    // Predictions run again on top of every newer server view until ours is confirmed, so each one
+    // must spot that the server already has it (and throw) rather than add it a second time.
+    say: (text) => {
+      const clean = text.replace(/\s+/g, " ").trim().slice(0, 200);
+      const sentAt = Date.now() + serverOffset;
+      return optimistic("say", { text }, (st) => {
+        const me = st.view.players.find((p) => p.id === meId);
+        if (!me || !st.view.chat) throw new Error("can't predict");
+        if (st.view.chat.some((m) => m.by === meId && m.text === clean && m.at >= sentAt - 3000)) throw new Error("already there");
+        const seq = (st.view.chat.at(-1)?.seq ?? 0) + 0.5;
+        st.view.chat = [...st.view.chat, { seq, by: meId, name: me.name, text: clean, at: sentAt }];
+      });
+    },
+    emote: (e) => {
+      const sentAt = Date.now() + serverOffset;
+      return optimistic("emote", { emote: e }, (st) => {
+        if (!st.view.emotes) throw new Error("can't predict");
+        if (st.view.emotes.some((x) => x.by === meId && x.emote === e && x.at >= sentAt - 3000)) throw new Error("already there");
+        const seq = (st.view.emotes.at(-1)?.seq ?? 0) + 0.5;
+        st.view.emotes = [...st.view.emotes, { seq, by: meId, emote: e, at: sentAt }];
+      });
+    },
+    buy: (item, text) => run("buy", { item, text: text ?? "" }),
+    rematch: () => {
+      let want: boolean | null = null; // fixed on the first run, so a re-run can't toggle it back
+      return optimistic("rematch", {}, (st) => {
+        const votes = st.view.rematch;
+        if (!votes) throw new Error("can't predict");
+        want ??= !votes.includes(meId);
+        if (votes.includes(meId) === want) throw new Error("already there");
+        st.view.rematch = want ? [...votes, meId] : votes.filter((x) => x !== meId);
+      });
+    },
+    report: (text, reason) => run("report", { text, reason }),
     start: () => run("start"),
     addBot: () => run("bot"),
     kick: (playerId) => run("kick", { playerId }),
@@ -244,6 +305,7 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
     dispose: () => {
       disposed = true;
       window.clearInterval(loop);
+      window.removeEventListener("online", wake);
       cleanupLive();
     },
   };

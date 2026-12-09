@@ -120,13 +120,20 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
         1.05,
       );
     };
-    if (iSubmitted) {
-      mySubmitted.forEach((c, j) =>
-        specs.push({ key: `pile-${round}-0-${j}`, spawnFromKey: c.id, kind: "response", text: c.text, pack: packOf(view, c.packId), pose: pileSlot(j, 0) }),
-      );
-      slot = 1;
-    }
-    const others = view.submissions.length - (iSubmitted ? 1 : 0);
+    // your own answers face up (two piles if you bought a second answer)
+    const minePiles = mySubmitted.length ? Math.max(1, Math.round(mySubmitted.length / pick)) : 0;
+    mySubmitted.forEach((c, j) =>
+      specs.push({
+        key: `pile-${round}-${Math.floor(j / pick)}-${j % pick}`,
+        spawnFromKey: c.id,
+        kind: "response",
+        text: c.text,
+        pack: packOf(view, c.packId),
+        pose: pileSlot(j % pick, Math.floor(j / pick)),
+      }),
+    );
+    slot = minePiles;
+    const others = view.submissions.length - minePiles;
     for (let s = 0; s < others; s++, slot++) {
       for (let j = 0; j < pick; j++) {
         specs.push({
