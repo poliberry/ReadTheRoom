@@ -158,3 +158,9 @@ The bundled packs are original writing. Imported or user-made packs are the resp
 | On a phone in the browser | Profile photo |
 
 All screenshots are in [`screenshots/`](screenshots).
+
+## Third-party code
+
+Sound pack uploads are converted to MP3 in the browser with LAME, via
+[`@breezystack/lamejs`](https://github.com/shijinyu/lamejs) (LGPL-3.0). It ships unmodified, as its own
+file (`mp3.worker-*.js`), so it can be swapped for another build.

@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { SOUND_LIMITS, type SoundPack, type SoundPackKind, type SoundPackSummary } from "../../shared/types";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { uploadSound } from "../lib/soundUpload";
+import { toMp3 } from "../lib/mp3";
+import { uploadSound, type UploadStage } from "../lib/soundUpload";
 import { errorMessage, useUI } from "../lib/ui";
 import { BackdropSlot } from "../ui/Backdrop";
 import { Modal, Seg, SettingRow, Spinner, Switch } from "../ui/common";
@@ -292,8 +293,12 @@ interface Uploading {
   key: string;
   name: string;
   progress: number;
+  stage?: UploadStage;
   error?: string;
 }
+
+/** Files from before uploads were all converted to MP3 (some players can't play them). */
+const notMp3 = (url: string) => !/\.mp3$/i.test(new URL(url).pathname);
 
 /** One pack: listen to its sounds; its maker also edits it and uploads files here. */
 export function SoundPackModal({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged?: () => void }) {
@@ -330,6 +335,8 @@ export function SoundPackModal({ id, onClose, onChanged }: { id: string; onClose
       ui.showToast(errorMessage(e));
     }
   };
+  const progressOf = (key: string) => (p: number, stage: UploadStage) => setUploads((u) => u.map((x) => (x.key === key ? { ...x, progress: p, stage } : x)));
+  const failed = (key: string, e: unknown) => setUploads((u) => u.map((x) => (x.key === key ? { ...x, error: errorMessage(e) } : x)));
   const addFiles = async (files: FileList | null) => {
     if (!files?.length) return;
     const list = [...files].slice(0, limits.files - pack.files.length);
@@ -343,12 +350,38 @@ export function SoundPackModal({ id, onClose, onChanged }: { id: string; onClose
     for (const [i, f] of list.entries()) {
       const key = rows[i].key;
       try {
-        const next = await uploadSound(pack.id, pack.kind, f, (p) => setUploads((u) => u.map((x) => (x.key === key ? { ...x, progress: p } : x))));
+        const next = await uploadSound(pack.id, pack.kind, f, progressOf(key));
         setPack(next);
         setUploads((u) => u.filter((x) => x.key !== key));
         onChanged?.();
       } catch (e) {
-        setUploads((u) => u.map((x) => (x.key === key ? { ...x, error: errorMessage(e) } : x)));
+        failed(key, e);
+      }
+    }
+  };
+  /** Swap files uploaded in other formats for MP3s, one by one (the original stays until its MP3 is in). */
+  const convertOld = async () => {
+    const old = pack.files.filter((f) => notMp3(f.url));
+    const rows = old.map((f) => ({ key: `cv-${f.id}`, name: f.name, progress: 0, stage: "converting" as const }));
+    setUploads((u) => [...u, ...rows]);
+    let current = pack;
+    for (const [i, f] of old.entries()) {
+      const key = rows[i].key;
+      try {
+        const res = await fetch(f.url);
+        if (!res.ok) throw new Error(`${f.name}: couldn't download it (${res.status}).`);
+        const ext = new URL(f.url).pathname.split(".").pop() ?? "";
+        const blob = await res.blob();
+        const { file } = await toMp3(new File([blob], `${f.name}.${ext}`, { type: blob.type }), { onProgress: (p) => progressOf(key)(p, "converting") });
+        // a full pack needs the old file out first
+        if (current.files.length >= limits.files) current = await api.deleteSoundFile(pack.id, f.id);
+        current = await uploadSound(pack.id, pack.kind, new File([file], `${f.name}.mp3`, { type: "audio/mpeg" }), progressOf(key));
+        if (current.files.some((x) => x.id === f.id)) current = await api.deleteSoundFile(pack.id, f.id);
+        setPack(current);
+        setUploads((u) => u.filter((x) => x.key !== key));
+        onChanged?.();
+      } catch (e) {
+        failed(key, e);
       }
     }
   };
@@ -456,8 +489,19 @@ export function SoundPackModal({ id, onClose, onChanged }: { id: string; onClose
           {mine && canUpload && (
             <div className="muted" style={{ fontSize: 12, fontWeight: 650, marginBottom: 8 }}>
               {pack.kind === "music"
-                ? `MP3, M4A, AAC, OGG or WebM, up to ${limits.fileBytes / 1024 / 1024} MB each, ${limits.files} tracks per pack.`
-                : `MP3, M4A, OGG, WebM or WAV, up to ${SOUND_LIMITS.board.seconds} seconds and 1 MB each, ${limits.files} clips per pack.`}
+                ? `Any audio file: it's turned into an MP3 so everyone can play it. Up to ${limits.fileBytes / 1024 / 1024} MB each as an MP3, ${limits.files} tracks per pack.`
+                : `Any audio file: it's turned into an MP3 so everyone can play it. Up to ${SOUND_LIMITS.board.seconds} seconds and 1 MB each, ${limits.files} clips per pack.`}
+            </div>
+          )}
+          {mine && canUpload && pack.files.some((f) => notMp3(f.url)) && !uploads.some((u) => u.key.startsWith("cv-") && !u.error) && (
+            <div className="row tile flat" style={{ padding: "8px 8px 8px 12px", gap: 10, marginBottom: 8, fontSize: 12.5, fontWeight: 700 }}>
+              <span className="grow">
+                {pack.files.filter((f) => notMp3(f.url)).length} file{pack.files.filter((f) => notMp3(f.url)).length === 1 ? " isn't an MP3, so it" : "s aren't MP3s, so they"} won't play
+                for everyone (the Mac app can't play OGG, for one).
+              </span>
+              <button className="btn sm dark" onClick={convertOld}>
+                Convert to MP3
+              </button>
             </div>
           )}
           <div className="sp-files">
@@ -496,9 +540,12 @@ export function SoundPackModal({ id, onClose, onChanged }: { id: string; onClose
                       {u.error}
                     </div>
                   ) : (
-                    <div className="sp-progress">
-                      <i style={{ width: `${Math.round(u.progress * 100)}%` }} />
-                    </div>
+                    <>
+                      <div className="sb-meta">{u.stage === "converting" ? "Converting to MP3…" : u.stage === "uploading" ? "Uploading…" : "Waiting…"}</div>
+                      <div className="sp-progress">
+                        <i style={{ width: `${Math.round(u.progress * 100)}%` }} />
+                      </div>
+                    </>
                   )}
                 </div>
                 {u.error && (
