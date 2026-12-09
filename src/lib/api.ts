@@ -7,10 +7,11 @@ export const API_URL = (import.meta.env.VITE_API_URL || "https://br-dry-rain-be5
 /** The web version of the game: where audience and Discord links point. */
 export const WEB_URL = "https://poliberry.github.io/ReadTheRoom/";
 /** Link for watching a room from a phone (audience mode). */
-export const watchLink = (code: string) => {
-  const here = typeof location !== "undefined" && /^https?:$/.test(location.protocol) && !/tauri/.test(location.host) ? location.origin + location.pathname : WEB_URL;
-  return `${here}?watch=${encodeURIComponent(code)}`;
-};
+const webBase = () =>
+  typeof location !== "undefined" && /^https?:$/.test(location.protocol) && !/tauri/.test(location.host) ? location.origin + location.pathname : WEB_URL;
+export const watchLink = (code: string) => `${webBase()}?watch=${encodeURIComponent(code)}`;
+/** Opens the game in a browser and joins the room once signed in: works for anyone, app or not. */
+export const joinLink = (code: string) => `${webBase()}?join=${encodeURIComponent(code)}`;
 
 export class ApiError extends Error {
   constructor(

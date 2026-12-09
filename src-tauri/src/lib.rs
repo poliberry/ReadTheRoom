@@ -18,7 +18,8 @@ pub fn run() {
             updates_enabled,
             discord::discord_available,
             discord::discord_set,
-            discord::discord_clear
+            discord::discord_clear,
+            discord::discord_take_join
         ]);
 
     builder

@@ -4,7 +4,12 @@
 //! If Discord isn't running, updates are kept and retried every few seconds, so presence
 //! shows up as soon as Discord starts. A second thread reads what Discord sends back:
 //! when a friend clicks "Join" on your profile, Discord tells their game the join secret
-//! (the room code) and we pass it to the frontend as a `discord-join` event.
+//! (the room code) and we pass it to the frontend as a `discord-join` event. The secret is also
+//! kept until the frontend takes it, since a join that launched the app arrives before the page loads.
+//!
+//! If the friend's game isn't open, Discord starts it through a `discord-<client id>://` link,
+//! which the game has to register itself (see `register_launcher`); Discord's own RPC library did
+//! the same on start-up.
 //! Without a client ID (set DISCORD_CLIENT_ID when building) everything here is a no-op.
 
 use serde::Deserialize;
@@ -50,6 +55,8 @@ enum Msg {
 pub struct Discord {
     tx: Mutex<Option<Sender<Msg>>>,
     app: Arc<Mutex<Option<AppHandle>>>,
+    /// The last join secret Discord sent, until the frontend takes it.
+    pending: Arc<Mutex<Option<String>>>,
 }
 
 // ---------------------------------------------------------------- transport
@@ -124,8 +131,9 @@ fn command(cmd: &str, args: Value, evt: Option<&str>) -> Value {
 
 /// Windows named pipes opened for synchronous I/O serialize reads and writes: a read waiting on
 /// another thread would hold up every write. There we read only right after our own commands
-/// (Discord answers each one), and poll while a join secret is up. Elsewhere a reader thread
-/// takes events as they come.
+/// (Discord answers each one), and poll every couple of seconds while connected, so a join sent
+/// to this game (we may be the one joining) is picked up. Elsewhere a reader thread takes events
+/// as they come.
 fn sync_reads() -> bool {
     cfg!(windows) || std::env::var_os("RTR_DISCORD_SYNC_READS").is_some()
 }
@@ -249,10 +257,12 @@ fn activity(p: &Presence) -> Value {
 fn run(id: &str, rx: std::sync::mpsc::Receiver<Msg>, tx: Sender<Msg>, on_join: OnJoin) {
     let mut conn: Option<Conn> = None;
     let mut wanted: Option<Presence> = None;
-    let mut dirty = false;
+    // connect straight away: a friend's join can be waiting for us before the page sets a presence
+    let mut dirty = true;
+    let mut first = true;
     loop {
-        let joinable = wanted.as_ref().is_some_and(|p| p.join_secret.is_some());
-        let wait = if sync_reads() && joinable && conn.is_some() { POLL } else { RETRY };
+        let wait = if first { Duration::ZERO } else if sync_reads() && conn.is_some() { POLL } else { RETRY };
+        first = false;
         match rx.recv_timeout(wait) {
             Ok(Msg::Set(p)) => {
                 wanted = Some(p);
@@ -267,8 +277,8 @@ fn run(id: &str, rx: std::sync::mpsc::Receiver<Msg>, tx: Sender<Msg>, on_join: O
                 dirty = true;
             }
             Err(RecvTimeoutError::Timeout) => {
-                // sync mode: check for join requests now and then while someone could join
-                if sync_reads() && joinable && !dirty {
+                // sync mode: check for join events now and then
+                if sync_reads() && !dirty {
                     if let Some(c) = conn.as_mut() {
                         if c.call(command("SUBSCRIBE", json!({}), Some("ACTIVITY_JOIN"))).is_err() {
                             conn = None;
@@ -303,19 +313,28 @@ fn run(id: &str, rx: std::sync::mpsc::Receiver<Msg>, tx: Sender<Msg>, on_join: O
 impl Discord {
     pub fn new() -> Self {
         let app: Arc<Mutex<Option<AppHandle>>> = Arc::new(Mutex::new(None));
+        let pending: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
         let id = CLIENT_ID.map(str::trim).filter(|s| !s.is_empty());
-        let Some(id) = id else { return Self { tx: Mutex::new(None), app } };
+        let Some(id) = id else { return Self { tx: Mutex::new(None), app, pending } };
         let (tx, rx) = channel::<Msg>();
         let shared = app.clone();
-        let on_join: OnJoin = Arc::new(move |secret| {
+        let keep = pending.clone();
+        let on_join: OnJoin = Arc::new(move |secret: String| {
+            *keep.lock().unwrap() = Some(secret.clone());
             if let Some(app) = shared.lock().unwrap().as_ref() {
                 let _ = app.emit("discord-join", secret);
             }
         });
         let id = id.to_string();
         let tx2 = tx.clone();
-        std::thread::Builder::new().name("discord-rpc".into()).spawn(move || run(&id, rx, tx2, on_join)).ok();
-        Self { tx: Mutex::new(Some(tx)), app }
+        std::thread::Builder::new()
+            .name("discord-rpc".into())
+            .spawn(move || {
+                register_launcher(&id);
+                run(&id, rx, tx2, on_join)
+            })
+            .ok();
+        Self { tx: Mutex::new(Some(tx)), app, pending }
     }
 
     /// Give the IPC threads the app handle, so join requests can reach the frontend.
@@ -345,11 +364,85 @@ pub fn discord_clear(state: tauri::State<'_, Discord>) {
     state.send(Msg::Clear);
 }
 
+/// The join secret (room code) Discord sent, if the frontend hasn't taken it yet.
+#[tauri::command]
+pub fn discord_take_join(state: tauri::State<'_, Discord>) -> Option<String> {
+    state.pending.lock().unwrap().take()
+}
+
+// ---------------------------------------------------------------- launching from Discord
+// When a friend presses "Join" and their game isn't running, Discord opens
+// `discord-<client id>://`. Register this app as the handler, the way Discord's RPC library does.
+// macOS gets the scheme from the bundle's Info.plist instead (written by the desktop workflow).
+
+/// The command that starts this app. Inside an AppImage, the running binary sits in a temporary
+/// mount, so use the AppImage file itself.
+#[cfg(any(windows, target_os = "linux"))]
+fn launch_path() -> Option<std::path::PathBuf> {
+    if cfg!(target_os = "linux") {
+        if let Some(p) = std::env::var_os("APPIMAGE").filter(|p| !p.is_empty()) {
+            return Some(p.into());
+        }
+    }
+    std::env::current_exe().ok()
+}
+
+#[cfg(windows)]
+fn register_launcher(id: &str) {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+    let Some(exe) = launch_path() else { return };
+    let exe = exe.to_string_lossy().to_string();
+    let write = || -> std::io::Result<()> {
+        let (key, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(format!("Software\\Classes\\discord-{id}"))?;
+        key.set_value("", &format!("URL:Run game {id} protocol"))?;
+        key.set_value("URL Protocol", &"")?;
+        key.create_subkey("DefaultIcon")?.0.set_value("", &exe)?;
+        key.create_subkey("shell\\open\\command")?.0.set_value("", &format!("\"{exe}\" \"%1\""))?;
+        Ok(())
+    };
+    if let Err(e) = write() {
+        eprintln!("discord: couldn't register the launch link: {e}");
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn register_launcher(id: &str) {
+    let Some(exe) = launch_path() else { return };
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let data = std::env::var_os("XDG_DATA_HOME").filter(|d| !d.is_empty()).map(std::path::PathBuf::from).unwrap_or_else(|| std::path::Path::new(&home).join(".local/share"));
+    let dir = data.join("applications");
+    let name = format!("discord-{id}.desktop");
+    // Desktop entry Exec: quote the path, escaping what the spec asks for
+    let exe = exe.to_string_lossy().replace('%', "%%").replace('\\', "\\\\").replace('"', "\\\"").replace('`', "\\`").replace('$', "\\$");
+    let entry = format!(
+        "[Desktop Entry]\nName=Read The Room\nExec=\"{exe}\" %u\nType=Application\nNoDisplay=true\nCategories=Discord;Games;\nMimeType=x-scheme-handler/discord-{id};\n"
+    );
+    let path = dir.join(&name);
+    if std::fs::read_to_string(&path).is_ok_and(|old| old == entry) {
+        return; // already registered
+    }
+    if std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, entry)).is_err() {
+        return;
+    }
+    let _ = std::process::Command::new("xdg-mime")
+        .args(["default", &name, &format!("x-scheme-handler/discord-{id}")])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn register_launcher(_id: &str) {}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::os::unix::net::UnixListener;
     use std::sync::mpsc::channel;
+
+    /// Tests here set process-wide environment variables; take turns.
+    static ENV: Mutex<()> = Mutex::new(());
 
     /// A stand-in for Discord: READY on handshake, an answer to every command, and a join
     /// request (sent unprompted) after the first SET_ACTIVITY.
@@ -404,6 +497,7 @@ mod tests {
         assert_eq!(a["party"]["id"], "room-1");
         assert!(a.get("buttons").is_none());
 
+        let _guard = ENV.lock().unwrap();
         for sync in [false, true] {
             let dir = std::env::temp_dir().join(format!("rtr-discord-test-{}-{sync}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
@@ -433,5 +527,79 @@ mod tests {
             assert_eq!(seen[1]["args"]["activity"]["secrets"]["join"], "ABCDE");
             let _ = std::fs::remove_dir_all(&dir);
         }
+    }
+
+    /// The bug in 0.5.0: on Windows (sync reads) a game that wasn't itself joinable never read
+    /// anything, so the friend accepting an invite, whose own presence has no join secret, never
+    /// got the join. Here this game sets no presence at all, and Discord sends the join unprompted
+    /// a second after we connect, while we're idle. It must still reach on_join, and be kept for the frontend.
+    #[test]
+    fn joiner_gets_join_without_a_presence_in_both_read_modes() {
+        for sync in [false, true] {
+            let dir = std::env::temp_dir().join(format!("rtr-discord-joiner-{}-{sync}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let listener = UnixListener::bind(dir.join("discord-ipc-0")).unwrap();
+            std::thread::spawn(move || {
+                let (mut s, _) = listener.accept().unwrap();
+                let _ = read_frame(&mut s).unwrap();
+                write_frame(&mut s, 1, &json!({ "cmd": "DISPATCH", "evt": "READY", "data": {} })).unwrap();
+                // the friend clicks "Join" a second later, while the game is idle
+                let mut late = s.try_clone().unwrap();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(1000));
+                    let _ = write_frame(&mut late, 1, &json!({ "cmd": "DISPATCH", "evt": "ACTIVITY_JOIN", "data": { "secret": "FGHJK" } }));
+                });
+                while let Ok((1, v)) = read_frame(&mut s) {
+                    write_frame(&mut s, 1, &json!({ "cmd": v["cmd"], "nonce": v["nonce"], "data": {} })).unwrap();
+                }
+            });
+            let _guard = ENV.lock().unwrap();
+            unsafe {
+                std::env::set_var("XDG_RUNTIME_DIR", &dir);
+                if sync {
+                    std::env::set_var("RTR_DISCORD_SYNC_READS", "1");
+                } else {
+                    std::env::remove_var("RTR_DISCORD_SYNC_READS");
+                }
+            }
+            let (jtx, jrx) = channel::<String>();
+            let jtx = Mutex::new(jtx);
+            let on_join: OnJoin = Arc::new(move |s| {
+                let _ = jtx.lock().unwrap().send(s);
+            });
+            let (tx, rx) = channel::<Msg>();
+            let tx2 = tx.clone();
+            std::thread::spawn(move || run("123", rx, tx2, on_join));
+            // sync mode polls every POLL (2s); allow a couple of rounds
+            let got = jrx.recv_timeout(POLL * 3);
+            drop(_guard);
+            assert_eq!(got.as_deref(), Ok("FGHJK"), "sync={sync}");
+            drop(tx);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// Linux: Discord opens discord-<id>:// to start the game; we must be the handler, and an
+    /// AppImage must point at the AppImage file, not its temporary mount.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn registers_the_discord_launch_link() {
+        let _guard = ENV.lock().unwrap();
+        let dir = std::env::temp_dir().join(format!("rtr-discord-reg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        unsafe {
+            std::env::set_var("XDG_DATA_HOME", &dir);
+            std::env::set_var("APPIMAGE", "/home/sam/Apps/Read The Room $1.AppImage");
+        }
+        register_launcher("123");
+        let entry = std::fs::read_to_string(dir.join("applications/discord-123.desktop")).unwrap();
+        assert!(entry.contains("Exec=\"/home/sam/Apps/Read The Room \\$1.AppImage\" %u\n"), "{entry}");
+        assert!(entry.contains("MimeType=x-scheme-handler/discord-123;"));
+        unsafe {
+            std::env::remove_var("APPIMAGE");
+            std::env::remove_var("XDG_DATA_HOME");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
