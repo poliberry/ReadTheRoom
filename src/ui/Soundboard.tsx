@@ -2,13 +2,14 @@
 // uploaded, try it yourself for free, then play it to the whole table for Card Points. The server
 // looks every clip up itself.
 import { useEffect, useRef, useState } from "react";
-import { SOUNDBOARD_COST, type BoardSound, type SoundPack, type SoundPackSummary } from "../../shared/types";
+import { SOUNDBOARD_COST, SOUND_LIMITS, type BoardSound, type SoundPack, type SoundPackSummary } from "../../shared/types";
 import { act, useGame } from "../game/store";
 import { api } from "../lib/api";
 import { useSettings } from "../lib/settings";
 import { errorMessage } from "../lib/ui";
 import { Icon } from "./icons";
 import { useOutside } from "./TableExtras";
+import { playAny, type Playing } from "./webClip";
 import { useMyCardPoints } from "./WriteCard";
 
 const IDEAS = ["bruh", "fart", "laugh", "scream", "boing", "wow", "fail", "applause"];
@@ -27,9 +28,11 @@ export const clipVolume = () => {
   return s.muted ? 0 : Math.max(0, Math.min(1, s.volume * s.sfxVolume));
 };
 
-let previewing: HTMLAudioElement | null = null;
+let previewing: Playing | null = null;
+let previewSeq = 0;
 function stopPreview() {
-  previewing?.pause();
+  previewSeq++;
+  previewing?.stop();
   previewing = null;
 }
 
@@ -131,13 +134,16 @@ export function SoundboardButton() {
   const preview = (s: BoardSound) => {
     if (playing === s.id) return (stopPreview(), setPlaying(null));
     stopPreview();
-    const a = new Audio(s.preview);
-    a.volume = clipVolume();
-    a.onended = () => setPlaying((cur) => (cur === s.id ? null : cur));
-    a.onerror = () => (setPlaying(null), setErr("That one wouldn't play. Try another."));
-    previewing = a;
+    const seq = previewSeq;
     setPlaying(s.id);
-    a.play().catch(() => setPlaying(null));
+    playAny(s.preview, { bus: "sfx", maxSeconds: SOUND_LIMITS.board.seconds, onEnded: () => setPlaying((cur) => (cur === s.id ? null : cur)) }).then(
+      (p) => {
+        if (seq !== previewSeq) return p?.stop();
+        previewing = p;
+        if (!p) setPlaying(null);
+      },
+      () => seq === previewSeq && (setPlaying(null), setErr("That one wouldn't play. Try another.")),
+    );
   };
 
   const play = async (s: BoardSound) => {

@@ -496,8 +496,9 @@ export function SoundPackModal({ id, onClose, onChanged }: { id: string; onClose
           {mine && canUpload && pack.files.some((f) => notMp3(f.url)) && !uploads.some((u) => u.key.startsWith("cv-") && !u.error) && (
             <div className="row tile flat" style={{ padding: "8px 8px 8px 12px", gap: 10, marginBottom: 8, fontSize: 12.5, fontWeight: 700 }}>
               <span className="grow">
-                {pack.files.filter((f) => notMp3(f.url)).length} file{pack.files.filter((f) => notMp3(f.url)).length === 1 ? " isn't an MP3, so it" : "s aren't MP3s, so they"} won't play
-                for everyone (the Mac app can't play OGG, for one).
+                {pack.files.filter((f) => notMp3(f.url)).length} file
+                {pack.files.filter((f) => notMp3(f.url)).length === 1 ? " isn't an MP3, so it" : "s aren't MP3s, so they"} might not play for everyone. MP3
+                plays everywhere.
               </span>
               <button className="btn sm dark" onClick={convertOld}>
                 Convert to MP3

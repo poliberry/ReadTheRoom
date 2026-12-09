@@ -6,6 +6,7 @@ import { serverOffset } from "../lib/api";
 import { useSettings } from "../lib/settings";
 import { sfx } from "./sound";
 import { clipVolume } from "./Soundboard";
+import { playAny, type Playing } from "./webClip";
 
 /** Ignore effects older than this when they reach us (joining late, a slow poll). */
 const FRESH_MS = 5000;
@@ -23,22 +24,19 @@ interface Shown {
 }
 
 /** Soundboard clips playing now, so the next one doesn't pile on top of five others. */
-const clips = new Set<HTMLAudioElement>();
+const clips = new Set<Playing>();
 function playClip(url: string, maxSeconds = SOUND_LIMITS.board.seconds) {
-  const vol = clipVolume();
-  if (!vol) return;
-  for (const c of [...clips].slice(0, Math.max(0, clips.size - 2))) (c.pause(), clips.delete(c));
-  const a = new Audio(url);
-  a.volume = vol;
-  clips.add(a);
-  const done = () => clips.delete(a);
-  a.onended = done;
-  a.onerror = done;
+  if (!clipVolume()) return;
+  for (const c of [...clips].slice(0, Math.max(0, clips.size - 2))) (c.stop(), clips.delete(c));
   // uploaded clips are checked when they go up, but cut anything long off anyway
-  a.ontimeupdate = () => {
-    if (a.currentTime > maxSeconds + 0.5) (a.pause(), done());
-  };
-  a.play().catch(done);
+  let me: Playing | null = null;
+  playAny(url, { bus: "sfx", maxSeconds, keep: true, onEnded: () => me && clips.delete(me) }).then(
+    (p) => {
+      me = p;
+      if (p) clips.add(p);
+    },
+    () => {},
+  );
 }
 
 /** Plays new effects from the view: the sound, the visual and a "who did it" banner. */
@@ -56,7 +54,9 @@ export function EffectsLayer({ effects, players }: { effects?: TableEffect[]; pl
       return;
     }
     const now = Date.now() + serverOffset;
-    const fresh = list.filter((e) => e.seq > seen.current! && now - e.at < FRESH_MS && (Object.hasOwn(EFFECTS, e.effect) || (e.effect === "soundboard" && e.sound)));
+    const fresh = list.filter(
+      (e) => e.seq > seen.current! && now - e.at < FRESH_MS && (Object.hasOwn(EFFECTS, e.effect) || (e.effect === "soundboard" && e.sound)),
+    );
     seen.current = Math.max(seen.current, top);
     if (!fresh.length) return;
     const add = fresh.map((e): Shown => {
@@ -150,7 +150,11 @@ function build(effect: EffectId, density: number) {
       });
     case "tomatoes":
       return Array.from({ length: n(6) }, (_, i) => (
-        <span key={i} className="fx-throw" style={{ "--x": `${rand(12, 88)}vw`, "--y": `${rand(18, 70)}vh`, "--delay": `${i * 0.28}s`, "--r": `${rand(-200, 200)}deg` } as CSSProperties}>
+        <span
+          key={i}
+          className="fx-throw"
+          style={{ "--x": `${rand(12, 88)}vw`, "--y": `${rand(18, 70)}vh`, "--delay": `${i * 0.28}s`, "--r": `${rand(-200, 200)}deg` } as CSSProperties}
+        >
           <span className="tomato">🍅</span>
           <span className="splat" />
         </span>

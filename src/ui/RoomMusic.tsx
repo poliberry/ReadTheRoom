@@ -10,6 +10,8 @@ import { WEB_URL, api } from "../lib/api";
 import { useSettings } from "../lib/settings";
 import { useGame } from "../game/store";
 import { Icon } from "./icons";
+import { audioContext } from "./audio";
+import { loadBuffer, playBuffer, whenRunning, type Playing } from "./webClip";
 import { SettingRow } from "./common";
 
 /** True when the room's YouTube music should play here (so the built-in music stays quiet). */
@@ -192,15 +194,13 @@ const shuffle = <T,>(xs: T[]) => {
 };
 
 /** Plays an uploaded music pack: every track in a shuffled order, round and round. */
-const MIME: Record<string, string> = { mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", opus: "audio/ogg; codecs=opus", webm: "audio/webm", wav: "audio/wav" };
-/** Whether this device's web engine can play the file (the Mac app can't play OGG, for one). */
-const canPlay = (url: string) => {
-  const ext = url.split("?")[0].split(".").pop()?.toLowerCase() ?? "";
-  const type = MIME[ext];
-  return !type || new Audio().canPlayType(type) !== "";
-};
-const CANT_PLAY = "This device can't play this pack's files. Its maker can convert them to MP3 on the pack's page.";
+const CANT_PLAY = "These tracks won't play here. The pack's maker can convert them to MP3 on its page.";
 
+/**
+ * Plays an uploaded music pack: every track in a shuffled order, round and round. Through Web
+ * Audio (see webClip.ts): each track is downloaded and decoded, and the next one is fetched while
+ * this one plays.
+ */
 function PackPlayer({
   pack,
   skip,
@@ -212,65 +212,49 @@ function PackPlayer({
   onTitle: (t: string) => void;
   onProblem: (p: string | null) => void;
 }) {
-  const audio = useRef<HTMLAudioElement>(null);
-  const [order] = useState(() => shuffle(pack.tracks.filter((t) => canPlay(t.url))));
+  const [order] = useState(() => shuffle(pack.tracks));
   const [at, setAt] = useState(0);
   const failed = useRef(0);
   const first = useRef(skip);
-  const track = order[at % order.length];
   const next = () => setAt((i) => i + 1);
 
   useEffect(() => {
     if (skip !== first.current) next();
   }, [skip]);
-  useEffect(() => {
-    if (!order.length) onProblem(CANT_PLAY);
-  }, [order]);
 
   useEffect(() => {
-    const el = audio.current;
-    if (!el) return;
-    el.volume = level(useSettings.getState()) / 100;
-    return useSettings.subscribe((s) => {
-      el.volume = level(s) / 100;
-    });
-  }, []);
-
-  useEffect(() => {
-    const el = audio.current;
-    if (!el || !track) return;
+    const ctx = audioContext();
+    if (!ctx || !order.length) return onProblem(CANT_PLAY);
+    const track = order[at % order.length];
+    let alive = true;
+    let playing: Playing | null = null;
     onTitle(track.name);
-    el.src = track.url;
-    el.play().then(
-      () => onProblem(null),
-      (e: Error) => {
-        // the browser wants a click first
-        if (e.name === "NotAllowedError") {
-          onProblem("Click anywhere to start the music");
-          const go = () =>
-            el.play().then(
-              () => onProblem(null),
-              () => {},
-            );
-          window.addEventListener("pointerdown", go, { once: true });
-        }
-      },
-    );
-  }, [at, track]);
-
-  return (
-    <audio
-      ref={audio}
-      preload="auto"
-      onPlaying={() => (failed.current = 0)}
-      onEnded={next}
-      onError={() => {
+    onProblem(`Loading ${track.name}…`);
+    (async () => {
+      try {
+        const buf = await loadBuffer(track.url);
+        if (!alive) return;
+        await whenRunning(ctx, () => onProblem("Click anywhere to start the music"));
+        if (!alive) return;
+        onProblem(null);
+        failed.current = 0;
+        playing = playBuffer(buf, { bus: "music", onEnded: () => alive && next() });
+        // fetch the next one while this plays (the browser keeps the download, not the decode)
+        if (order.length > 1) fetch(order[(at + 1) % order.length].url).catch(() => {});
+      } catch {
+        if (!alive) return;
         // skip a track that won't load, but don't spin through a whole broken pack
-        if (++failed.current >= order.length) onProblem(pack.tracks.some((t) => /\.mp3$/i.test(t.url)) ? "These tracks won't play right now." : CANT_PLAY);
+        if (++failed.current >= order.length) onProblem(CANT_PLAY);
         else next();
-      }}
-    />
-  );
+      }
+    })();
+    return () => {
+      alive = false;
+      playing?.stop();
+    };
+  }, [at]);
+
+  return null;
 }
 
 /** Lobby row: the host sets the room's YouTube playlist (private rooms only); everyone else sees it. */
