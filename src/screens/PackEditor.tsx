@@ -14,6 +14,7 @@ interface Draft {
   name: string;
   description: string;
   isPublic: boolean;
+  nsfw?: boolean;
   prompts: { text: string; pick: number }[];
   responses: string[];
 }
@@ -35,7 +36,7 @@ export function PackEditor() {
     Promise.all([api.getPack(id), api.listPacks("mine")])
       .then(([p, mine]) => {
         const meta = mine.find((m) => m.id === id);
-        setDraft({ name: p.name, description: p.description, isPublic: meta?.isPublic ?? false, prompts: p.prompts, responses: p.responses });
+        setDraft({ name: p.name, description: p.description, isPublic: meta?.isPublic ?? false, nsfw: !!(p.nsfw ?? meta?.nsfw), prompts: p.prompts, responses: p.responses });
       })
       .catch((e) => {
         ui.showToast(errorMessage(e));
@@ -109,6 +110,17 @@ export function PackEditor() {
               options={[
                 { value: "private", label: "Private" },
                 { value: "public", label: "Public" },
+              ]}
+            />
+          </div>
+          <div className="field">
+            <span>18+</span>
+            <Seg
+              value={draft.nsfw ? "yes" : "no"}
+              onChange={(v) => update({ nsfw: v === "yes" })}
+              options={[
+                { value: "no", label: "Everyone" },
+                { value: "yes", label: "18+ only" },
               ]}
             />
           </div>

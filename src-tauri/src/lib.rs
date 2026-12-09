@@ -23,6 +23,11 @@ pub fn run() {
 
     builder
         .setup(|app| {
+            #[cfg(desktop)]
+            {
+                use tauri::Manager;
+                app.state::<discord::Discord>().attach(app.handle().clone());
+            }
             #[cfg(target_os = "linux")]
             linux_audio(app)?;
             #[cfg(not(target_os = "linux"))]

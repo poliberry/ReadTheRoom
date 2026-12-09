@@ -84,6 +84,7 @@ export function Rooms() {
                         {r.code}
                       </div>
                     </div>
+                    {r.nsfw && <span className="tag nsfw">18+</span>}
                     {r.status === "lobby" ? <span className="tag mustard">In lobby</span> : <span className="tag accent">Playing</span>}
                   </div>
                   <div className="muted" style={{ fontSize: 13, fontWeight: 650, minHeight: 18 }}>

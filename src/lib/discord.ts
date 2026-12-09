@@ -1,6 +1,8 @@
 // Discord Rich Presence (desktop builds with a Discord application ID).
 // Shows what you're doing ("Playing vs bots", "Judging round 4", "In the lobby 3/8"), with
-// an elapsed timer for the current game. Never shares room codes or other players' names.
+// an elapsed timer for the current game. Never shows room codes or other players' names.
+// In an online room (with "Discord join button" on), the room code is set as Discord's join
+// secret: Discord shows friends a "Join" button and hands the code only to the game of whoever clicks it.
 import { create } from "zustand";
 import { useGame } from "../game/store";
 import { useSettings } from "./settings";
@@ -26,6 +28,8 @@ interface Presence {
   smallImage?: string;
   smallText?: string;
   button?: [string, string];
+  partyId?: string;
+  joinSecret?: string;
 }
 
 /** available: this build has a Discord application ID compiled in. */
@@ -42,7 +46,7 @@ const sessionStart = now();
 let gameStart: number | null = null;
 
 function current(): Presence | null {
-  const { ctl, view, meId } = useGame.getState();
+  const { ctl, view, meId, room } = useGame.getState();
   const base = { largeImage: LOGO, largeText: "Read The Room", button: ["Get the game", DOWNLOAD] as [string, string] };
 
   if (!ctl || !view) {
@@ -56,11 +60,15 @@ function current(): Presence | null {
   const humans = view.players.length;
   const party: [number, number] | undefined = online ? [humans, view.settings.maxPlayers] : undefined;
   const where = online ? "Online" : "Vs bots";
+  const joinable =
+    online && room && useSettings.getState().discordJoin && view.players.length < view.settings.maxPlayers
+      ? { partyId: room.id, joinSecret: room.code }
+      : {};
   const me = view.players.find((p) => p.id === meId);
 
   if (view.phase === "lobby") {
     gameStart = null;
-    return { ...base, ...badge("lobby", "In the lobby"), details: "In the lobby", state: online ? "Waiting for players" : "Setting up a game", party, start: sessionStart };
+    return { ...base, ...badge("lobby", "In the lobby"), ...joinable, details: "In the lobby", state: online ? "Waiting for players" : "Setting up a game", party, start: sessionStart };
   }
 
   gameStart ??= now();
@@ -71,13 +79,14 @@ function current(): Presence | null {
     const place = ranked.findIndex((p) => p.id === meId) + 1;
     const state = view.gameWinnerId === meId ? "Won the game" : place > 0 ? `Finished ${ordinal(place)}` : "Game over";
     const won = view.gameWinnerId === meId;
-    return { ...base, ...(won ? badge("winner", "Winner") : {}), details: `${where} · Game over`, state, party, start: gameStart };
+    return { ...base, ...(won ? badge("winner", "Winner") : {}), ...joinable, details: `${where} · Game over`, state, party, start: gameStart };
   }
 
   const judging = view.czarId === meId;
   return {
     ...base,
     ...(judging ? badge("judging", "Judging") : online ? badge("playing", "Playing online") : badge("bots", "Playing vs bots")),
+    ...joinable,
     details: `${where} · Round ${view.round}`,
     state: judging ? "Judging" : score,
     party,
@@ -107,6 +116,8 @@ async function push() {
       smallImage: p.smallImage ?? null,
       smallText: p.smallText ?? null,
       button: p.button ?? null,
+      partyId: p.partyId ?? null,
+      joinSecret: p.joinSecret ?? null,
     },
   }).catch(() => {});
 }
@@ -126,4 +137,10 @@ export async function initDiscord() {
   useUI.subscribe(schedule);
   useSettings.subscribe(schedule);
   push();
+  // a friend's "Join" on Discord: their room code arrives here, and the app joins it once signed in
+  const { listen } = await import("@tauri-apps/api/event");
+  await listen<string>("discord-join", (e) => {
+    const code = String(e.payload ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (code) useUI.setState({ joinCode: code });
+  });
 }

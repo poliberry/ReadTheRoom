@@ -1,7 +1,16 @@
 import type { BotPlan, BotWork } from "../../shared/bots";
+import type { Stats } from "../../shared/achievements";
 import type { GameSettings, PackData, PackSummary, PublicView, ResponseCard, RoomInfo } from "../../shared/types";
 
 export const API_URL = (import.meta.env.VITE_API_URL || "https://br-dry-rain-be5eamp4-api.compute.c-9.us-east-2.aws.neon.tech").replace(/\/$/, "");
+
+/** The web version of the game: where audience and Discord links point. */
+export const WEB_URL = "https://poliberry.github.io/ReadTheRoom/";
+/** Link for watching a room from a phone (audience mode). */
+export const watchLink = (code: string) => {
+  const here = typeof location !== "undefined" && /^https?:$/.test(location.protocol) && !/tauri/.test(location.host) ? location.origin + location.pathname : WEB_URL;
+  return `${here}?watch=${encodeURIComponent(code)}`;
+};
 
 export class ApiError extends Error {
   constructor(
@@ -35,13 +44,34 @@ export interface Me {
   gamesPlayed: number;
   gamesWon: number;
   roundsWon: number;
+  stats?: Stats;
   roomId: string | null;
+}
+
+export interface HallEntry {
+  id: string;
+  prompt: string;
+  answers: string[];
+  winnerId: string | null;
+  winnerName: string;
+  judgeName: string;
+  favourites: number;
+  reactions: number;
+  crowd: number;
+  nsfw: boolean;
+  at: string;
+}
+
+export interface WatchSnapshot {
+  room: { id: string; code: string };
+  view: PublicView;
 }
 
 export interface PackInput {
   name: string;
   description: string;
   isPublic: boolean;
+  nsfw?: boolean;
   prompts: { text: string; pick: number }[];
   responses: string[];
 }
@@ -55,8 +85,8 @@ export function setTokenProvider(p: TokenProvider) {
   tokenProvider = p;
 }
 
-async function request<T>(path: string, opts: { method?: string; body?: unknown; auth?: boolean } = {}): Promise<T> {
-  const headers: Record<string, string> = {};
+async function request<T>(path: string, opts: { method?: string; body?: unknown; auth?: boolean; headers?: Record<string, string> } = {}): Promise<T> {
+  const headers: Record<string, string> = { ...opts.headers };
   if (opts.body !== undefined) headers["content-type"] = "application/json";
   if (opts.auth !== false) {
     const t = await tokenProvider();
@@ -121,6 +151,18 @@ export const api = {
   live: (id: string) => post<{ sealed: unknown }>(`/rooms/${id}/live`),
   action: (id: string, action: string, body?: unknown) => post<Snapshot>(`/rooms/${id}/${action}`, body),
   leave: (id: string) => post(`/rooms/${id}/leave`),
+
+  reportPack: (id: string, reason = "") => post(`/packs/${encodeURIComponent(id)}/report`, { reason }),
+  hall: (scope: "week" | "all" | "me" | "room", opts: { room?: string; nsfw?: boolean } = {}) =>
+    request<HallEntry[]>(`/hall?scope=${scope}${opts.room ? `&room=${opts.room}` : ""}${opts.nsfw ? "&nsfw=1" : ""}`, { auth: scope === "me" || scope === "room" }),
+  reportHall: (id: string, reason = "") => post(`/hall/${id}/report`, { reason }),
+
+  // audience: no account needed, a per-room credential instead
+  watch: (code: string) => request<WatchSnapshot & { roomId: string; audienceId: string; token: string }>("/watch", { method: "POST", body: { code }, auth: false }),
+  watchView: (id: string, cred: string) => request<WatchSnapshot>(`/watch/${id}`, { auth: false, headers: { "x-audience": cred } }),
+  watchVote: (id: string, cred: string, index: number) =>
+    request<WatchSnapshot>(`/watch/${id}/vote`, { method: "POST", body: { index }, auth: false, headers: { "x-audience": cred } }),
+  watchLive: (id: string, cred: string) => request<{ sealed: unknown }>(`/watch/${id}/live`, { method: "POST", body: {}, auth: false, headers: { "x-audience": cred } }),
 };
 
 /** Full URL for a player photo: API paths (/photos/...) get the API host; data: URLs pass through. */

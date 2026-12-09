@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { api } from "./lib/api";
 import { useGame } from "./game/store";
 import { bootstrapAuth, useAuth } from "./lib/auth";
 import { applyStoredSettings } from "./lib/settings";
-import { useUI } from "./lib/ui";
+import { clearLinkCodes, errorMessage, useUI } from "./lib/ui";
+import { enterOnlineRoom } from "./game/online";
 import { initUpdates } from "./lib/updater";
 import { initDiscord } from "./lib/discord";
 import { UpdateNotice } from "./ui/UpdateNotice";
@@ -22,6 +23,7 @@ import { NopeOverlay } from "./ui/Nope";
 // The game table (three.js scene) and the pack editor load when first needed.
 const Game = lazy(() => import("./screens/Game").then((m) => ({ default: m.Game })));
 const PackEditor = lazy(() => import("./screens/PackEditor").then((m) => ({ default: m.PackEditor })));
+const Watch = lazy(() => import("./screens/Watch").then((m) => ({ default: m.Watch })));
 // Start fetching the table as soon as the menus are up, so starting a game is instant.
 const preloadGame = () => import("./screens/Game");
 
@@ -33,6 +35,37 @@ export default function App() {
   const screen = useUI((s) => s.screen);
   const toast = useUI((s) => s.toast);
   const showToast = useUI((s) => s.showToast);
+  const watchCode = useUI((s) => s.watchCode);
+  const joinCode = useUI((s) => s.joinCode);
+  const meId = useAuth((s) => s.me?.id);
+  const rejoinRoom = useAuth((s) => s.me?.roomId);
+
+  // ?join=CODE links and Discord invites: join once signed in
+  useEffect(() => {
+    if (!joinCode || status === "loading") return;
+    useUI.setState({ joinCode: null });
+    clearLinkCodes();
+    if (status !== "signedIn" || !meId) return showToast("Sign in to join that game.");
+    api
+      .joinRoom(joinCode)
+      .then((snap) => enterOnlineRoom(snap, meId))
+      .catch((e) => showToast(errorMessage(e)));
+  }, [joinCode, status, meId]);
+
+  // Back after a crash or a lost connection: go straight back into a game that's still running.
+  const rejoined = useRef(false);
+  useEffect(() => {
+    if (rejoined.current || !rejoinRoom || !meId || inGame || joinCode || watchCode) return;
+    rejoined.current = true;
+    api
+      .room(rejoinRoom)
+      .then((snap) => {
+        if (snap.view.phase === "lobby" || snap.view.phase === "gameOver" || useGame.getState().ctl) return;
+        enterOnlineRoom(snap, meId);
+        showToast("Welcome back. You're in your game again.");
+      })
+      .catch(() => {});
+  }, [rejoinRoom, meId]);
 
   useEffect(() => {
     applyStoredSettings();
@@ -71,6 +104,27 @@ export default function App() {
       useGame.setState({ error: null });
     }
   }, [gameError]);
+
+  if (watchCode)
+    return (
+      <>
+        <Suspense fallback={<div className="screen center"><Spinner /></div>}>
+          <Watch
+            code={watchCode}
+            onExit={() => {
+              clearLinkCodes();
+              useUI.setState({ watchCode: null });
+            }}
+          />
+        </Suspense>
+        {toast && (
+          <div className="toast" key={toast} onClick={() => useUI.setState({ toast: null })}>
+            <span className="bar" />
+            {toast}
+          </div>
+        )}
+      </>
+    );
 
   let content;
   if (status === "loading")

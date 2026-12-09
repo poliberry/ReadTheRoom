@@ -13,7 +13,17 @@ export type BotWork =
   | { kind: "judge"; key: string; judge: string; prompt: { text: string; pick: number }; entries: string[][] }
   | { kind: "choose"; key: string; judge: string; prompts: { text: string; pick: number }[] };
 
-export type BotPlan = { plays?: Record<string, string[]>; index?: number };
+export type BotPlan = {
+  plays?: Record<string, string[]>;
+  index?: number;
+  /** play: what each bot says if its card wins (bot id -> line) */
+  quips?: Record<string, string>;
+  /** judge: what the judge says about the winner */
+  quip?: string;
+};
+
+/** Longest line a bot may say in chat. */
+export const QUIP_MAX = 90;
 
 /** Limits for anything sent to the model (also enforced by the public endpoint). */
 export const BRAIN_LIMITS = { bots: 8, hand: 14, entries: 12, prompts: 5, text: 240 };
@@ -54,10 +64,12 @@ export function brainMessages(w: BotWork): { role: "system" | "user"; content: s
       b.hand.forEach((c, j) => lines.push(`  ${j + 1}) ${clip(c.text)}`));
     });
     const example = Object.fromEntries(w.bots.map((_, i) => [`B${i + 1}`, w.prompt.pick === 1 ? [1] : Array.from({ length: w.prompt.pick }, (_, k) => k + 1)]));
+    const quips = Object.fromEntries(w.bots.map((_, i) => [`B${i + 1}`, "<short line>"]));
     lines.push(
       "",
       `For each player, pick ${w.prompt.pick === 1 ? "the one card" : `exactly ${w.prompt.pick} different cards, in blank order,`} from their own hand that makes the funniest completed card, in their own style. Players should not all go for the same joke.`,
-      `Answer as JSON mapping player to card numbers, e.g. ${JSON.stringify(example)}`,
+      `Also write, for each player, one short in-character line (under 12 words, no hashtags) they'd say in the chat if their card wins.`,
+      `Answer as JSON mapping player to card numbers, plus "quips", e.g. ${JSON.stringify({ ...example, quips })}`,
     );
     user = lines.join("\n");
   } else if (w.kind === "judge") {
@@ -67,7 +79,8 @@ export function brainMessages(w: BotWork): { role: "system" | "user"; content: s
       "Completed cards:",
       ...w.entries.map((e, i) => `${i + 1}) ${clip(fill(w.prompt.text, e))}`),
       "",
-      'Pick the funniest one, by your own taste. Answer as JSON: {"pick": <number>}',
+      "Pick the funniest one, by your own taste, and write one short in-character line (under 12 words) about your pick for the chat.",
+      'Answer as JSON: {"pick": <number>, "quip": "<short line>"}',
     ].join("\n");
   } else {
     user = [
@@ -110,6 +123,19 @@ const asIndex = (v: unknown, n: number) => {
   return i >= 1 && i <= n ? i - 1 : null;
 };
 
+/** A chat line from the model: one line, no markup, not too long. */
+export function cleanQuip(v: unknown): string | undefined {
+  if (typeof v !== "string" || /short line/i.test(v)) return undefined;
+  const t = v
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/[<>`*_#]/g, "")
+    .replace(/^["'\s]+|["'\s]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (t.length < 2) return undefined;
+  return t.length > QUIP_MAX ? t.slice(0, QUIP_MAX - 1).trimEnd() + "…" : t;
+}
+
 /** Turn a model reply into a plan, keeping only valid choices. Returns null if nothing usable. */
 export function parseBrainReply(w: BotWork, text: string): BotPlan | null {
   const data = extractJson(text) as Record<string, unknown> | null;
@@ -126,11 +152,20 @@ export function parseBrainReply(w: BotWork, text: string): BotPlan | null {
       }
       if (ids.length === w.prompt.pick) plays[b.id] = ids;
     });
-    return Object.keys(plays).length ? { plays } : null;
+    if (!Object.keys(plays).length) return null;
+    const raw = (data.quips ?? {}) as Record<string, unknown>;
+    const quips: Record<string, string> = {};
+    w.bots.forEach((b, i) => {
+      const q = cleanQuip(raw && typeof raw === "object" ? (raw[`B${i + 1}`] ?? raw[b.name]) : undefined);
+      if (q && plays[b.id]) quips[b.id] = q;
+    });
+    return Object.keys(quips).length ? { plays, quips } : { plays };
   }
   const n = w.kind === "judge" ? w.entries.length : w.prompts.length;
   const index = asIndex(data.pick ?? data.index ?? data.choice, n);
-  return index == null ? null : { index };
+  if (index == null) return null;
+  const quip = w.kind === "judge" ? cleanQuip(data.quip) : undefined;
+  return quip ? { index, quip } : { index };
 }
 
 /** Validate a request from an untrusted client (the public endpoint for offline games). */

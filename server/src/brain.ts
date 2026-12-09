@@ -63,7 +63,7 @@ export async function think(work: BotWork): Promise<BotPlan | null> {
         model: model(),
         messages: brainMessages(work),
         temperature: 0.9,
-        max_tokens: 400,
+        max_tokens: 600,
         reasoning: { enabled: false }, // thinking makes free models take 5-90s; without it they answer in ~1s
         provider: { max_price: { prompt: 0, completion: 0 }, allow_fallbacks: true },
       }),

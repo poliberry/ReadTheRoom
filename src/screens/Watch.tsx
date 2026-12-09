@@ -1,0 +1,240 @@
+// Audience mode: watch a room from a phone (no account, no seat) and vote for the answer you like.
+// The audience's favourite earns its player a bonus Card Point.
+import { useEffect, useRef, useState } from "react";
+import type { SealedLiveQuery } from "@neon/realtime/client";
+import type { PublicView } from "../../shared/types";
+import { realtimeClient } from "../game/online";
+import { api, ApiError, type WatchSnapshot } from "../lib/api";
+import { errorMessage, useUI } from "../lib/ui";
+import { Avatar, Spinner, Wordmark } from "../ui/common";
+import { Icon } from "../ui/icons";
+import { ChatLog, ShareButton } from "../ui/TableExtras";
+
+type Cred = { roomId: string; token: string };
+const credKey = (code: string) => `rtr.watch.${code.toUpperCase()}`;
+
+function fill(prompt: string, answers: string[]) {
+  const clean = answers.map((a) => a.replace(/\.$/, ""));
+  if (!prompt.includes("_")) return `${prompt} ${answers.join(" / ")}`;
+  let i = 0;
+  return prompt.replace(/_+/g, () => clean[i++] ?? "____");
+}
+
+export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
+  const [snap, setSnap] = useState<WatchSnapshot | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [live, setLive] = useState(false);
+  const [vote, setVote] = useState<{ round: number; index: number } | null>(null);
+  const cred = useRef<Cred | null>(null);
+  const liveRef = useRef(false);
+  const ui = useUI();
+
+  const apply = (s: WatchSnapshot) => setSnap((cur) => (cur && cur.view.version > s.view.version ? cur : s));
+
+  useEffect(() => {
+    let alive = true;
+    let poll = 0;
+    let renew = 0;
+    let unsub: (() => void) | null = null;
+    const join = async () => {
+      const saved = sessionStorage.getItem(credKey(code));
+      if (saved) {
+        try {
+          const c = JSON.parse(saved) as Cred;
+          const s = await api.watchView(c.roomId, c.token);
+          cred.current = c;
+          return s;
+        } catch {
+          sessionStorage.removeItem(credKey(code));
+        }
+      }
+      const w = await api.watch(code);
+      cred.current = { roomId: w.roomId, token: w.token };
+      sessionStorage.setItem(credKey(code), JSON.stringify(cred.current));
+      return w;
+    };
+    (async () => {
+      try {
+        const first = await join();
+        if (!alive) return;
+        apply(first);
+        const c = cred.current!;
+        poll = window.setInterval(() => {
+          if (liveRef.current) return;
+          api
+            .watchView(c.roomId, c.token)
+            .then((s) => alive && apply(s))
+            .catch((e) => {
+              if (e instanceof ApiError && (e.status === 404 || e.status === 401)) setErr(e.message);
+            });
+        }, 2500);
+        // live updates, when the server has them
+        const client = await realtimeClient();
+        const { sealed } = await api.watchLive(c.roomId, c.token);
+        if (!client || !sealed || !alive) return;
+        const sub = client.subscribe(sealed as SealedLiveQuery<{ version: number; view: PublicView }>);
+        const off = sub.onChange((st) => {
+          liveRef.current = st.status === "live";
+          setLive(st.status === "live");
+          const row = st.status === "live" ? st.data?.[0] : undefined;
+          if (row) apply({ room: { id: c.roomId, code }, view: row.view });
+        });
+        renew = window.setInterval(async () => {
+          try {
+            const { sealed: next } = await api.watchLive(c.roomId, c.token);
+            if (next) await sub.renew(next as SealedLiveQuery<{ version: number; view: PublicView }>);
+          } catch {
+            liveRef.current = false;
+          }
+        }, 40_000);
+        unsub = () => (off(), sub.unsubscribe());
+      } catch (e) {
+        if (alive) setErr(errorMessage(e));
+      }
+    })();
+    return () => {
+      alive = false;
+      window.clearInterval(poll);
+      window.clearInterval(renew);
+      unsub?.();
+    };
+  }, [code]);
+
+  if (err)
+    return (
+      <div className="screen center col watch" style={{ gap: 20, padding: 24 }}>
+        <Wordmark size={64} />
+        <div className="paper" style={{ padding: 22, maxWidth: 420, textAlign: "center", fontWeight: 700 }}>
+          {err}
+        </div>
+        <button className="btn" onClick={onExit}>
+          Back to the game
+        </button>
+      </div>
+    );
+  if (!snap)
+    return (
+      <div className="screen center col watch" style={{ gap: 30 }}>
+        <Wordmark size={64} />
+        <Spinner />
+      </div>
+    );
+
+  const v = snap.view;
+  const judge = v.players.find((p) => p.id === v.czarId);
+  const myVote = vote && vote.round === v.round ? vote.index : null;
+  const sendVote = async (index: number) => {
+    if (v.phase !== "judging" || !cred.current) return;
+    setVote(myVote === index ? null : { round: v.round, index });
+    try {
+      apply(await api.watchVote(cred.current.roomId, cred.current.token, index));
+    } catch (e) {
+      ui.showToast(errorMessage(e));
+    }
+  };
+  const ranked = [...v.players].sort((a, b) => b.score - a.score);
+  const winner = v.players.find((p) => p.id === v.roundWinnerId);
+  let headline = "";
+  if (v.phase === "lobby") headline = "Waiting for the game to start";
+  else if (v.phase === "choosing") headline = `${judge?.name ?? "The judge"} is picking a prompt`;
+  else if (v.phase === "submitting") headline = `Players are answering · ${v.players.filter((p) => p.submitted).length}/${v.players.filter((p) => !p.waiting).length - 1}`;
+  else if (v.phase === "judging") headline = "Vote for your favourite!";
+  else if (v.phase === "reveal") headline = `${winner?.name ?? "Someone"} wins the round`;
+  else headline = `${v.players.find((p) => p.id === v.gameWinnerId)?.name ?? "Someone"} wins the game!`;
+
+  return (
+    <div className="screen watch">
+      <div className="watch-top">
+        <button className="icon-btn" title="Leave" onClick={onExit}>
+          <Icon name="close" />
+        </button>
+        <div className="grow">
+          <div className="eyebrow" style={{ color: "var(--muted-2)" }}>
+            Audience · room {snap.room.code}
+          </div>
+          <div className="watch-head">{headline}</div>
+        </div>
+        <span className={`tag ghost ${live ? "live" : ""}`}>{live ? "Live" : "Syncing"}</span>
+      </div>
+
+      <div className="watch-scores">
+        {ranked.map((p) => (
+          <div key={p.id} className={`watch-score ${p.id === v.czarId && v.phase !== "gameOver" ? "judge" : ""}`}>
+            <Avatar index={p.avatar} name={p.name} photo={p.photo} size={26} bot={p.isBot} />
+            <span className="nm">{p.name}</span>
+            <b className="num">{p.score}</b>
+          </div>
+        ))}
+      </div>
+
+      <div className="watch-body">
+        {v.prompt && v.phase !== "gameOver" && (
+          <div className="watch-prompt">
+            {v.phase === "reveal" && v.winningIndex != null ? fill(v.prompt.text, (v.submissions[v.winningIndex]?.cards ?? []).map((c) => c.text)) : v.prompt.text.replace(/_+/g, "_____")}
+            <span className="pk">Pick {v.prompt.pick}</span>
+          </div>
+        )}
+        {(v.phase === "judging" || v.phase === "reveal") && (
+          <>
+            {v.phase === "judging" && (
+              <p className="watch-hint">Tap the answer you like best. The audience's favourite earns its player a bonus Card Point.</p>
+            )}
+            <div className="watch-answers">
+              {v.submissions.map((sub) => {
+                const won = v.phase === "reveal" && sub.index === v.winningIndex;
+                const author = sub.playerId ? v.players.find((p) => p.id === sub.playerId) : undefined;
+                return (
+                  <button
+                    key={sub.index}
+                    className={`watch-answer ${myVote === sub.index ? "voted" : ""} ${won ? "won" : ""} ${v.phase === "reveal" && !won ? "dim" : ""}`}
+                    disabled={v.phase !== "judging"}
+                    onClick={() => sendVote(sub.index)}
+                  >
+                    <span className="txt">{(sub.cards ?? []).map((c) => c.text).join(" / ")}</span>
+                    <span className="meta">
+                      {author && <span>{author.name}</span>}
+                      {(sub.crowd ?? 0) > 0 && (
+                        <span>
+                          <Icon name="eye" size={12} /> {sub.crowd}
+                        </span>
+                      )}
+                      {myVote === sub.index && <span className="tag accent">Your vote</span>}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {v.phase === "reveal" && v.winningIndex != null && v.prompt && (
+              <ShareButton
+                className="btn"
+                round={{ prompt: v.prompt.text, answers: (v.submissions[v.winningIndex]?.cards ?? []).map((c) => c.text), winnerName: winner?.name ?? "Someone", judgeName: judge?.name }}
+              />
+            )}
+          </>
+        )}
+        {v.phase === "gameOver" && (
+          <div className="col" style={{ gap: 8 }}>
+            {(v.history ?? [])
+              .slice()
+              .sort((a, b) => b.favourites * 3 + b.reactions + b.crowd * 2 - (a.favourites * 3 + a.reactions + a.crowd * 2))
+              .slice(0, 3)
+              .map((h) => (
+                <div key={h.round} className="watch-prompt small">
+                  {fill(h.prompt, h.answers)}
+                  <span className="pk">{h.winnerName}</span>
+                </div>
+              ))}
+          </div>
+        )}
+        {v.chat && v.chat.length > 0 && (
+          <div className="paper watch-chat">
+            <div className="eyebrow" style={{ marginBottom: 6 }}>
+              Table chat
+            </div>
+            <ChatLog chat={v.chat} players={v.players} meId="" compact />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

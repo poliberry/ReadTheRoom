@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import { api, ApiError, clearCache, setTokenProvider, type Me } from "./api";
+import { ACHIEVEMENTS, unlocked } from "../../shared/achievements";
+import { useUI } from "./ui";
 
 const SESSION_KEY = "rtr.session";
 const GUEST_KEY = "rtr.guest";
@@ -110,6 +112,7 @@ export const useAuth = create<AuthState>((set, get) => ({
   async refreshMe() {
     const me = await api.me();
     set({ me, status: "signedIn" });
+    announceAchievements(me);
   },
 
   async updateProfile(patch) {
@@ -184,4 +187,23 @@ export async function adjustCardPoints(delta: number) {
 export function displayAvatar() {
   const s = useAuth.getState();
   return s.me?.avatar ?? s.guest.avatar ?? 0;
+}
+
+/** Toast achievements unlocked since this device last saw the profile (silent the first time). */
+function announceAchievements(me: Me) {
+  if (!me.stats) return;
+  const key = `rtr.achievements.${me.id}`;
+  const have = unlocked(me.stats).map((a) => a.id);
+  const seen = localStorage.getItem(key);
+  localStorage.setItem(key, JSON.stringify(have));
+  if (seen === null) return;
+  let before: string[] = [];
+  try {
+    before = JSON.parse(seen);
+  } catch {
+    /* start over */
+  }
+  const fresh = ACHIEVEMENTS.filter((a) => have.includes(a.id) && !before.includes(a.id));
+  if (fresh.length)
+    setTimeout(() => useUI.getState().showToast(`${fresh[0].icon} Achievement unlocked: ${fresh.map((a) => a.name).join(", ")}`), 1200);
 }

@@ -1,3 +1,4 @@
+import { ReportModal } from "../ui/TableExtras";
 import { useEffect, useState } from "react";
 import type { PackData, PackSummary } from "../../shared/types";
 import { api, cachedPacks } from "../lib/api";
@@ -147,6 +148,8 @@ export function Packs() {
 
 function PackPreview({ pack, onClose, mine }: { pack: PackSummary; onClose: () => void; mine: boolean }) {
   const ui = useUI();
+  const signedIn = useAuth((a) => a.status === "signedIn");
+  const [reporting, setReporting] = useState(false);
   const [data, setData] = useState<PackData | null>(null);
   const [side, setSide] = useState<"prompts" | "answers">("prompts");
   useEffect(() => {
@@ -195,6 +198,12 @@ function PackPreview({ pack, onClose, mine }: { pack: PackSummary; onClose: () =
         </div>
       )}
       <div className="row" style={{ marginTop: 18, justifyContent: "flex-end" }}>
+        {!mine && !pack.isOfficial && signedIn && (
+          <button className="btn sm" onClick={() => setReporting(true)} title="Report this pack">
+            <Icon name="flag" size={15} /> Report
+          </button>
+        )}
+        <div className="grow" />
         {mine && (
           <button className="btn" onClick={() => (onClose(), ui.editPack(pack.id))}>
             <Icon name="edit" size={18} />
@@ -205,6 +214,7 @@ function PackPreview({ pack, onClose, mine }: { pack: PackSummary; onClose: () =
           Close
         </button>
       </div>
+      {reporting && <ReportModal what={pack.name} onClose={() => setReporting(false)} onReport={(reason) => api.reportPack(pack.id, reason).then(() => {})} />}
     </Modal>
   );
 }

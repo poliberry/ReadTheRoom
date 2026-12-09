@@ -126,6 +126,9 @@ export function Home() {
             <button className="link" style={{ color: "var(--paper)" }} onClick={() => ui.go("packs")}>
               Card packs
             </button>
+            <button className="link" style={{ color: "var(--paper)" }} onClick={() => ui.open("hall")}>
+              Hall of fame
+            </button>
             {!online && (
               <button className="link" onClick={() => auth.signOut()}>
                 Sign in
@@ -221,6 +224,16 @@ function JoinModal({ onClose, onJoined }: { onClose: () => void; onJoined: (s: S
         <div className="row" style={{ justifyContent: "flex-end" }}>
           <button type="button" className="btn" onClick={onClose}>
             Cancel
+          </button>
+          <div className="grow" />
+          <button
+            type="button"
+            className="btn"
+            disabled={code.length < 5}
+            title="Watch without a seat, and vote for your favourite answers"
+            onClick={() => (onClose(), useUI.setState({ watchCode: code }))}
+          >
+            <Icon name="eye" size={16} /> Watch
           </button>
           <button className="btn primary" disabled={busy || code.length < 5}>
             {busy ? "Joining…" : "Join"}

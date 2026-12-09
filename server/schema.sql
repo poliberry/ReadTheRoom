@@ -104,3 +104,63 @@ CREATE TABLE IF NOT EXISTS private.settings (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 REVOKE ALL ON private.settings FROM PUBLIC;
+
+-- v0.5.0 ---------------------------------------------------------------------------------
+-- Profile stats (achievements are worked out from these).
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS favs_received int NOT NULL DEFAULT 0;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS favs_given int NOT NULL DEFAULT 0;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS backed_winners int NOT NULL DEFAULT 0;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS reactions_received int NOT NULL DEFAULT 0;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS crowd_wins int NOT NULL DEFAULT 0;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS cards_written int NOT NULL DEFAULT 0;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS purchases int NOT NULL DEFAULT 0;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS play_ms bigint NOT NULL DEFAULT 0;
+
+-- 18+ packs (off by default in public rooms), and packs hidden after enough reports.
+ALTER TABLE packs ADD COLUMN IF NOT EXISTS nsfw boolean NOT NULL DEFAULT false;
+ALTER TABLE packs ADD COLUMN IF NOT EXISTS hidden boolean NOT NULL DEFAULT false;
+ALTER TABLE rooms ADD COLUMN IF NOT EXISTS nsfw boolean NOT NULL DEFAULT false;
+
+-- Audience: people watching a room by link, without a seat. Live-queried (sealed per audience id).
+CREATE TABLE IF NOT EXISTS room_audience (
+  room_id uuid NOT NULL REFERENCES rooms (id) ON DELETE CASCADE,
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  token_hash text NOT NULL,
+  joined_at timestamptz NOT NULL DEFAULT now(),
+  last_seen timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (room_id, id)
+);
+
+-- Winning rounds, for the hall of fame. Kept after the room is gone.
+CREATE TABLE IF NOT EXISTS hall_of_fame (
+  id bigserial PRIMARY KEY,
+  room_id uuid NOT NULL,
+  round int NOT NULL,
+  prompt text NOT NULL,
+  answers text[] NOT NULL,
+  winner_id uuid, -- null for bots
+  winner_name text NOT NULL,
+  judge_name text NOT NULL,
+  favourites int NOT NULL DEFAULT 0,
+  reactions int NOT NULL DEFAULT 0,
+  crowd int NOT NULL DEFAULT 0,
+  nsfw boolean NOT NULL DEFAULT false,
+  hidden boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (room_id, round, created_at)
+);
+CREATE INDEX IF NOT EXISTS hall_rank_idx ON hall_of_fame (created_at DESC);
+CREATE INDEX IF NOT EXISTS hall_winner_idx ON hall_of_fame (winner_id);
+CREATE INDEX IF NOT EXISTS hall_room_idx ON hall_of_fame (room_id);
+
+-- Reports of player-written content: custom cards, packs, hall of fame entries.
+CREATE TABLE IF NOT EXISTS reports (
+  id bigserial PRIMARY KEY,
+  kind text NOT NULL CHECK (kind IN ('card', 'pack', 'hall')),
+  target text NOT NULL, -- card text, pack id, or hall of fame id
+  room_id uuid,
+  reporter uuid NOT NULL,
+  reason text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (kind, target, reporter)
+);

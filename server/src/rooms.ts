@@ -5,7 +5,8 @@ import { waitUntil } from "@neon/functions";
 import type { BotWork } from "../../shared/bots";
 import { brainEnabled, think } from "./brain";
 import * as engine from "../../shared/engine";
-import type { GameSettings, GameState, PackData, PublicView, ResponseCard, RoomInfo } from "../../shared/types";
+import type { GameSettings, GameState, PackData, PublicView, Purchase, ResponseCard, RoomInfo, Tally } from "../../shared/types";
+import { createHash, randomBytes } from "node:crypto";
 import { loadPackData, pool, tx } from "./db";
 import { photoPath } from "./photos";
 import type { AuthUser } from "./auth";
@@ -86,20 +87,89 @@ async function persist(c: pg.PoolClient, roomId: string, s: GameState) {
       hostIsHuman(s) ? s.hostId : null,
       s.settings.maxPlayers,
       JSON.stringify(view),
-      JSON.stringify(humans.map((p) => ({ id: p.id, cards: s.hands[p.id] ?? [], submitted: s.submissions[p.id] ?? [] }))),
+      JSON.stringify(humans.map((p) => ({ id: p.id, cards: s.hands[p.id] ?? [], submitted: engine.playedBy(s, p.id) }))),
     ],
   );
 }
 
 async function recordGameOver(c: pg.PoolClient, s: GameState) {
   const humans = s.players.filter((p) => !p.isBot);
-  for (const p of humans) {
-    await c.query(
-      `UPDATE profiles SET games_played = games_played + 1, games_won = games_won + $2,
-         rounds_won = rounds_won + $3, updated_at = now() WHERE user_id = $1`,
-      [p.id, p.id === s.gameWinnerId ? 1 : 0, p.score],
-    );
+  await c.query(
+    `UPDATE profiles SET games_played = games_played + 1, games_won = games_won + (user_id IS NOT DISTINCT FROM $2::uuid)::int, updated_at = now()
+     WHERE user_id = ANY($1::uuid[])`,
+    [humans.map((p) => p.id), s.gameWinnerId && humans.some((p) => p.id === s.gameWinnerId) ? s.gameWinnerId : null],
+  );
+}
+
+/** Profile columns for each per-game count (see Tally). */
+const STAT_COLUMNS: Record<keyof Tally, string> = {
+  roundsWon: "rounds_won",
+  favsReceived: "favs_received",
+  favsGiven: "favs_given",
+  backed: "backed_winners",
+  reactionsReceived: "reactions_received",
+  crowdWins: "crowd_wins",
+  cardsWritten: "cards_written",
+  purchases: "purchases",
+};
+
+type Before = { tally: Record<string, Tally>; playMs: Record<string, number>; history: number };
+const statsBefore = (s: GameState): Before => ({
+  tally: structuredClone(s.tally ?? {}),
+  playMs: Object.fromEntries(Object.entries(s.playTime ?? {}).map(([id, t]) => [id, t.ms])),
+  history: s.history?.at(-1)?.round ?? -1,
+});
+const HOUR = 3_600_000;
+
+/** Add what happened in this update to players' profile stats, and new winning rounds to the hall of fame. */
+async function recordStats(c: pg.PoolClient, roomId: string, s: GameState, before: Before, nsfw: boolean) {
+  for (const p of s.players) {
+    if (p.isBot) continue;
+    const now = s.tally?.[p.id];
+    const was = before.tally[p.id];
+    const sets: string[] = [];
+    const vals: unknown[] = [p.id];
+    if (now)
+      for (const [k, col] of Object.entries(STAT_COLUMNS) as [keyof Tally, string][]) {
+        const d = (now[k] ?? 0) - (was?.[k] ?? 0);
+        if (d > 0) sets.push(`${col} = ${col} + $${vals.push(d)}`);
+      }
+    // play time: the engine keeps the part of the hour not yet paid out, so add what grew (or wrapped)
+    const ms = s.playTime?.[p.id]?.ms;
+    const prev = before.playMs[p.id];
+    if (ms != null) {
+      const d = prev == null ? ms : ms >= prev ? ms - prev : ms + HOUR - prev;
+      if (d > 0) sets.push(`play_ms = play_ms + $${vals.push(Math.round(d))}`);
+    }
+    if (sets.length) await c.query(`UPDATE profiles SET ${sets.join(", ")} WHERE user_id = $1`, vals);
   }
+  const fresh = (s.history ?? []).filter((h) => h.round > before.history);
+  if (!fresh.length) return;
+  const human = new Set(s.players.filter((p) => !p.isBot).map((p) => p.id));
+  await c.query(
+    `INSERT INTO hall_of_fame (room_id, round, prompt, answers, winner_id, winner_name, judge_name, favourites, reactions, crowd, nsfw)
+     SELECT $1, h.round, h.prompt, h.answers, h.winner_id, h.winner_name, h.judge_name, h.favourites, h.reactions, h.crowd, $3
+     FROM jsonb_to_recordset($2::jsonb) AS h(round int, prompt text, answers text[], winner_id uuid, winner_name text,
+       judge_name text, favourites int, reactions int, crowd int)
+     ON CONFLICT DO NOTHING`,
+    [
+      roomId,
+      JSON.stringify(
+        fresh.map((h) => ({
+          round: h.round,
+          prompt: h.prompt,
+          answers: h.answers,
+          winner_id: human.has(h.winnerId) ? h.winnerId : null,
+          winner_name: h.winnerName,
+          judge_name: h.judgeName,
+          favourites: h.favourites,
+          reactions: h.reactions,
+          crowd: h.crowd,
+        })),
+      ),
+      nsfw,
+    ],
+  );
 }
 
 /**
@@ -114,13 +184,14 @@ export async function mutate(
 ): Promise<GameState> {
   let work: BotWork | null = null;
   const out = await tx(async (c) => {
-    const { rows } = await c.query("SELECT state, code, is_public FROM rooms WHERE id = $1 FOR UPDATE", [roomId]);
+    const { rows } = await c.query("SELECT state, code, is_public, nsfw FROM rooms WHERE id = $1 FOR UPDATE", [roomId]);
     if (!rows[0]) throw new HTTPException(404, { message: "That room no longer exists." });
     const s = rows[0].state as GameState;
     roomMeta.set(s, { id: roomId, code: rows[0].code, isPublic: rows[0].is_public });
     s.botTimers ??= {};
     const before = s.version;
     const prevPhase = s.phase;
+    const stats = statsBefore(s);
 
     // presence, in one round trip: mark the caller as seen, and read who has gone quiet.
     // (The SELECT sees the table as it was before the UPDATE, so the caller counts as fresh via `touched`.)
@@ -129,11 +200,17 @@ export async function mutate(
          UPDATE room_members SET last_seen = now() WHERE room_id = $1 AND user_id = $2::uuid RETURNING user_id
        )
        SELECT m.user_id::text AS id, (t.user_id IS NOT NULL) AS me,
-              (t.user_id IS NULL AND m.last_seen < now() - make_interval(secs => $3)) AS stale
+              (t.user_id IS NULL AND m.last_seen < now() - make_interval(secs => $3)) AS stale,
+              (SELECT count(*)::int FROM room_audience a WHERE a.room_id = $1 AND a.last_seen > now() - interval '60 seconds') AS audience
        FROM room_members m LEFT JOIN touched t ON t.user_id = m.user_id
        WHERE m.room_id = $1`,
       [roomId, userId, STALE_SECONDS],
     );
+    const audience = members[0]?.audience ?? s.audienceCount ?? 0;
+    if (audience !== (s.audienceCount ?? 0)) {
+      s.audienceCount = audience;
+      s.version += 1;
+    }
     if (userId) {
       const isMember = members.some((r) => r.me);
       if (opts.requireMember && !isMember) throw new HTTPException(403, { message: "You're not in this room." });
@@ -154,6 +231,7 @@ export async function mutate(
 
     if (s.version !== before) {
       await persist(c, roomId, s);
+      await recordStats(c, roomId, s, stats, !!rows[0].nsfw);
       if (prevPhase !== "gameOver" && s.phase === "gameOver") await recordGameOver(c, s);
     }
     return s;
@@ -188,7 +266,7 @@ const roomMeta = new WeakMap<GameState, { id: string; code: string; isPublic: bo
 export function snapshotOf(s: GameState, userId: string): Snapshot {
   const room = roomMeta.get(s);
   if (!room) throw new Error("snapshotOf: state was not loaded by mutate");
-  return { room, view: engine.toPublicView(s), hand: s.hands[userId] ?? [], submitted: s.submissions[userId] ?? [] };
+  return { room, view: engine.toPublicView(s), hand: s.hands[userId] ?? [], submitted: engine.playedBy(s, userId) };
 }
 
 export async function snapshot(roomId: string, userId: string): Promise<Snapshot> {
@@ -204,7 +282,7 @@ export async function snapshot(roomId: string, userId: string): Promise<Snapshot
     room: { id: r.id, code: r.code, isPublic: r.is_public },
     view: engine.toPublicView(s),
     hand: s.hands[userId] ?? [],
-    submitted: s.submissions[userId] ?? [],
+    submitted: engine.playedBy(s, userId),
   };
 }
 
@@ -220,8 +298,9 @@ export async function createRoom(user: AuthUser, body: { isPublic?: boolean; set
   const s = engine.createGame(user.id);
   asGameError(() => engine.updateSettings(s, user.id, settings));
   // validate packs are visible to this user
-  const packs = await loadPackData(s.settings.packIds, user.id);
-  if (packs.length === 0) throw new HTTPException(400, { message: "Pick at least one pack." });
+  let packs = await loadPackData(s.settings.packIds, user.id);
+  if (body.isPublic && !s.settings.allowNsfw) packs = packs.filter((p) => !p.nsfw);
+  if (packs.length === 0) packs = await loadPackData(["base"], user.id);
   s.settings.packIds = packs.map((p) => p.id);
 
   return tx(async (c) => {
@@ -232,9 +311,9 @@ export async function createRoom(user: AuthUser, body: { isPublic?: boolean; set
     for (let attempt = 0; attempt < 8 && !roomId; attempt++) {
       code = makeCode();
       const { rows } = await c.query(
-        `INSERT INTO rooms (code, host_id, is_public, state, version, player_count, max_players, pack_names)
-         VALUES ($1, $2, $3, $4, $5, 1, $6, $7) ON CONFLICT (code) DO NOTHING RETURNING id`,
-        [code, user.id, !!body.isPublic, JSON.stringify(s), s.version, s.settings.maxPlayers, await packNames(c, s.settings.packIds)],
+        `INSERT INTO rooms (code, host_id, is_public, state, version, player_count, max_players, pack_names, nsfw)
+         VALUES ($1, $2, $3, $4, $5, 1, $6, $7, $8) ON CONFLICT (code) DO NOTHING RETURNING id`,
+        [code, user.id, !!body.isPublic, JSON.stringify(s), s.version, s.settings.maxPlayers, await packNames(c, s.settings.packIds), packs.some((p) => p.nsfw)],
       );
       roomId = rows[0]?.id ?? "";
     }
@@ -321,26 +400,56 @@ async function roomPacks(s: GameState, hostId: string) {
   return s.settings.packIds.map((id) => loaded.find((p) => p.id === id)).filter((p): p is PackData => !!p);
 }
 
+async function startWithPacks(s: GameState, c: pg.PoolClient) {
+  const packs = await roomPacks(s, s.hostId);
+  asGameError(() => engine.startGame(s, s.hostId, packs));
+  await c.query("UPDATE packs SET play_count = play_count + 1 WHERE id = ANY($1::text[])", [packs.map((p) => p.id)]);
+}
+
 export async function start(roomId: string, user: AuthUser) {
   await mutate(roomId, user.id, async (s, c) => {
     if (s.hostId !== user.id) throw new HTTPException(403, { message: "Only the host can start the game." });
-    const packs = await roomPacks(s, user.id);
-    asGameError(() => engine.startGame(s, user.id, packs));
-    await c.query("UPDATE packs SET play_count = play_count + 1 WHERE id = ANY($1::text[])", [packs.map((p) => p.id)]);
+    await startWithPacks(s, c);
   });
+}
+
+/**
+ * Keep the room's packs and listing in step: public rooms leave 18+ packs out unless the host
+ * turned them on. `asked` is the pack list the host just asked for, to explain a refusal.
+ */
+async function syncRoomPacks(c: pg.PoolClient, roomId: string, s: GameState, asked?: string[]) {
+  const { rows } = await c.query("SELECT is_public FROM rooms WHERE id = $1", [roomId]);
+  const isPublic = !!rows[0]?.is_public;
+  let packs = await roomPacks(s, s.hostId);
+  if (isPublic && !s.settings.allowNsfw) {
+    const adult = packs.filter((p) => p.nsfw);
+    if (adult.length && asked?.some((id) => adult.some((p) => p.id === id)))
+      throw new HTTPException(400, { message: "18+ packs are off in public rooms. Turn on 18+ packs in the room settings first." });
+    packs = packs.filter((p) => !p.nsfw);
+    if (adult.length) {
+      for (const p of adult) s.sharedPacks = (s.sharedPacks ?? []).filter((x) => x.id !== p.id);
+      s.settings.packIds = packs.map((p) => p.id);
+      if (!s.settings.packIds.length) s.settings.packIds = ["base"];
+      s.version += 1;
+    }
+  }
+  if (!packs.length) throw new HTTPException(400, { message: "Pick at least one pack." });
+  await c.query("UPDATE rooms SET pack_names = $2, nsfw = $3 WHERE id = $1", [roomId, packs.map((p) => p.name), packs.some((p) => p.nsfw)]);
 }
 
 export async function updateSettings(roomId: string, user: AuthUser, patch: Partial<GameSettings> & { isPublic?: boolean }) {
   await mutate(roomId, user.id, async (s, c) => {
     const { isPublic, ...rest } = patch;
     asGameError(() => engine.updateSettings(s, user.id, rest));
-    if (rest.packIds) {
-      const packs = await roomPacks(s, user.id);
-      if (!packs.length) throw new HTTPException(400, { message: "Pick at least one pack." });
-      s.settings.packIds = packs.map((p) => p.id);
-      await c.query("UPDATE rooms SET pack_names = $2 WHERE id = $1", [roomId, packs.map((p) => p.name)]);
-    }
     if (typeof isPublic === "boolean") await c.query("UPDATE rooms SET is_public = $2 WHERE id = $1", [roomId, isPublic]);
+    if (rest.packIds || typeof isPublic === "boolean" || rest.allowNsfw !== undefined) {
+      if (rest.packIds) {
+        const packs = await roomPacks(s, user.id);
+        if (!packs.length) throw new HTTPException(400, { message: "Pick at least one pack." });
+        s.settings.packIds = packs.map((p) => p.id);
+      }
+      await syncRoomPacks(c, roomId, s, rest.packIds);
+    }
   });
 }
 
@@ -356,15 +465,22 @@ export const actions = {
   sharePack: (roomId: string, user: AuthUser, packId: string) =>
     mutate(roomId, user.id, async (s, c) => {
       const { rows } = await c.query(
-        `SELECT id, name, is_public, owner_id, prompt_count, response_count FROM packs WHERE id = $1 AND (is_public OR owner_id = $2)`,
+        `SELECT id, name, is_public, owner_id, prompt_count, response_count, nsfw FROM packs WHERE id = $1 AND (is_public OR owner_id = $2)`,
         [packId, user.id],
       );
       const p = rows[0];
       if (!p) throw new HTTPException(404, { message: "That pack doesn't exist or isn't yours to share." });
       asGameError(() =>
-        engine.sharePack(s, user.id, { id: p.id, name: p.name, isPublic: p.is_public, promptCount: p.prompt_count, responseCount: p.response_count }),
+        engine.sharePack(s, user.id, {
+          id: p.id,
+          name: p.name,
+          isPublic: p.is_public,
+          promptCount: p.prompt_count,
+          responseCount: p.response_count,
+          nsfw: p.nsfw,
+        }),
       );
-      await c.query("UPDATE rooms SET pack_names = $2 WHERE id = $1", [roomId, (await roomPacks(s, s.hostId)).map((x) => x.name)]);
+      await syncRoomPacks(c, roomId, s, [p.id]);
     }),
   unsharePack: (roomId: string, user: AuthUser, packId: string) =>
     mutate(roomId, user.id, (s) => asGameError(() => engine.unsharePack(s, user.id, packId))),
@@ -378,11 +494,29 @@ export const actions = {
   favourite: (roomId: string, user: AuthUser, index: number) =>
     mutate(roomId, user.id, (s) => asGameError(() => engine.favourite(s, user.id, Number(index)))),
   tick: (roomId: string, user: AuthUser) => mutate(roomId, user.id, () => {}),
+  say: (roomId: string, user: AuthUser, text: string) => mutate(roomId, user.id, (s) => asGameError(() => engine.say(s, user.id, text))),
+  emote: (roomId: string, user: AuthUser, e: string) => mutate(roomId, user.id, (s) => asGameError(() => engine.emote(s, user.id, e))),
+  buy: (roomId: string, user: AuthUser, item: string, text: string) =>
+    mutate(roomId, user.id, (s) => asGameError(() => engine.buy(s, user.id, item as Purchase, text))),
+  /** Vote for a rematch; once everyone still here has, the next game starts. */
+  rematch: (roomId: string, user: AuthUser) =>
+    mutate(roomId, user.id, async (s, c) => {
+      asGameError(() => engine.voteRematch(s, user.id));
+      if (engine.rematchReady(s)) await startWithPacks(s, c);
+    }),
+  report: (roomId: string, user: AuthUser, text: string, reason: string) =>
+    mutate(roomId, user.id, async (s, c) => {
+      asGameError(() => engine.reportCard(s, user.id, text));
+      await c.query(
+        `INSERT INTO reports (kind, target, room_id, reporter, reason) VALUES ('card', $1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+        [text.trim().slice(0, 200), roomId, user.id, reason.slice(0, 200)],
+      );
+    }),
 };
 
 export async function listPublicRooms(): Promise<RoomInfo[]> {
   const { rows } = await pool.query(
-    `SELECT r.id, r.code, r.is_public, r.host_id, r.player_count, r.max_players, r.status, r.pack_names,
+    `SELECT r.id, r.code, r.is_public, r.host_id, r.player_count, r.max_players, r.status, r.pack_names, r.nsfw,
             coalesce(p.name, 'Someone') AS host_name
      FROM rooms r LEFT JOIN profiles p ON p.user_id = r.host_id
      WHERE r.is_public AND r.updated_at > now() - interval '30 minutes' AND r.player_count < r.max_players
@@ -398,12 +532,13 @@ export async function listPublicRooms(): Promise<RoomInfo[]> {
     maxPlayers: r.max_players,
     status: r.status,
     packNames: r.pack_names,
+    nsfw: r.nsfw,
   }));
 }
 
 export async function quickMatch(user: AuthUser) {
   const { rows } = await pool.query(
-    `SELECT id FROM rooms WHERE is_public AND status = 'lobby' AND player_count < max_players
+    `SELECT id FROM rooms WHERE is_public AND NOT nsfw AND status = 'lobby' AND player_count < max_players
        AND updated_at > now() - interval '10 minutes'
      ORDER BY player_count DESC, updated_at DESC LIMIT 1`,
   );
@@ -436,4 +571,57 @@ export async function sealLive(roomId: string, user: AuthUser) {
 
 export async function cleanupStaleRooms() {
   await pool.query("DELETE FROM rooms WHERE updated_at < now() - interval '6 hours'");
+}
+
+// ---------------------------------------------------------------- audience
+// People watching by link (phones, mostly): no account, no seat. They get the public view and
+// can vote for their favourite answer. Each gets an id and a random token; only its hash is stored.
+
+const hashToken = (t: string) => createHash("sha256").update(t).digest("hex");
+
+export async function watchRoom(code: string) {
+  const roomId = await roomIdForCode(code);
+  const token = randomBytes(24).toString("base64url");
+  const { rows } = await pool.query("INSERT INTO room_audience (room_id, token_hash) VALUES ($1, $2) RETURNING id", [roomId, hashToken(token)]);
+  const audienceId = rows[0].id as string;
+  // refresh the room's audience count
+  await mutate(roomId, null, () => {}, { requireMember: false }).catch(() => {});
+  return { roomId, audienceId, token: `${audienceId}.${token}` };
+}
+
+/** Check an audience credential (`<id>.<token>`) for a room and mark it seen. Returns the audience id. */
+export async function audienceOf(roomId: string, credential: string | undefined): Promise<string> {
+  const [id, token] = String(credential ?? "").split(".");
+  if (!/^[0-9a-f-]{36}$/i.test(id ?? "") || !token || !/^[0-9a-f-]{36}$/i.test(roomId))
+    throw new HTTPException(401, { message: "Join the audience again." });
+  const { rowCount } = await pool.query(
+    "UPDATE room_audience SET last_seen = now() WHERE room_id = $1 AND id = $2 AND token_hash = $3",
+    [roomId, id, hashToken(token)],
+  );
+  if (!rowCount) throw new HTTPException(401, { message: "Join the audience again." });
+  return id;
+}
+
+export async function audienceView(roomId: string): Promise<{ room: { id: string; code: string }; view: PublicView }> {
+  const { rows } = await pool.query(
+    "SELECT r.code, v.view FROM rooms r JOIN room_views v ON v.room_id = r.id WHERE r.id = $1",
+    [roomId],
+  );
+  if (!rows[0]) throw new HTTPException(404, { message: "That game has ended." });
+  return { room: { id: roomId, code: rows[0].code }, view: rows[0].view };
+}
+
+export const crowdVote = (roomId: string, audienceId: string, index: number) =>
+  mutate(roomId, null, (s) => asGameError(() => engine.crowdVote(s, audienceId, index)), { requireMember: false });
+
+export async function sealAudience(roomId: string, audienceId: string) {
+  const r = realtime();
+  if (!r) return null;
+  const query = rawSql<{ version: number; view: PublicView }>(
+    `SELECT v.version, v.view FROM room_views v
+       JOIN room_audience a ON a.room_id = v.room_id AND a.id = $2::uuid
+      WHERE v.room_id = $1::uuid`,
+    [roomId, audienceId],
+  );
+  return r.seal({ query });
 }

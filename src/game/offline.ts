@@ -12,12 +12,17 @@ import {
   unsharePack,
   writeCard,
   makeBot,
+  playedBy,
   removePlayer,
   startGame,
   submit,
   tick,
   toPublicView,
   updateSettings,
+  say,
+  emote,
+  buy,
+  reportCard,
 } from "../../shared/engine";
 import type { GameSettings, GameState, PackData } from "../../shared/types";
 import { useGame, type Controller } from "./store";
@@ -48,7 +53,7 @@ export function startOfflineGame(opts: {
     useGame.setState({
       view: toPublicView(s),
       hand: [...(s.hands[meId] ?? [])],
-      mySubmitted: [...(s.submissions[meId] ?? [])],
+      mySubmitted: playedBy(s, meId),
     });
   };
 
@@ -91,6 +96,11 @@ export function startOfflineGame(opts: {
     writeCard: async (kind, text) => wrap(() => writeCard(s, meId, kind, text))(),
     react: async (index, emoji) => wrap(() => react(s, meId, index, emoji))(),
     favourite: async (index) => wrap(() => favourite(s, meId, index))(),
+    say: async (text) => wrap(() => say(s, meId, text))(),
+    emote: async (e) => wrap(() => emote(s, meId, e))(),
+    buy: async (item, text) => wrap(() => buy(s, meId, item, text ?? ""))(),
+    rematch: async () => ctl.start(),
+    report: async (text) => wrap(() => void reportCard(s, meId, text))(),
     start: async () => {
       const packs = await opts.loadPacks(s.settings.packIds);
       startGame(s, meId, packs);
