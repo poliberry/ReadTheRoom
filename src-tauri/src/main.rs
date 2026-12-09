@@ -3,19 +3,21 @@
 
 fn main() {
     #[cfg(target_os = "linux")]
-    linux_painting();
+    linux_renderer();
     rtr_lib::run()
 }
 
-/// WebKitGTK paints page content (menus, the hand, chat pop-ups) on the GPU with Skia, which
-/// makes the whole window blink on some Linux setups (seen on Intel graphics under Wayland)
-/// while the 3D table animates under those overlays. Paint page content on the CPU instead:
-/// compositing and the WebGL table stay on the GPU, so play stays smooth. A player who sets
+/// On Hyprland, WebKitGTK's DMABUF renderer makes the whole window blink while the game fills
+/// the screen (full screen or tiled), each time something new appears over the table: a chat
+/// message, a new round. Handing finished frames over in shared memory stops it and keeps
+/// WebKit's GPU rendering (turning the renderer off entirely is far slower). A player who sets
 /// the variable themselves keeps their own value.
 #[cfg(target_os = "linux")]
-fn linux_painting() {
-    if std::env::var_os("WEBKIT_SKIA_ENABLE_CPU_RENDERING").is_none() {
+fn linux_renderer() {
+    let var = |k: &str| std::env::var(k).unwrap_or_default();
+    let hyprland = !var("HYPRLAND_INSTANCE_SIGNATURE").is_empty() || var("XDG_CURRENT_DESKTOP").to_lowercase().contains("hyprland");
+    if hyprland && std::env::var_os("WEBKIT_DMABUF_RENDERER_FORCE_SHM").is_none() {
         // SAFETY: first thing in main, before any other thread exists to read the environment
-        unsafe { std::env::set_var("WEBKIT_SKIA_ENABLE_CPU_RENDERING", "1") };
+        unsafe { std::env::set_var("WEBKIT_DMABUF_RENDERER_FORCE_SHM", "1") };
     }
 }

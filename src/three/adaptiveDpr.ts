@@ -6,11 +6,13 @@ import { qualityDpr, useSettings } from "../lib/settings";
 /**
  * Adaptive render cost. On a machine that can't keep up (frames arriving slower than the scene asks
  * for them), the first slow window turns soft shadows off (the costliest effect, and losing them
- * doesn't blur anything); after that each slow window lowers the pixel ratio a quarter step. After a
- * long run of smooth frames resolution steps back up (shadows stay off for the session, so it can't
- * flip-flop). Fast machines never change at all. Shared by the menu backdrop and the table.
+ * doesn't blur anything); after that each slow window lowers the pixel ratio a quarter step, but never
+ * below the screen's own resolution: under that the cards go soft, and card text has to stay sharp.
+ * So only high-density screens lose resolution. After a long run of smooth frames resolution steps
+ * back up (shadows stay off for the session, so it can't flip-flop). Fast machines never change at
+ * all. Shared by the menu backdrop and the table.
  */
-const MIN_DPR = 0.75;
+const MIN_DPR = 1;
 const STEP = 0.25;
 const WINDOW = 20; // frames per measurement
 
