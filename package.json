@@ -1,7 +1,7 @@
 {
   "name": "readtheroom",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.7.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p tsconfig.tests.json"
   },
   "dependencies": {
+    "@breezystack/lamejs": "^1.2.7",
     "@fontsource-variable/archivo": "^5.3.1",
     "@fontsource-variable/bricolage-grotesque": "^5.3.1",
     "@fontsource-variable/fraunces": "^5.3.1",

@@ -192,6 +192,15 @@ const shuffle = <T,>(xs: T[]) => {
 };
 
 /** Plays an uploaded music pack: every track in a shuffled order, round and round. */
+const MIME: Record<string, string> = { mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg", opus: "audio/ogg; codecs=opus", webm: "audio/webm", wav: "audio/wav" };
+/** Whether this device's web engine can play the file (the Mac app can't play OGG, for one). */
+const canPlay = (url: string) => {
+  const ext = url.split("?")[0].split(".").pop()?.toLowerCase() ?? "";
+  const type = MIME[ext];
+  return !type || new Audio().canPlayType(type) !== "";
+};
+const CANT_PLAY = "This device can't play this pack's files. Its maker can convert them to MP3 on the pack's page.";
+
 function PackPlayer({
   pack,
   skip,
@@ -204,7 +213,7 @@ function PackPlayer({
   onProblem: (p: string | null) => void;
 }) {
   const audio = useRef<HTMLAudioElement>(null);
-  const [order] = useState(() => shuffle(pack.tracks));
+  const [order] = useState(() => shuffle(pack.tracks.filter((t) => canPlay(t.url))));
   const [at, setAt] = useState(0);
   const failed = useRef(0);
   const first = useRef(skip);
@@ -214,6 +223,9 @@ function PackPlayer({
   useEffect(() => {
     if (skip !== first.current) next();
   }, [skip]);
+  useEffect(() => {
+    if (!order.length) onProblem(CANT_PLAY);
+  }, [order]);
 
   useEffect(() => {
     const el = audio.current;
@@ -254,7 +266,7 @@ function PackPlayer({
       onEnded={next}
       onError={() => {
         // skip a track that won't load, but don't spin through a whole broken pack
-        if (++failed.current >= order.length) onProblem("These tracks won't play right now.");
+        if (++failed.current >= order.length) onProblem(pack.tracks.some((t) => /\.mp3$/i.test(t.url)) ? "These tracks won't play right now." : CANT_PLAY);
         else next();
       }}
     />

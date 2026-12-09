@@ -3181,3 +3181,7 @@ body.reduce-motion .nope span {
   padding-top: 6px;
   padding-bottom: 6px;
 }
+.yt-player.audio-only .yt-title {
+  white-space: normal;
+  line-height: 1.25;
+}

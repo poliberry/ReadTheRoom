@@ -166,9 +166,9 @@ export function soundRoutes(app: Hono) {
     const kind = row.kind as SoundPackKind;
     const limits = SOUND_LIMITS[kind];
     const type = String(b.type ?? "").toLowerCase();
+    // MP3 only: it's the one format every player can play (the game converts other files first)
     const ext = SOUND_TYPES[type];
-    if (!ext || (kind === "music" && (ext === "wav" || ext === "flac")))
-      throw new HTTPException(400, { message: kind === "music" ? "Use MP3, M4A, AAC, OGG or WebM files for music." : "Use MP3, M4A, OGG, WebM or WAV files." });
+    if (ext !== "mp3") throw new HTTPException(400, { message: "Sound packs take MP3 files. Update the game and it converts other files for you." });
     const bytes = Math.round(Number(b.bytes));
     if (!(bytes > 0)) throw new HTTPException(400, { message: "That file is empty." });
     if (bytes > limits.fileBytes) throw new HTTPException(413, { message: `Files can be up to ${Math.round(limits.fileBytes / 1024 / 1024)} MB${kind === "board" ? " for the soundboard" : ""}.` });
