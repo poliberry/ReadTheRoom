@@ -148,6 +148,18 @@ export const CARD_FONTS = {
 } satisfies Record<string, CardFont>;
 export type CardFontId = keyof typeof CARD_FONTS;
 
+/** Font settings are a CARD_FONTS id, or "system:<family>" for a font installed on this computer. */
+export const SYSTEM_FONT = "system:";
+export const systemFontName = (id: string) => (id.startsWith(SYSTEM_FONT) ? cleanFamily(id.slice(SYSTEM_FONT.length)) : null);
+const cleanFamily = (name: string) => name.replace(/["\\;{}<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 100);
+
+/** The font for a setting value; unknown ids fall back to Archivo. */
+export function fontFor(id: string): CardFont {
+  const name = systemFontName(id);
+  if (name) return { name, family: `"${name}", "Archivo Variable", Arial, sans-serif`, weight: 700, scale: 1 };
+  return CARD_FONTS[id as CardFontId] ?? CARD_FONTS.archivo;
+}
+
 export const CARD_STYLES = {
   classic: { name: "Classic", hint: "Text top-left, brand mark at the bottom" },
   framed: { name: "Framed", hint: "A printed border around the text" },
@@ -165,10 +177,10 @@ export interface Look {
   tableId: TableThemeId;
 }
 
-const make = (t: CardThemeId, f: CardFontId, st: CardStyleId, tb: TableThemeId): Look => ({
+const make = (t: CardThemeId, f: string, st: CardStyleId, tb: TableThemeId): Look => ({
   id: `${t}.${f}.${st}`,
   theme: CARD_THEMES[t] ?? CARD_THEMES.classic,
-  font: CARD_FONTS[f] ?? CARD_FONTS.archivo,
+  font: fontFor(f),
   style: st in CARD_STYLES ? st : "classic",
   table: TABLE_THEMES[tb] ?? TABLE_THEMES.navy,
   tableId: tb in TABLE_THEMES ? tb : "navy",
@@ -193,7 +205,7 @@ function loadFont(f: CardFont) {
 
 /** Switch look (after the card font has loaded, so cards never draw in a fallback font). */
 export async function setLook(o: { cardTheme: string; cardFont: string; cardStyle: string; tableTheme: string }) {
-  const next = make(o.cardTheme as CardThemeId, o.cardFont as CardFontId, o.cardStyle as CardStyleId, o.tableTheme as TableThemeId);
+  const next = make(o.cardTheme as CardThemeId, o.cardFont, o.cardStyle as CardStyleId, o.tableTheme as TableThemeId);
   await loadFont(next.font);
   const cur = useLook.getState();
   if (cur.id !== next.id || cur.tableId !== next.tableId) useLook.setState(next, true);

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type Screen = "home" | "packs" | "rooms" | "editor";
+export type Screen = "home" | "packs" | "rooms" | "editor" | "sounds";
 export type Overlay = "settings" | "help" | "profile" | "hall" | null;
 
 interface UIState {

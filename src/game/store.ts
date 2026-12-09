@@ -20,8 +20,10 @@ export interface Controller {
   emote(emote: string): Promise<void>;
   /** A table effect, paid for with Card Points (see EFFECTS). */
   effect(effect: string): Promise<void>;
-  /** A soundboard clip (Freesound id), paid for with Card Points. Online only. */
-  sound(id: number): Promise<void>;
+  /** A soundboard clip (a Freesound id, or `clip`: a soundboard pack file), paid for with Card Points. Online only. */
+  sound(id: number, clip?: boolean): Promise<void>;
+  /** The host picks a music pack as the room's music (private rooms). */
+  roomMusicPack(packId: string): Promise<void>;
   /** Host, private online rooms: set the room's YouTube music from a link ("" clears it). */
   roomMusic(input: string): Promise<void>;
   /** Spend Card Points on an in-round extra (a blank card takes its text). */

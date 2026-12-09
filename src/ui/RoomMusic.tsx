@@ -1,9 +1,12 @@
-// The room's YouTube music (private online rooms; the host picks it in the lobby).
-// Plays in a small player you can drag around. It embeds our own yt.html, hosted on the game's
-// website, which embeds YouTube: YouTube only plays embeds on pages with a normal web address,
-// and the desktop app's pages don't have one.
+// The room's music (private online rooms; the host picks it in the lobby): a YouTube playlist or
+// video, or a music pack people uploaded. Plays in a small player you can drag around.
+// YouTube plays through our own yt.html, hosted on the game's website, which embeds YouTube:
+// YouTube only plays embeds on pages with a normal web address, and the desktop app's pages
+// don't have one. Uploaded packs play in a plain <audio>.
 import { useEffect, useRef, useState } from "react";
-import { WEB_URL } from "../lib/api";
+import type { PackMusic } from "../../shared/youtube";
+import type { SoundPackSummary } from "../../shared/types";
+import { WEB_URL, api } from "../lib/api";
 import { useSettings } from "../lib/settings";
 import { useGame } from "../game/store";
 import { Icon } from "./icons";
@@ -27,8 +30,7 @@ const W = 240; // YouTube needs at least 200×200 for the video
 const H = 234; // bar + video
 
 /** Where it sits until you drag it: the empty corner of the lobby, or up by the scores in a game. */
-const autoPos = (inLobby: boolean): Pos =>
-  inLobby ? { left: 54, top: window.innerHeight - H - 130 } : { left: window.innerWidth - W - 18, top: 92 };
+const autoPos = (inLobby: boolean): Pos => (inLobby ? { left: 54, top: window.innerHeight - H - 130 } : { left: window.innerWidth - W - 18, top: 92 });
 const clampPos = (p: Pos): Pos => ({
   left: Math.min(window.innerWidth - W, Math.max(0, p.left)),
   top: Math.min(window.innerHeight - 40, Math.max(0, p.top)),
@@ -52,27 +54,36 @@ export function RoomMusicPlayer() {
     }
   });
   const [, resized] = useState(0);
+  const [skip, setSkip] = useState(0);
   useEffect(() => {
     const on = () => resized((n) => n + 1);
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, []);
   const pos = clampPos(saved ?? autoPos(inLobby));
+  const isPack = music?.kind === "pack";
 
   // follow the music volume
   useEffect(() => {
-    if (!active) return;
+    if (!active || isPack) return;
     const send = () => frame.current?.contentWindow?.postMessage({ rtr: "volume", value: level(useSettings.getState()) }, "*");
     return useSettings.subscribe(send);
-  }, [active]);
+  }, [active, isPack]);
 
-  // what the player tells us: the song title, and why it can't play
+  // what the YouTube player tells us: the song title, and why it can't play. (A pack's player
+  // sets these itself, and its effects run before this one, so leave them be.)
   useEffect(() => {
+    if (isPack) return;
     setTitle("");
     setProblem(null);
     const on = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow) return;
-      const m = e.data as { rtr?: boolean; type?: string; title?: string; code?: number | string };
+      const m = e.data as {
+        rtr?: boolean;
+        type?: string;
+        title?: string;
+        code?: number | string;
+      };
       if (!m?.rtr) return;
       if (m.type === "state" && m.title) {
         setTitle(m.title);
@@ -91,10 +102,14 @@ export function RoomMusicPlayer() {
     };
     window.addEventListener("message", on);
     return () => window.removeEventListener("message", on);
-  }, [music?.id]);
+  }, [music?.id, isPack]);
 
   if (!active || !music) return null;
-  const src = `${playerBase()}?${music.kind === "playlist" ? "list" : "v"}=${encodeURIComponent(music.id)}&vol=${level(useSettings.getState())}`;
+  const src =
+    music.kind === "pack"
+      ? ""
+      : `${playerBase()}?${music.kind === "playlist" ? "list" : "v"}=${encodeURIComponent(music.id)}&vol=${level(useSettings.getState())}`;
+  const pack = music.kind === "pack" ? music : null;
 
   const drag = (e: React.PointerEvent) => {
     if ((e.target as Element).closest("button")) return;
@@ -103,7 +118,10 @@ export function RoomMusicPlayer() {
     el.setPointerCapture(e.pointerId);
     let last = pos;
     const move = (ev: PointerEvent) => {
-      last = clampPos({ left: start.left + ev.clientX - start.x, top: start.top + ev.clientY - start.y });
+      last = clampPos({
+        left: start.left + ev.clientX - start.x,
+        top: start.top + ev.clientY - start.y,
+      });
       setSaved(last);
     };
     const up = () => {
@@ -116,7 +134,7 @@ export function RoomMusicPlayer() {
   };
 
   return (
-    <div className="yt-player" style={{ left: pos.left, top: pos.top, width: W }}>
+    <div className={`yt-player${pack ? " audio-only" : ""}`} style={{ left: pos.left, top: pos.top, width: W }}>
       <div
         className="yt-bar"
         onPointerDown={drag}
@@ -128,8 +146,15 @@ export function RoomMusicPlayer() {
         title="Drag to move. Double-click to put it back"
       >
         <Icon name="music" size={14} />
-        <span className="grow yt-title">{problem ?? (title || "Room music")}</span>
-        <button className="icon-btn sm" title="Next song" aria-label="Next song" onClick={() => frame.current?.contentWindow?.postMessage({ rtr: "next" }, "*")}>
+        <span className="grow yt-title" title={problem ?? title}>
+          {problem ?? (title || pack?.name || "Room music")}
+        </span>
+        <button
+          className="icon-btn sm"
+          title="Next song"
+          aria-label="Next song"
+          onClick={() => (pack ? setSkip((n) => n + 1) : frame.current?.contentWindow?.postMessage({ rtr: "next" }, "*"))}
+        >
           <Icon name="next" size={13} />
         </button>
         <button
@@ -141,15 +166,98 @@ export function RoomMusicPlayer() {
           <Icon name="close" size={13} />
         </button>
       </div>
-      <iframe
-        key={`${music.kind}:${music.id}`}
-        ref={frame}
-        src={src}
-        title="Room music"
-        allow="autoplay; encrypted-media"
-        referrerPolicy="strict-origin-when-cross-origin"
-      />
+      {pack ? (
+        <PackPlayer key={pack.id} pack={pack} skip={skip} onTitle={setTitle} onProblem={setProblem} />
+      ) : (
+        <iframe
+          key={`${music.kind}:${music.id}`}
+          ref={frame}
+          src={src}
+          title="Room music"
+          allow="autoplay; encrypted-media"
+          referrerPolicy="strict-origin-when-cross-origin"
+        />
+      )}
     </div>
+  );
+}
+
+const shuffle = <T,>(xs: T[]) => {
+  const a = xs.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+
+/** Plays an uploaded music pack: every track in a shuffled order, round and round. */
+function PackPlayer({
+  pack,
+  skip,
+  onTitle,
+  onProblem,
+}: {
+  pack: PackMusic;
+  skip: number;
+  onTitle: (t: string) => void;
+  onProblem: (p: string | null) => void;
+}) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [order] = useState(() => shuffle(pack.tracks));
+  const [at, setAt] = useState(0);
+  const failed = useRef(0);
+  const first = useRef(skip);
+  const track = order[at % order.length];
+  const next = () => setAt((i) => i + 1);
+
+  useEffect(() => {
+    if (skip !== first.current) next();
+  }, [skip]);
+
+  useEffect(() => {
+    const el = audio.current;
+    if (!el) return;
+    el.volume = level(useSettings.getState()) / 100;
+    return useSettings.subscribe((s) => {
+      el.volume = level(s) / 100;
+    });
+  }, []);
+
+  useEffect(() => {
+    const el = audio.current;
+    if (!el || !track) return;
+    onTitle(track.name);
+    el.src = track.url;
+    el.play().then(
+      () => onProblem(null),
+      (e: Error) => {
+        // the browser wants a click first
+        if (e.name === "NotAllowedError") {
+          onProblem("Click anywhere to start the music");
+          const go = () =>
+            el.play().then(
+              () => onProblem(null),
+              () => {},
+            );
+          window.addEventListener("pointerdown", go, { once: true });
+        }
+      },
+    );
+  }, [at, track]);
+
+  return (
+    <audio
+      ref={audio}
+      preload="auto"
+      onPlaying={() => (failed.current = 0)}
+      onEnded={next}
+      onError={() => {
+        // skip a track that won't load, but don't spin through a whole broken pack
+        if (++failed.current >= order.length) onProblem("These tracks won't play right now.");
+        else next();
+      }}
+    />
   );
 }
 
@@ -163,7 +271,25 @@ export function RoomMusicSetting({ isHost, isPublic }: { isHost: boolean; isPubl
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const label = music ? (music.kind === "playlist" ? "YouTube playlist" : "YouTube video") : "Built-in music";
+  const [picking, setPicking] = useState(false);
+  const label = music
+    ? music.kind === "pack"
+      ? music.name
+      : (music.name ?? (music.kind === "playlist" ? "YouTube playlist" : "YouTube video"))
+    : "Built-in music";
+  const pickPack = async (id: string) => {
+    if (!ctl || busy) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await ctl.roomMusicPack(id);
+      setPicking(false);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
   const save = async (value: string) => {
     if (!ctl || busy) return;
     setBusy(true);
@@ -180,7 +306,7 @@ export function RoomMusicSetting({ isHost, isPublic }: { isHost: boolean; isPubl
 
   if (isPublic)
     return (
-      <SettingRow label="Room music" hint="YouTube playlists are for private rooms only">
+      <SettingRow label="Room music" hint="Playlists and music packs are for private rooms only">
         <span className="tag outline">Built-in</span>
       </SettingRow>
     );
@@ -191,15 +317,32 @@ export function RoomMusicSetting({ isHost, isPublic }: { isHost: boolean; isPubl
         <div className="grow">
           <div style={{ fontWeight: 800 }}>Room music</div>
           <div className="muted" style={{ fontSize: 13, fontWeight: 600 }}>
-            {isHost ? "Paste a YouTube playlist or video link to play it for everyone here" : "The host can pick a YouTube playlist"}
+            {isHost ? "Pick a music pack, or paste a YouTube playlist or video link" : "The host can pick a music pack or YouTube playlist"}
           </div>
         </div>
-        <span className={`tag ${music ? "mustard" : "outline"}`}>
+        <span
+          className={`tag ${music ? "mustard" : "outline"}`}
+          style={{
+            maxWidth: 180,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+          title={label}
+        >
           <Icon name="music" size={11} /> {label}
         </span>
       </div>
       {music && !on && (
-        <div className="row tile flat" style={{ padding: "6px 8px 6px 12px", gap: 8, fontSize: 13, fontWeight: 700 }}>
+        <div
+          className="row tile flat"
+          style={{
+            padding: "6px 8px 6px 12px",
+            gap: 8,
+            fontSize: 13,
+            fontWeight: 700,
+          }}
+        >
           <span className="grow">You turned room music off.</span>
           <button className="btn sm" onClick={() => set({ roomMusic: true })}>
             Turn on
@@ -226,6 +369,9 @@ export function RoomMusicSetting({ isHost, isPublic }: { isHost: boolean; isPubl
           <button className="btn sm dark" disabled={busy || !input.trim()}>
             Set
           </button>
+          <button type="button" className="btn sm" disabled={busy} onClick={() => setPicking((x) => !x)} aria-expanded={picking}>
+            Packs
+          </button>
           {music && (
             <button type="button" className="btn sm" disabled={busy} onClick={() => save("")}>
               Clear
@@ -233,11 +379,70 @@ export function RoomMusicSetting({ isHost, isPublic }: { isHost: boolean; isPubl
           )}
         </form>
       )}
+      {isHost && picking && <MusicPackPicker current={music?.kind === "pack" || music?.name ? label : null} busy={busy} onPick={pickPack} />}
       {err && (
         <div style={{ color: "var(--accent-2)", fontSize: 12.5, fontWeight: 700 }} role="alert">
           {err}
         </div>
       )}
+    </div>
+  );
+}
+
+/** The host's list of music packs to play: the official ones, their own, and other people's public ones. */
+function MusicPackPicker({ current, busy, onPick }: { current: string | null; busy: boolean; onPick: (id: string) => void }) {
+  const [packs, setPacks] = useState<SoundPackSummary[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    Promise.all([api.soundPacks("public", "music"), api.soundPacks("mine", "music").catch(() => [] as SoundPackSummary[])]).then(
+      ([pub, mine]) => {
+        if (!live) return;
+        const seen = new Set<string>();
+        const all = [...pub.filter((p) => p.isOfficial), ...mine, ...pub.filter((p) => !p.isOfficial)].filter(
+          (p) => (p.youtube || p.fileCount > 0) && !seen.has(p.id) && (seen.add(p.id), true),
+        );
+        setPacks(all);
+      },
+      (e) => live && setErr(e instanceof Error ? e.message : String(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (err)
+    return (
+      <div className="muted" style={{ fontSize: 12.5, fontWeight: 700 }}>
+        {err}
+      </div>
+    );
+  if (!packs)
+    return (
+      <div className="muted" style={{ fontSize: 12.5, fontWeight: 700 }}>
+        Loading packs…
+      </div>
+    );
+  if (!packs.length)
+    return (
+      <div className="muted" style={{ fontSize: 12.5, fontWeight: 700 }}>
+        No music packs yet. Make one under Sound packs on the home screen.
+      </div>
+    );
+  return (
+    <div className="sb-list" style={{ marginTop: 0, maxHeight: 220 }}>
+      {packs.map((p) => (
+        <div key={p.id} className="sb-row">
+          <div className="grow sb-text">
+            <div className="sb-name">{p.name}</div>
+            <div className="sb-meta">
+              {p.isOfficial ? "Official" : (p.ownerName ?? "Anonymous")} · {p.youtube ? "YouTube" : `${p.fileCount} track${p.fileCount === 1 ? "" : "s"}`}
+            </div>
+          </div>
+          <button className="btn sm dark" disabled={busy || current === p.name} onClick={() => onPick(p.id)}>
+            {current === p.name ? "Playing" : "Play"}
+          </button>
+        </div>
+      ))}
     </div>
   );
 }

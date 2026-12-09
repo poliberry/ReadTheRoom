@@ -71,6 +71,21 @@ export function ChatDock({ view, meId, placement = "hud" }: { view: PublicView; 
     if (unread > prevUnread.current) sfx.select();
     prevUnread.current = unread;
   }, [unread]);
+  // the newest message from someone else pops up beside the button for a few seconds
+  const [peek, setPeek] = useState<ChatMessage | null>(null);
+  const peeked = useRef(lastSeq);
+  useEffect(() => {
+    const m = chat.at(-1);
+    if (!m || m.seq <= peeked.current) return;
+    peeked.current = m.seq;
+    if (open || !m.by || m.by === meId) return;
+    setPeek(m);
+    const t = window.setTimeout(() => setPeek((cur) => (cur?.seq === m.seq ? null : cur)), 5000);
+    return () => window.clearTimeout(t);
+  }, [lastSeq]);
+  useEffect(() => {
+    if (open) setPeek(null);
+  }, [open]);
   if (!view.chat) return null; // older server
 
   const send = (e: React.FormEvent) => {
@@ -106,6 +121,15 @@ export function ChatDock({ view, meId, placement = "hud" }: { view: PublicView; 
             </button>
           </form>
         </div>
+      )}
+      {peek && !open && (
+        <button key={peek.seq} className="chat-peek" onClick={() => setOpen(true)} title="Open chat" aria-live="polite">
+          <span className="who" style={{ color: avatarColor(view.players.find((p) => p.id === peek.by)?.avatar ?? 0) }}>
+            {peek.name}
+            {peek.bot && <span className="bot-tag">bot</span>}
+          </span>
+          <span className="what">{peek.text}</span>
+        </button>
       )}
       <button className={`dock-btn ${open ? "on" : ""}`} title="Chat" aria-label="Chat" onClick={() => setOpen(!open)}>
         <Icon name="chat" size={20} />

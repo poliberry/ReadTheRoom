@@ -185,6 +185,8 @@ export interface BoardSound {
   preview: string;
   /** Seconds. */
   duration: number;
+  /** A clip from someone's soundboard pack (credited by pack) rather than from Freesound. */
+  pack?: string;
 }
 
 /** Card Points to play a soundboard clip to the table. */
@@ -266,6 +268,8 @@ export interface GameState {
   botBrain?: BotBrain | null;
   /** Lines bots will say if their card wins this round (from the model). */
   botQuips?: Record<string, string>;
+  /** Bot table talk: the chat message the model was last asked to answer, and when a bot last spoke up. */
+  botChat?: { asked: number; at: number };
   /** Which played pile won (submissions can be a player's second answer, keyed `id#2`). */
   winningKey?: string | null;
   /** Players who bought a second answer this round. */
@@ -386,3 +390,63 @@ export const AVATAR_COLORS = [
   "#8a96a6",
   "#f0d264",
 ];
+
+// ---------------------------------------------------------------- sound packs
+
+/** Music packs play as a private room's music; soundboard packs are clips for the soundboard. */
+export type SoundPackKind = "music" | "board";
+
+export interface SoundPackSummary {
+  id: string;
+  kind: SoundPackKind;
+  name: string;
+  description: string;
+  ownerId: string | null;
+  ownerName: string | null;
+  isPublic: boolean;
+  isOfficial: boolean;
+  /** A music pack that is a YouTube playlist or video rather than uploaded tracks. */
+  youtube: { kind: "playlist" | "video"; id: string } | null;
+  fileCount: number;
+  playCount: number;
+  updatedAt: string;
+}
+
+export interface SoundFile {
+  id: number;
+  name: string;
+  /** Where to stream it from (public). */
+  url: string;
+  /** Seconds, as measured when it was uploaded. */
+  duration: number;
+  bytes: number;
+}
+
+export interface SoundPack extends SoundPackSummary {
+  files: SoundFile[];
+}
+
+/** What uploads may be: audio types, sizes and counts. */
+export const SOUND_LIMITS = {
+  music: { fileBytes: 15 * 1024 * 1024, files: 25 },
+  board: { fileBytes: 1024 * 1024, files: 40, seconds: 10 },
+  /** All of one person's uploads together. */
+  userBytes: 250 * 1024 * 1024,
+  packs: 20,
+} as const;
+
+/** Allowed upload types and the file extension each is stored with. WAV and FLAC: clips only (size). */
+export const SOUND_TYPES: Record<string, string> = {
+  "audio/mpeg": "mp3",
+  "audio/mp3": "mp3",
+  "audio/mp4": "m4a",
+  "audio/x-m4a": "m4a",
+  "audio/aac": "aac",
+  "audio/ogg": "ogg",
+  "audio/opus": "opus",
+  "audio/webm": "webm",
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+  "audio/wave": "wav",
+  "audio/flac": "flac",
+};

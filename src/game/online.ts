@@ -306,7 +306,8 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
     },
     buy: (item, text) => run("buy", { item, text: text ?? "" }),
     effect: (e) => run("effect", { effect: e }),
-    sound: (id) => run("sound", { id }),
+    sound: (id, clip) => run("sound", clip ? { clip: id } : { id }),
+    roomMusicPack: (pack) => run("music", { pack }),
     roomMusic: (input) => run("music", { input }),
     rematch: () => {
       let want: boolean | null = null; // fixed on the first run, so a re-run can't toggle it back

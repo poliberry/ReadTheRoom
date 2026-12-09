@@ -4,6 +4,7 @@
 
 #[cfg(desktop)]
 mod discord;
+mod fonts;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -19,7 +20,8 @@ pub fn run() {
             discord::discord_available,
             discord::discord_set,
             discord::discord_clear,
-            discord::discord_take_join
+            discord::discord_take_join,
+            fonts::system_fonts
         ]);
 
     builder

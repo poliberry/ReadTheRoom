@@ -264,7 +264,7 @@ export function Lobby() {
               <Switch on={s.choosePrompt !== false} onChange={(v) => set({ choosePrompt: v })} disabled={!isHost} />
             </SettingRow>
             <hr className="divider" />
-            <SettingRow label="Smarter bots" hint="Bots ask a free AI model which cards are funniest. Off: they play at random">
+            <SettingRow label="Smarter bots" hint="Bots ask an AI which cards are funniest, and chat. Off: they play at random">
               <Switch on={s.smartBots !== false} onChange={(v) => set({ smartBots: v })} disabled={!isHost} />
             </SettingRow>
             <hr className="divider" />

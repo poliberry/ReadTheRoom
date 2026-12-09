@@ -1,6 +1,6 @@
 import type { BotPlan, BotWork } from "../../shared/bots";
 import type { Stats } from "../../shared/achievements";
-import type { BoardSound, GameSettings, PackData, PackSummary, PublicView, ResponseCard, RoomInfo } from "../../shared/types";
+import type { BoardSound, GameSettings, PackData, PackSummary, PublicView, ResponseCard, RoomInfo, SoundPack, SoundPackKind, SoundPackSummary } from "../../shared/types";
 
 export const API_URL = (import.meta.env.VITE_API_URL || "https://br-dry-rain-be5eamp4-api.compute.c-9.us-east-2.aws.neon.tech").replace(/\/$/, "");
 
@@ -118,7 +118,23 @@ async function request<T>(path: string, opts: { method?: string; body?: unknown;
 const post = <T>(path: string, body?: unknown) => request<T>(path, { method: "POST", body: body ?? {} });
 
 export const api = {
-  config: () => request<{ realtimeUrl: string | null; realtime: boolean; soundboard?: boolean }>("/config", { auth: false }),
+  config: () => request<{ realtimeUrl: string | null; realtime: boolean; soundboard?: boolean; uploads?: boolean }>("/config", { auth: false }),
+
+  /** Sound packs (music and soundboard). */
+  soundPacks: (scope: "public" | "mine", kind?: SoundPackKind, q = "") =>
+    request<SoundPackSummary[]>(`/sound-packs?scope=${scope}${kind ? `&kind=${kind}` : ""}&q=${encodeURIComponent(q)}`, { auth: scope === "mine" }),
+  soundPack: (id: string) => request<SoundPack>(`/sound-packs/${encodeURIComponent(id)}`),
+  createSoundPack: (p: { kind: SoundPackKind; name: string; description?: string; isPublic?: boolean; youtube?: string }) => post<SoundPack>("/sound-packs", p),
+  updateSoundPack: (id: string, p: { name?: string; description?: string; isPublic?: boolean; youtube?: string | null }) =>
+    request<SoundPack>(`/sound-packs/${encodeURIComponent(id)}`, { method: "PATCH", body: p }),
+  deleteSoundPack: (id: string) => request(`/sound-packs/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  startSoundUpload: (id: string, f: { name: string; type: string; bytes: number; duration: number }) =>
+    post<{ fileId: number; upload: { url: string; method: string; headers: Record<string, string> } }>(`/sound-packs/${encodeURIComponent(id)}/files`, f),
+  finishSoundUpload: (id: string, fileId: number) => post<SoundPack>(`/sound-packs/${encodeURIComponent(id)}/files/${fileId}/done`),
+  renameSoundFile: (id: string, fileId: number, name: string) =>
+    request<SoundPack>(`/sound-packs/${encodeURIComponent(id)}/files/${fileId}`, { method: "PATCH", body: { name } }),
+  deleteSoundFile: (id: string, fileId: number) => request<SoundPack>(`/sound-packs/${encodeURIComponent(id)}/files/${fileId}`, { method: "DELETE" }),
+  reportSoundPack: (id: string, reason = "") => post(`/sound-packs/${encodeURIComponent(id)}/report`, { reason }),
   /** Soundboard: short clips from Freesound.org. */
   searchSounds: (q: string) => request<{ sounds: BoardSound[] }>(`/sounds?q=${encodeURIComponent(q)}`),
 

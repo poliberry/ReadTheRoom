@@ -252,7 +252,10 @@ function cleanSound(x: BoardSound): BoardSound | null {
   const duration = Number(x.duration);
   if (!(duration > 0 && duration <= SOUNDBOARD_MAX_SECONDS + 0.5)) return null;
   const text = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
-  return { id: x.id, name: text(x.name, 80) || "Sound", user: text(x.user, 40), license: text(x.license, 16), preview: x.preview, duration };
+  const out: BoardSound = { id: x.id, name: text(x.name, 80) || "Sound", user: text(x.user, 40), license: text(x.license, 16), preview: x.preview, duration };
+  const pack = text(x.pack, 80);
+  if (pack) out.pack = pack;
+  return out;
 }
 
 function pushEffect(s: S, byId: string, effect: string, cost: number, now: number, sound?: BoardSound) {
@@ -932,11 +935,24 @@ export function judge(s: S, czarId: string, index: number, now = Date.now(), aut
   bump(s);
 }
 
+const JUDGE_LINES = [
+  "This one. No notes.",
+  "I laughed. Against my will.",
+  "Winner winner. Don't ask me to explain.",
+  "That's the one. I'm not okay.",
+  "Easy pick. The rest of you should be ashamed.",
+  "I've seen things. This was the funniest.",
+  "Read the room, and this one did.",
+  "My circuits are blushing. Winner.",
+];
+const pickLine = (lines: string[]) => lines[Math.floor(Math.random() * lines.length)];
+
 /** Bots say something when they judge, and when their card wins (lines from the model, if any). */
 function botBanter(s: S, now: number) {
   const czar = s.czarId ? getPlayer(s, s.czarId) : undefined;
   const brain = s.botBrain?.key === `${s.round}:judging` ? s.botBrain.plan : undefined;
-  if (czar?.isBot && brain?.quip) pushChat(s, { by: czar.id, name: czar.name, text: brain.quip, at: now, bot: true });
+  // the judge always says something about the card it picked (the model's line, or a stock one)
+  if (czar?.isBot) pushChat(s, { by: czar.id, name: czar.name, text: brain?.quip ?? pickLine(JUDGE_LINES), at: now, bot: true });
   const w = s.roundWinnerId ? getPlayer(s, s.roundWinnerId) : undefined;
   const line = w?.isBot ? s.botQuips?.[w.id] : undefined;
   if (w && line) pushChat(s, { by: w.id, name: w.name, text: line, at: now + 1, bot: true });
@@ -1041,11 +1057,66 @@ export function claimBotWork(s: S, now = Date.now()): BotWork | null {
   return work;
 }
 
+/** Bots answer people in chat at most this often per room. */
+export const BOT_CHAT_GAP_MS = 15_000;
+
+/**
+ * Bot table talk: when a person has said something in chat since the bots last looked, claim it and
+ * return what to ask the model (who's here, what's happening, the last few lines). The caller asks,
+ * then reports back with `applyBotChat`. Separate from the bots' moves: it never holds up play.
+ */
+export function claimBotChat(s: S, now = Date.now()): BotWork | null {
+  if (s.settings.smartBots === false) return null;
+  const chat = s.chat ?? [];
+  const last = chat[chat.length - 1];
+  if (!last || last.bot || now - last.at > 30_000) return null;
+  const bots = s.players.filter((p) => p.isBot);
+  if (!bots.length || !s.players.some((p) => p.id === last.by && !p.isBot)) return null;
+  const talk = s.botChat;
+  if (talk && (last.seq <= talk.asked || now - talk.at < BOT_CHAT_GAP_MS)) return null;
+  s.botChat = { asked: last.seq, at: now };
+  bump(s);
+  const scores = s.players.map((p) => `${p.name} ${p.score}`).join(", ");
+  const scene =
+    s.phase === "lobby"
+      ? "Everyone is in the lobby, waiting for the game to start."
+      : s.phase === "gameOver"
+        ? `The game just ended. Final scores: ${scores}.`
+        : `Round ${s.round}. ${s.czarId ? `${getPlayer(s, s.czarId)?.name ?? "Someone"} is judging. ` : ""}${s.prompt ? `The prompt is "${s.prompt.text}". ` : ""}Scores: ${scores}.`;
+  return {
+    kind: "chat",
+    key: `chat:${last.seq}`,
+    bots: bots.map((b) => ({ id: b.id, name: b.name })),
+    scene,
+    lines: chat.slice(-8).map((m) => ({ name: m.name, text: m.text, bot: !!m.bot })),
+  };
+}
+
+/** The model's reply to the chat (if it had one): the bot says it, unless the talk moved on. */
+export function applyBotChat(s: S, key: string, plan: BotPlan | null, now = Date.now()): boolean {
+  if (!plan?.say || s.botChat?.asked !== Number(key.split(":")[1])) return false;
+  const bot = getPlayer(s, plan.say.by);
+  if (!bot?.isBot) return false;
+  const chat = s.chat ?? [];
+  // someone else (another bot reply, say) already answered
+  if (chat.some((m) => m.seq > s.botChat!.asked && m.bot)) return false;
+  pushChat(s, { by: bot.id, name: bot.name, text: plan.say.text, at: now, bot: true });
+  s.botChat = { ...s.botChat!, at: now };
+  bump(s);
+  return true;
+}
+
 /** The model answered: remember the plan, then let any bots that were waiting on it act. */
 export function applyBotPlan(s: S, key: string, plan: BotPlan, now = Date.now()): boolean {
   if (s.botBrain?.key !== key || s.botBrain.plan || s.botBrain.failed) return false;
   s.botBrain.plan = plan;
   if (plan.quips) s.botQuips = { ...s.botQuips, ...plan.quips };
+  const czar = s.czarId ? getPlayer(s, s.czarId) : undefined;
+  // a bot judge announces the prompt it's picking
+  if (s.phase === "choosing" && czar?.isBot && plan.quip) pushChat(s, { by: czar.id, name: czar.name, text: plan.quip, at: now, bot: true });
+  // one bot trash-talks as the cards go down
+  const talker = plan.banter && s.phase === "submitting" ? getPlayer(s, plan.banter.by) : undefined;
+  if (talker?.isBot && plan.banter) pushChat(s, { by: talker.id, name: talker.name, text: plan.banter.text, at: now, bot: true });
   bump(s);
   tick(s, now);
   return true;

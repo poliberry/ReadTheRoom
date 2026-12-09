@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { CARD_FONTS, setLook } from "../three/look";
+import { fontFor, setLook } from "../three/look";
 
 export type Quality = "low" | "medium" | "high";
 
@@ -89,8 +89,8 @@ const LOOK_KEYS = ["cardTheme", "cardFont", "cardStyle", "tableTheme"] as const;
 
 /** Apply the card/table look and the interface font. */
 export async function applyLook(s: Settings = useSettings.getState()) {
-  const ui = CARD_FONTS[s.uiFont as keyof typeof CARD_FONTS] ?? CARD_FONTS.archivo;
-  if ("load" in ui) await ui.load().catch(() => {});
+  const ui = fontFor(s.uiFont);
+  if (ui.load) await ui.load().catch(() => {});
   document.documentElement.style.setProperty("--ui-font", ui.family);
   await setLook(s);
 }

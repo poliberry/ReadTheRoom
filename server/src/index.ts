@@ -12,6 +12,8 @@ import type { PackSummary } from "../../shared/types";
 import { photoPath } from "./photos";
 import { brainEnabled, think } from "./brain";
 import { searchSounds, soundboardEnabled } from "./freesound";
+import { soundRoutes } from "./sounds";
+import { uploadsEnabled } from "./storage";
 import { sanitizeWork } from "../../shared/bots";
 
 const app = new Hono();
@@ -57,8 +59,11 @@ app.get("/config", async (c) =>
     realtimeUrl: process.env.NEON_REALTIME_URL ?? null,
     realtime: !!process.env.NEON_REALTIME_SECRET,
     soundboard: await soundboardEnabled(),
+    uploads: await uploadsEnabled(),
   }),
 );
+
+soundRoutes(app);
 
 // ---------------------------------------------------------------- soundboard (Freesound)
 app.get("/sounds", async (c) => {
@@ -559,13 +564,13 @@ app.post("/rooms/:id/:action", async (c) => {
       state = await rooms.actions.emote(id, u, String(b.emote ?? ""));
       break;
     case "music":
-      state = await rooms.actions.music(id, u, String(b.input ?? ""));
+      state = b.pack ? await rooms.actions.musicPack(id, u, String(b.pack)) : await rooms.actions.music(id, u, String(b.input ?? ""));
       break;
     case "effect":
       state = await rooms.actions.effect(id, u, String(b.effect ?? ""));
       break;
     case "sound":
-      state = await rooms.actions.sound(id, u, Number(b.id));
+      state = await rooms.actions.sound(id, u, { id: Number(b.id), clip: Number(b.clip) || undefined });
       break;
     case "buy":
       state = await rooms.actions.buy(id, u, String(b.item ?? ""), String(b.text ?? ""));

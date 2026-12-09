@@ -126,6 +126,9 @@ export function Home() {
             <button className="link" style={{ color: "var(--paper)" }} onClick={() => ui.go("packs")}>
               Card packs
             </button>
+            <button className="link" style={{ color: "var(--paper)" }} onClick={() => ui.go("sounds")}>
+              Sound packs
+            </button>
             <button className="link" style={{ color: "var(--paper)" }} onClick={() => ui.open("hall")}>
               Hall of fame
             </button>
