@@ -105,6 +105,7 @@ export const REWARDS = {
   cardWin: [1, 3], // your card wins a round
   gameWin: [2, 5], // you win the game
   favourite: 1, // someone favourites your card
+  backedWinner: 1, // you favourited the winning card before the judge picked it
   perHour: 10, // every hour of play
 } as const;
 
@@ -156,7 +157,7 @@ export interface BotBrain {
 export interface CardPointAward {
   playerId: string;
   amount: number;
-  reason: "round" | "game" | "favourite" | "time";
+  reason: "round" | "game" | "favourite" | "backed" | "time";
   seq: number; // increases with every award, so clients can tell repeats apart
 }
 

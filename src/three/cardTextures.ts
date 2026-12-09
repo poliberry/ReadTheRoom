@@ -1,11 +1,25 @@
 import * as THREE from "three";
 import { currentLook } from "./look";
+import { qualityDpr, useSettings } from "../lib/settings";
 
 // Card art is drawn on canvases (bundled Archivo font) so text wraps per card and stays crisp.
 export const CARD_W = 1;
 export const CARD_H = 1.4;
+// Card art is laid out on a 500x700 grid, then rendered at `texScale()` times that size.
 const TEX_W = 500;
 const TEX_H = 700;
+
+/**
+ * How many texture pixels per layout unit: enough that the biggest card on screen is drawn about
+ * 1:1 in device pixels (sharp text, no blurry downscaling), and no more (less GPU memory on small
+ * or low-density screens). Rounded to steps of 0.2 so a window resize rarely redraws anything.
+ */
+export function texScale(): number {
+  if (typeof window === "undefined") return 1;
+  const dpr = Math.min(window.devicePixelRatio || 1, qualityDpr(useSettings.getState().quality)[1]);
+  const need = window.innerHeight * dpr * 0.34; // device pixels across the largest card (the pinned/choosing prompt)
+  return Math.min(2, Math.max(0.6, Math.ceil((need / TEX_W) * 5 - 0.05) / 5));
+}
 const FONT = `"Archivo Variable", "Archivo", "Helvetica Neue", Arial, sans-serif`;
 
 // Face textures are ref-counted: cards on screen hold their texture, and textures nobody uses
@@ -13,12 +27,13 @@ const FONT = `"Archivo Variable", "Archivo", "Helvetica Neue", Arial, sans-serif
 const cache = new Map<string, THREE.CanvasTexture>();
 const refs = new Map<string, number>();
 const idle = new Set<string>(); // unreferenced face textures, oldest first
-const IDLE_MAX = 48;
+// Keep roughly the same GPU memory in the idle cache whatever the texture scale.
+const idleMax = () => Math.max(12, Math.round(48 / texScale() ** 2));
 
 function park(key: string) {
   idle.delete(key);
   idle.add(key);
-  while (idle.size > IDLE_MAX) {
+  while (idle.size > idleMax()) {
     const old = idle.values().next().value as string;
     idle.delete(old);
     cache.get(old)?.dispose();
@@ -40,7 +55,7 @@ export function releaseFace(key: string) {
 }
 
 export const faceKey = (kind: CardKind, text: string, pick = 1, narrow = false, pack = "") =>
-  `${currentLook().id}|${kind}|${pick}|${narrow ? 1 : 0}|${pack}|${text}`;
+  `${currentLook().id}|${texScale()}|${kind}|${pick}|${narrow ? 1 : 0}|${pack}|${text}`;
 
 export type CardKind = "prompt" | "response";
 
@@ -107,10 +122,13 @@ function finish(canvas: HTMLCanvasElement) {
   return tex;
 }
 
+/** A card-sized canvas at the current texture scale; draw on it in 500x700 layout units. */
 function makeCanvas() {
+  const s = texScale();
   const c = document.createElement("canvas");
-  c.width = TEX_W;
-  c.height = TEX_H;
+  c.width = Math.round(TEX_W * s);
+  c.height = Math.round(TEX_H * s);
+  c.getContext("2d")!.setTransform(c.width / TEX_W, 0, 0, c.height / TEX_H, 0, 0);
   return c;
 }
 
@@ -225,7 +243,7 @@ const backs = new Map<string, THREE.CanvasTexture>();
 /** Shared card-back texture in the current card theme: big stacked wordmark. */
 export function backTexture(kind: CardKind): THREE.CanvasTexture {
   const look = currentLook();
-  const key = `back|${kind}|${look.theme.name}`;
+  const key = `back|${kind}|${texScale()}|${look.theme.name}`;
   const hit = backs.get(key);
   if (hit) return hit;
   // only the current theme's backs are kept

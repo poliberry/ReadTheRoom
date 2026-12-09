@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { AdaptiveDpr, useDpr } from "./adaptiveDpr";
+import { AdaptiveDpr, useDpr, useShadows } from "./adaptiveDpr";
 import { Canvas, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { useSettings } from "../lib/settings";
@@ -241,7 +241,7 @@ function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void }) {
 export function TableScene(props: TableSceneProps & { renderTags?: (tags: PileTag[]) => ReactNode }) {
   const quality = useSettings((s) => s.quality);
   const dpr = useDpr();
-  const shadows = quality !== "low";
+  const shadows = useShadows(quality !== "low");
   const [tags, setTags] = useState<PileTag[]>([]);
   return (
     <>
@@ -250,10 +250,10 @@ export function TableScene(props: TableSceneProps & { renderTags?: (tags: PileTa
       shadows={shadows ? "percentage" : false}
       dpr={dpr}
       camera={{ fov: CAMERA_FOV, near: 0.1, far: 100, position: [0, 7.4, 7.6] }}
-      gl={{ antialias: quality !== "low" }}
+      gl={{ antialias: true }}
       onPointerMissed={() => (document.body.style.cursor = "")}
     >
-      <AdaptiveDpr />
+      <AdaptiveDpr shadows={shadows} />
       <SceneColors />
       <CameraRig />
       <Lighting shadows={shadows} mapSize={quality === "high" ? 2048 : 1024} />

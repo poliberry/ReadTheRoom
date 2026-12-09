@@ -67,6 +67,23 @@ function resolvePose(pose: CardPose, camera: THREE.Camera, outPos: THREE.Vector3
 }
 
 const badgeCache = new Map<number, THREE.CanvasTexture>();
+/**
+ * Sample card art from a sharper mip level than the GPU would pick on its own. Cards are usually
+ * drawn a little smaller than their texture (and at an angle), where plain trilinear filtering
+ * blurs text; a small negative bias keeps it crisp without visible shimmer.
+ */
+const MIP_BIAS = -0.6;
+function sharpenMap(shader: { fragmentShader: string }) {
+  // three expands #include chunks after this hook, so swap the whole map chunk for a biased one
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <map_fragment>",
+    `#ifdef USE_MAP
+  diffuseColor *= texture2D( map, vMapUv, ${MIP_BIAS.toFixed(2)} );
+#endif`,
+  );
+}
+const sharpKey = () => `sharp${MIP_BIAS}`;
+
 function badgeTexture(n: number) {
   let t = badgeCache.get(n);
   if (t) return t;
@@ -256,10 +273,10 @@ export function Card3D({ spec, hovered, onHover, onClick, onDoubleClick }: Props
         <meshStandardMaterial color={edgeColor} roughness={0.8} />
       </mesh>
       <mesh geometry={geo.face} position={[0, 0, 0.0065]}>
-        <meshStandardMaterial ref={faceMat} map={face} roughness={0.55} metalness={0} />
+        <meshStandardMaterial ref={faceMat} map={face} roughness={0.55} metalness={0} onBeforeCompile={sharpenMap} customProgramCacheKey={sharpKey} />
       </mesh>
       <mesh geometry={geo.face} position={[0, 0, -0.0065]} rotation={[0, Math.PI, 0]}>
-        <meshStandardMaterial ref={backMat} map={back} roughness={0.55} metalness={0} />
+        <meshStandardMaterial ref={backMat} map={back} roughness={0.55} metalness={0} onBeforeCompile={sharpenMap} customProgramCacheKey={sharpKey} />
       </mesh>
       {spec.selectedOrder ? (
         <mesh position={[0.36, 0.56, 0.02]}>

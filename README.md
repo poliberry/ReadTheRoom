@@ -14,7 +14,7 @@ Built with **Tauri 2 + React 19 + three.js** (via @react-three/fiber). The backe
 - Four original card packs (`shared/packs/`). Two of them, **After Dark** and **The Morning After**, are NSFW and tagged as such in the lobby.
 - A pack workshop for writing and publishing your own packs, and import of the common `{ "black": [...], "white": [...] }` JSON format or plain text.
 - Shared packs: anyone in a lobby can add one of their own packs, private ones included, and the whole table plays with it for that game.
-- **Card Points**: your card winning a round earns 1–3, winning a game earns 2–5, each favourite on your card earns 1, and every hour of play earns 10. Spend them to write your own cards (10 points each) before, during or after a game. Cards written mid-game go into the deck near the top, so they come up soon.
+- **Card Points**: your card winning a round earns 1–3, winning a game earns 2–5, each favourite on your card earns 1, favouriting the card that goes on to win earns 1, and every hour of play earns 10. Spend them to write your own cards (10 points each) before, during or after a game. Cards written mid-game go into the deck near the top, so they come up soon.
 - **Reactions and favourites**: react to played cards with emoji, and give one card a round your favourite (worth a point to whoever played it, paid when the judge picks so nobody's card is given away).
 - **Smarter bots**: bots ask a free AI model (OpenRouter's free models only) which of their cards is funniest, and judge the same way. If the model is slow or unavailable they play as before.
 - Every card shows which pack it came from.
