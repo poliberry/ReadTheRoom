@@ -1,7 +1,7 @@
 // Table effects bought with Card Points: everyone at the table (and the audience) sees or hears
 // them. Visuals are plain DOM particles with CSS animations, so they stay cheap on slow machines.
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { EFFECTS, type EffectId, type PublicView, type TableEffect } from "../../shared/types";
+import { EFFECTS, SOUND_LIMITS, type EffectId, type PublicView, type TableEffect } from "../../shared/types";
 import { serverOffset } from "../lib/api";
 import { useSettings } from "../lib/settings";
 import { sfx } from "./sound";
@@ -24,7 +24,7 @@ interface Shown {
 
 /** Soundboard clips playing now, so the next one doesn't pile on top of five others. */
 const clips = new Set<HTMLAudioElement>();
-function playClip(url: string) {
+function playClip(url: string, maxSeconds = SOUND_LIMITS.board.seconds) {
   const vol = clipVolume();
   if (!vol) return;
   for (const c of [...clips].slice(0, Math.max(0, clips.size - 2))) (c.pause(), clips.delete(c));
@@ -34,6 +34,10 @@ function playClip(url: string) {
   const done = () => clips.delete(a);
   a.onended = done;
   a.onerror = done;
+  // uploaded clips are checked when they go up, but cut anything long off anyway
+  a.ontimeupdate = () => {
+    if (a.currentTime > maxSeconds + 0.5) (a.pause(), done());
+  };
   a.play().catch(done);
 }
 
@@ -59,7 +63,9 @@ export function EffectsLayer({ effects, players }: { effects?: TableEffect[]; pl
       const who = players.find((p) => p.id === e.by)?.name ?? "Someone";
       if (e.effect === "soundboard" && e.sound) {
         playClip(e.sound.preview);
-        const credit = [e.sound.user && `by ${e.sound.user}`, e.sound.license, "Freesound"].filter(Boolean).join(" · ");
+        const credit = e.sound.pack
+          ? [`from ${e.sound.pack}`, e.sound.user && `by ${e.sound.user}`].filter(Boolean).join(" ")
+          : [e.sound.user && `by ${e.sound.user}`, e.sound.license, "Freesound"].filter(Boolean).join(" · ");
         return { key: e.seq, who, icon: "🔊", label: `“${e.sound.name}”`, credit };
       }
       sfx.effect(e.effect);

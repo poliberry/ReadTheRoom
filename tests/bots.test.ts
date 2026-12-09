@@ -88,3 +88,68 @@ describe("plans in the engine", () => {
     expect(s.chat!.some((m) => m.by === winner.id && m.text === `${winner.name} wins!` && m.bot)).toBe(true);
   });
 });
+
+describe("bot table talk", () => {
+  const lobby = () => {
+    const s = E.createGame("me", { smartBots: true });
+    E.addPlayer(s, { id: "me", name: "Me", isBot: false, avatar: 0 });
+    for (let i = 0; i < 2; i++) E.addPlayer(s, E.makeBot(s));
+    return s;
+  };
+  it("answers what a person says, once, and not too often", () => {
+    const s = lobby();
+    expect(E.claimBotChat(s, 1_000)).toBeNull(); // nothing said yet
+    E.say(s, "me", "who's ready to lose?", 1_000);
+    const work = E.claimBotChat(s, 1_100);
+    expect(work?.kind).toBe("chat");
+    if (work?.kind !== "chat") return;
+    expect(work.lines.at(-1)).toEqual({ name: "Me", text: "who's ready to lose?", bot: false });
+    expect(work.bots).toHaveLength(2);
+    expect(E.claimBotChat(s, 1_200)).toBeNull(); // already asked
+    const bot = work.bots[1];
+    expect(parseBrainReply(work, `{"by": "B2", "text": "Not me, sweetie."}`)).toEqual({ say: { by: bot.id, text: "Not me, sweetie." } });
+    expect(parseBrainReply(work, `{"skip": true}`)).toEqual({});
+    expect(E.applyBotChat(s, work.key, { say: { by: bot.id, text: "Not me, sweetie." } }, 2_000)).toBe(true);
+    expect(s.chat!.at(-1)).toMatchObject({ by: bot.id, text: "Not me, sweetie.", bot: true });
+    expect(E.applyBotChat(s, work.key, { say: { by: bot.id, text: "again" } }, 2_100)).toBe(false);
+    // the next line from a person waits for the gap
+    E.say(s, "me", "rude", 3_000);
+    expect(E.claimBotChat(s, 3_100)).toBeNull();
+    expect(E.claimBotChat(s, 2_000 + E.BOT_CHAT_GAP_MS + 1)?.kind).toBe("chat");
+  });
+  it("ignores replies from players who aren't bots, and stays quiet with smart bots off", () => {
+    const s = lobby();
+    E.say(s, "me", "hello", 1_000);
+    const work = E.claimBotChat(s, 1_000)!;
+    expect(E.applyBotChat(s, work.key, { say: { by: "me", text: "fake" } }, 1_500)).toBe(false);
+    const quiet = E.createGame("me", { smartBots: false });
+    E.addPlayer(quiet, { id: "me", name: "Me", isBot: false, avatar: 0 });
+    E.addPlayer(quiet, E.makeBot(quiet));
+    E.say(quiet, "me", "hello", 1_000);
+    expect(E.claimBotChat(quiet, 1_000)).toBeNull();
+  });
+  it("sanitizes chat work from offline games", () => {
+    const w = sanitizeWork({ kind: "chat", key: "chat:3", scene: "Lobby.", bots: [{ id: "b", name: "Clanky" }], lines: [{ name: "Me", text: "hi" }] });
+    expect(w).toEqual({ kind: "chat", key: "chat:3", scene: "Lobby.", bots: [{ id: "b", name: "Clanky" }], lines: [{ name: "Me", text: "hi", bot: false }] });
+    expect(sanitizeWork({ kind: "chat", key: "k", bots: [], lines: [] })).toBeNull();
+  });
+  it("reads trash talk from a play answer", () => {
+    const plan = parseBrainReply(play, `{"B1":[1],"B2":[2],"banter":{"by":"B2","text":"Prepare to be destroyed."}}`);
+    expect(plan?.banter).toEqual({ by: "b2", text: "Prepare to be destroyed." });
+  });
+  it("a bot judge always says something about the card it picks", () => {
+    const s = E.createGame("me", { smartBots: false, choosePrompt: false, submitSeconds: 0, judgeSeconds: 0, pointsToWin: 50 });
+    E.addPlayer(s, { id: "me", name: "Me", isBot: false, avatar: 0 });
+    for (let i = 0; i < 3; i++) E.addPlayer(s, E.makeBot(s));
+    E.startGame(s, "me", [base as PackData], 0);
+    let now = 0;
+    for (let i = 0; i < 40 && !(s.chat ?? []).some((m) => m.by === s.czarId && m.bot); i++) {
+      now += 100_000;
+      if (s.phase === "submitting" && s.czarId !== "me" && !s.submissions.me) E.submit(s, "me", s.hands.me.slice(0, s.prompt!.pick).map((c) => c.id), now);
+      if (s.phase === "judging" && s.czarId === "me") E.judge(s, "me", 0, now);
+      E.tick(s, now);
+    }
+    const judged = (s.chat ?? []).filter((m) => m.bot && s.players.find((p) => p.id === m.by)?.isBot);
+    expect(judged.length).toBeGreaterThan(0);
+  });
+});

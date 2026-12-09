@@ -1,7 +1,9 @@
 import {
   addPlayer,
+  applyBotChat,
   applyBotPlan,
   botBrainFailed,
+  claimBotChat,
   claimBotWork,
   createGame,
   favourite,
@@ -58,10 +60,18 @@ export function startOfflineGame(opts: {
     });
   };
 
-  // Smarter bots: ask the server's free model, with the engine's normal moves as the fallback.
+  // Smarter bots: ask the server's model, with the engine's normal moves as the fallback.
   let brainOff = false;
   const think = () => {
     if (brainOff) return false;
+    // table talk: maybe a bot answers what you said in chat
+    const talk = claimBotChat(s);
+    if (talk)
+      api
+        .botThink(talk)
+        .then((r) => applyBotChat(s, talk.key, r.plan))
+        .catch(() => {})
+        .finally(publish);
     const work = claimBotWork(s);
     if (!work) return false;
     api
@@ -103,6 +113,7 @@ export function startOfflineGame(opts: {
     sound: async () => {
       throw new Error("The soundboard needs an online game.");
     },
+    roomMusicPack: async () => {},
     roomMusic: async () => {},
     buy: async (item, text) => wrap(() => buy(s, meId, item, text ?? ""))(),
     rematch: async () => ctl.start(),

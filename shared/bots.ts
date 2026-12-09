@@ -11,22 +11,36 @@ export type BotWork =
       bots: { id: string; name: string; hand: { id: string; text: string }[] }[];
     }
   | { kind: "judge"; key: string; judge: string; prompt: { text: string; pick: number }; entries: string[][] }
-  | { kind: "choose"; key: string; judge: string; prompts: { text: string; pick: number }[] };
+  | { kind: "choose"; key: string; judge: string; prompts: { text: string; pick: number }[] }
+  | {
+      /** Table talk: a person said something in chat; maybe one bot answers. */
+      kind: "chat";
+      key: string;
+      bots: { id: string; name: string }[];
+      /** What's going on at the table, in a few words. */
+      scene: string;
+      /** The last few chat lines, oldest first. */
+      lines: { name: string; text: string; bot?: boolean }[];
+    };
 
 export type BotPlan = {
   plays?: Record<string, string[]>;
   index?: number;
   /** play: what each bot says if its card wins (bot id -> line) */
   quips?: Record<string, string>;
-  /** judge: what the judge says about the winner */
+  /** judge: what the judge says about the winner; choose: what the judge says about the prompt */
   quip?: string;
+  /** play: one bot's trash talk, said as the cards go down */
+  banter?: { by: string; text: string };
+  /** chat: a bot's reply */
+  say?: { by: string; text: string };
 };
 
 /** Longest line a bot may say in chat. */
 export const QUIP_MAX = 90;
 
 /** Limits for anything sent to the model (also enforced by the public endpoint). */
-export const BRAIN_LIMITS = { bots: 8, hand: 14, entries: 12, prompts: 5, text: 240 };
+export const BRAIN_LIMITS = { bots: 8, hand: 14, entries: 12, prompts: 5, text: 240, lines: 10 };
 
 // A light personality per bot name, so they don't all play alike.
 const PERSONAS: Record<string, string> = {
@@ -69,7 +83,8 @@ export function brainMessages(w: BotWork): { role: "system" | "user"; content: s
       "",
       `For each player, pick ${w.prompt.pick === 1 ? "the one card" : `exactly ${w.prompt.pick} different cards, in blank order,`} from their own hand that makes the funniest completed card, in their own style. Players should not all go for the same joke.`,
       `Also write, for each player, one short in-character line (under 12 words, no hashtags) they'd say in the chat if their card wins.`,
-      `Answer as JSON mapping player to card numbers, plus "quips", e.g. ${JSON.stringify({ ...example, quips })}`,
+      `And pick one player to trash-talk the table as they play (under 12 words, in character, without giving their card away) as "banter".`,
+      `Answer as JSON mapping player to card numbers, plus "quips" and "banter", e.g. ${JSON.stringify({ ...example, quips, banter: { by: "B1", text: "<short line>" } })}`,
     );
     user = lines.join("\n");
   } else if (w.kind === "judge") {
@@ -82,12 +97,27 @@ export function brainMessages(w: BotWork): { role: "system" | "user"; content: s
       "Pick the funniest one, by your own taste, and write one short in-character line (under 12 words) about your pick for the chat.",
       'Answer as JSON: {"pick": <number>, "quip": "<short line>"}',
     ].join("\n");
-  } else {
+  } else if (w.kind === "choose") {
     user = [
       `You are ${w.judge}, ${personaFor(w.judge)}, choosing this round's prompt card for the other players to answer.`,
       ...w.prompts.map((p, i) => `${i + 1}) ${clip(p.text)}`),
       "",
-      'Pick the one with the most comic potential. Answer as JSON: {"pick": <number>}',
+      "Pick the one with the most comic potential, and write one short in-character line (under 12 words) announcing it to the table.",
+      'Answer as JSON: {"pick": <number>, "quip": "<short line>"}',
+    ].join("\n");
+  } else {
+    const who = w.bots.map((b, i) => `B${i + 1} = ${b.name}, ${personaFor(b.name)}`);
+    user = [
+      `You voice the bot players at this table. ${clip(w.scene)}`,
+      "Bots:",
+      ...who,
+      "",
+      "Recent chat (oldest first):",
+      ...w.lines.map((l) => `${clip(l.name)}${l.bot ? " (bot)" : ""}: ${clip(l.text)}`),
+      "",
+      "If a bot is addressed by name, that bot answers. Otherwise reply about half the time, when there's something fun to say.",
+      "Replies are one short in-character line (under 15 words): banter, teasing, playful trash talk. Never repeat what was just said.",
+      'Answer as JSON: {"by": "B<number>", "text": "<line>"} or {"skip": true}',
     ].join("\n");
   }
   return [
@@ -136,6 +166,14 @@ export function cleanQuip(v: unknown): string | undefined {
   return t.length > QUIP_MAX ? t.slice(0, QUIP_MAX - 1).trimEnd() + "…" : t;
 }
 
+/** "B2" (or a bot's name) -> that bot's id. */
+function botRef(bots: { id: string; name: string }[], v: unknown): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const m = /^B(\d+)$/i.exec(v.trim());
+  const bot = m ? bots[Number(m[1]) - 1] : bots.find((b) => b.name.toLowerCase() === v.trim().toLowerCase());
+  return bot?.id;
+}
+
 /** Turn a model reply into a plan, keeping only valid choices. Returns null if nothing usable. */
 export function parseBrainReply(w: BotWork, text: string): BotPlan | null {
   const data = extractJson(text) as Record<string, unknown> | null;
@@ -159,12 +197,24 @@ export function parseBrainReply(w: BotWork, text: string): BotPlan | null {
       const q = cleanQuip(raw && typeof raw === "object" ? (raw[`B${i + 1}`] ?? raw[b.name]) : undefined);
       if (q && plays[b.id]) quips[b.id] = q;
     });
-    return Object.keys(quips).length ? { plays, quips } : { plays };
+    const plan: BotPlan = { plays };
+    if (Object.keys(quips).length) plan.quips = quips;
+    const b = data.banter as { by?: unknown; text?: unknown } | null;
+    const by = b && typeof b === "object" ? botRef(w.bots, b.by) : undefined;
+    const text = b && typeof b === "object" ? cleanQuip(b.text) : undefined;
+    if (by && text) plan.banter = { by, text };
+    return plan;
+  }
+  if (w.kind === "chat") {
+    if (data.skip === true) return {};
+    const by = botRef(w.bots, data.by);
+    const text = cleanQuip(data.text);
+    return by && text ? { say: { by, text } } : {};
   }
   const n = w.kind === "judge" ? w.entries.length : w.prompts.length;
   const index = asIndex(data.pick ?? data.index ?? data.choice, n);
   if (index == null) return null;
-  const quip = w.kind === "judge" ? cleanQuip(data.quip) : undefined;
+  const quip = cleanQuip(data.quip);
   return quip ? { index, quip } : { index };
 }
 
@@ -219,6 +269,28 @@ export function sanitizeWork(input: unknown): BotWork | null {
     const prompts = (w.prompts as unknown[]).map(prompt);
     if (prompts.some((p) => !p)) return null;
     return { kind: "choose", key: w.key, judge, prompts: prompts as { text: string; pick: number }[] };
+  }
+  if (w.kind === "chat") {
+    const scene = str(w.scene) ?? "";
+    if (!Array.isArray(w.bots) || !w.bots.length || w.bots.length > BRAIN_LIMITS.bots) return null;
+    if (!Array.isArray(w.lines) || !w.lines.length || w.lines.length > BRAIN_LIMITS.lines) return null;
+    const bots = [];
+    for (const b of w.bots as unknown[]) {
+      const o = b as { id?: unknown; name?: unknown };
+      const id = str(o?.id);
+      const name = str(o?.name);
+      if (!id || !name) return null;
+      bots.push({ id, name });
+    }
+    const lines = [];
+    for (const l of w.lines as unknown[]) {
+      const o = l as { name?: unknown; text?: unknown; bot?: unknown };
+      const name = str(o?.name);
+      const text = str(o?.text);
+      if (!name || !text) return null;
+      lines.push({ name, text, bot: o.bot === true });
+    }
+    return { kind: "chat", key: w.key, bots, scene, lines };
   }
   return null;
 }

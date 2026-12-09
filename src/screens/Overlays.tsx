@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { CARD_FONTS, CARD_STYLES, CARD_THEMES, TABLE_THEMES } from "../three/look";
+import { CARD_FONTS, CARD_STYLES, CARD_THEMES, SYSTEM_FONT, TABLE_THEMES, fontFor, systemFontName } from "../three/look";
+import { canListFonts, systemFonts } from "../lib/fonts";
 import { AVATAR_COLORS } from "../../shared/types";
 import { displayAvatar, displayName, displayPhoto, useAuth } from "../lib/auth";
 import { squarePhoto } from "../lib/photo";
@@ -159,7 +160,8 @@ function LookTab() {
     for (const f of Object.values(CARD_FONTS)) if ("load" in f) f.load().catch(() => {});
   }, []);
   const theme = CARD_THEMES[s.cardTheme as keyof typeof CARD_THEMES] ?? CARD_THEMES.classic;
-  const font = CARD_FONTS[s.cardFont as keyof typeof CARD_FONTS] ?? CARD_FONTS.archivo;
+  const font = fontFor(s.cardFont);
+  const [picking, setPicking] = useState<"cardFont" | "uiFont" | null>(null);
   return (
     <div className="col look-tab" style={{ gap: 14, paddingTop: 6 }}>
       <div>
@@ -189,26 +191,8 @@ function LookTab() {
       </div>
       <div className="look-bottom">
         <div className="col" style={{ gap: 10, minWidth: 0 }}>
-          <label className="field">
-            <span>Card font</span>
-            <select value={s.cardFont} onChange={(e) => s.set({ cardFont: e.target.value })} style={{ fontFamily: font.family }}>
-              {Object.entries(CARD_FONTS).map(([id, f]) => (
-                <option key={id} value={id} style={{ fontFamily: f.family }}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Interface font</span>
-            <select value={s.uiFont} onChange={(e) => s.set({ uiFont: e.target.value })}>
-              {Object.entries(CARD_FONTS).map(([id, f]) => (
-                <option key={id} value={id} style={{ fontFamily: f.family }}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <FontSelect label="Card font" value={s.cardFont} onChange={(v) => s.set({ cardFont: v })} onPickSystem={() => setPicking("cardFont")} />
+          <FontSelect label="Interface font" value={s.uiFont} onChange={(v) => s.set({ uiFont: v })} onPickSystem={() => setPicking("uiFont")} />
         </div>
         <div className={`look-preview style-${s.cardStyle}`} style={{ fontFamily: font.family }}>
           <div className="mini-card" style={{ background: theme.prompt.bg, color: theme.prompt.fg, fontWeight: font.weight }}>
@@ -221,6 +205,14 @@ function LookTab() {
           </div>
         </div>
       </div>
+      {picking && (
+        <SystemFontPicker
+          what={picking === "cardFont" ? "cards" : "menus and buttons"}
+          current={systemFontName(s[picking])}
+          onPick={(name) => (s.set({ [picking]: SYSTEM_FONT + name }), setPicking(null))}
+          onClose={() => setPicking(null)}
+        />
+      )}
       <div>
         <div className="eyebrow" style={{ marginBottom: 8 }}>Card layout</div>
         <Seg block value={s.cardStyle} onChange={(v) => s.set({ cardStyle: v })} options={Object.entries(CARD_STYLES).map(([value, st]) => ({ value, label: st.name }))} />
@@ -602,5 +594,115 @@ function HallOfFame({ onClose }: { onClose: () => void }) {
         />
       )}
     </Modal>
+  );
+}
+
+const PICK_SYSTEM = "__system__";
+
+/** A font setting: one of the game's fonts, or a font installed on this computer. */
+function FontSelect({ label, value, onChange, onPickSystem }: { label: string; value: string; onChange: (v: string) => void; onPickSystem: () => void }) {
+  const sys = systemFontName(value);
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <select
+        value={value}
+        onChange={(e) => (e.target.value === PICK_SYSTEM ? onPickSystem() : onChange(e.target.value))}
+        style={{ fontFamily: fontFor(value).family }}
+      >
+        {Object.entries(CARD_FONTS).map(([id, f]) => (
+          <option key={id} value={id} style={{ fontFamily: f.family }}>
+            {f.name}
+          </option>
+        ))}
+        {sys && (
+          <option value={value} style={{ fontFamily: fontFor(value).family }}>
+            {sys}
+          </option>
+        )}
+        <option value={PICK_SYSTEM}>{sys ? "Another font on this computer…" : "A font on this computer…"}</option>
+      </select>
+    </label>
+  );
+}
+
+const SAMPLE = "The group chat went silent.";
+
+/** Pick any installed font: a searchable list where each name is shown in its own font. */
+function SystemFontPicker({ what, current, onPick, onClose }: { what: string; current: string | null; onPick: (name: string) => void; onClose: () => void }) {
+  const [fonts, setFonts] = useState<string[] | null | undefined>(canListFonts() ? undefined : null);
+  const [q, setQ] = useState(current ?? "");
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    if (fonts !== undefined) return;
+    let alive = true;
+    systemFonts().then((list) => {
+      if (!alive) return;
+      if (!list) setProblem("This browser didn't share its font list. Type a font name instead.");
+      setFonts(list && list.length ? list : null);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const query = q.trim().toLowerCase();
+  const shown = fonts ? fonts.filter((f) => f.toLowerCase().includes(query)).slice(0, 150) : [];
+  const typed = q.trim();
+  return (
+    <div className="font-picker tile flat">
+      <div className="row" style={{ gap: 8 }}>
+        <div className="grow" style={{ fontWeight: 800 }}>
+          A font on this computer, for {what}
+        </div>
+        <button className="icon-btn sm" title="Close" aria-label="Close font list" onClick={onClose}>
+          <Icon name="close" size={13} />
+        </button>
+      </div>
+      <input
+        autoFocus
+        value={q}
+        maxLength={100}
+        placeholder={fonts ? "Search your fonts…" : "Type a font name, e.g. Comic Sans MS"}
+        aria-label="Font name"
+        onChange={(e) => setQ(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !fonts && typed) onPick(typed);
+          if (e.key === "Escape") (e.stopPropagation(), onClose());
+        }}
+      />
+      {problem && <div className="muted" style={{ fontSize: 12.5, fontWeight: 650 }}>{problem}</div>}
+      {fonts === undefined && <div className="muted" style={{ fontSize: 12.5, fontWeight: 650 }}>Looking for your fonts…</div>}
+      {fonts && (
+        <div className="font-list" role="listbox" aria-label="Installed fonts">
+          {shown.map((f) => (
+            <button key={f} role="option" aria-selected={f === current} className={`font-opt ${f === current ? "on" : ""}`} onClick={() => onPick(f)}>
+              <span className="nm">{f}</span>
+              <span className="sample" style={{ fontFamily: `"${f}", sans-serif` }}>
+                {SAMPLE}
+              </span>
+            </button>
+          ))}
+          {!shown.length && <div className="muted" style={{ padding: 8, fontSize: 12.5, fontWeight: 650 }}>No font called that here.</div>}
+          {fonts.length > shown.length && shown.length === 150 && (
+            <div className="muted" style={{ padding: 8, fontSize: 12, fontWeight: 650 }}>Keep typing to narrow it down.</div>
+          )}
+        </div>
+      )}
+      {fonts === null && typed && (
+        <div className="row" style={{ gap: 10 }}>
+          <div className="grow font-sample" style={{ fontFamily: `"${typed.replace(/["\\]/g, "")}", monospace` }}>
+            {SAMPLE}
+          </div>
+          <button className="btn sm dark" onClick={() => onPick(typed)}>
+            Use it
+          </button>
+        </div>
+      )}
+      {fonts === null && (
+        <div className="muted" style={{ fontSize: 11.5, fontWeight: 650 }}>
+          If the sample shows in a typewriter font, that name isn't installed. Other players see their own fonts.
+        </div>
+      )}
+    </div>
   );
 }

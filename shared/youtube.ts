@@ -1,8 +1,22 @@
-/** Room music from YouTube: a playlist, or a single video on repeat. */
-export interface RoomMusic {
+/** Room music: a YouTube playlist or video (on repeat), or a music pack of uploaded tracks. */
+export type RoomMusic = YouTubeMusic | PackMusic;
+export interface YouTubeMusic {
   kind: "playlist" | "video";
   id: string;
+  /** The sound pack it came from, if any (shown in the lobby). */
+  name?: string;
 }
+export interface PackMusic {
+  kind: "pack";
+  /** The sound pack's id. */
+  id: string;
+  name: string;
+  tracks: { name: string; url: string }[];
+}
+
+/** Most tracks a music pack can hold. */
+export const MAX_TRACKS = 25;
+const PACK_ID = /^sp_[a-z0-9]{6,40}$/;
 
 const PLAYLIST_ID = /^[A-Za-z0-9_-]{12,64}$/;
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
@@ -33,11 +47,23 @@ export function parseYouTube(input: unknown): RoomMusic | null {
   return null;
 }
 
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+
 /** Re-check a stored value (anything from a client is suspect). */
 export function cleanRoomMusic(m: unknown): RoomMusic | null {
   if (!m || typeof m !== "object") return null;
-  const { kind, id } = m as Partial<RoomMusic>;
-  if (kind === "playlist" && typeof id === "string" && PLAYLIST_ID.test(id)) return { kind, id };
-  if (kind === "video" && typeof id === "string" && VIDEO_ID.test(id)) return { kind, id };
+  const { kind, id } = m as { kind?: unknown; id?: unknown };
+  const name = text((m as { name?: unknown }).name, 80);
+  if ((kind === "playlist" && typeof id === "string" && PLAYLIST_ID.test(id)) || (kind === "video" && typeof id === "string" && VIDEO_ID.test(id)))
+    return name ? { kind, id, name } : { kind, id };
+  if (kind === "pack" && typeof id === "string" && PACK_ID.test(id)) {
+    const raw = (m as { tracks?: unknown }).tracks;
+    if (!Array.isArray(raw)) return null;
+    const tracks = raw
+      .slice(0, MAX_TRACKS)
+      .map((t) => ({ name: text((t as { name?: unknown })?.name, 80) || "Track", url: String((t as { url?: unknown })?.url ?? "") }))
+      .filter((t) => /^https?:\/\/[^\s"'<>]+$/.test(t.url) && t.url.length < 600);
+    return tracks.length ? { kind, id, name: name || "Music pack", tracks } : null;
+  }
   return null;
 }

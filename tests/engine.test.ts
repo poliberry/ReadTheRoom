@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as E from "../shared/engine";
 import base from "../shared/packs/base.json";
-import { parseYouTube } from "../shared/youtube";
+import { cleanRoomMusic, parseYouTube } from "../shared/youtube";
 import { EFFECTS, PURCHASES, REWARDS, SOUNDBOARD_COST, type GameState, type PackData } from "../shared/types";
 
 const PACKS = [base as PackData];
@@ -331,5 +331,35 @@ describe("soundboard", () => {
     for (const bad of [{ ...clip, preview: "javascript:alert(1)" }, { ...clip, duration: 60 }, { ...clip, id: -1 }, { ...clip, preview: 'https://x.io/"><b>' }])
       expect(() => E.playSound(s, "me", bad, 20_000)).toThrow(/can't be played/);
     expect(pointsOf(s, "me")).toBe(50);
+  });
+  it("plays clips from uploaded packs with the pack's name, no licence needed", () => {
+    const s = game({ points: 5 });
+    const packed = { id: 17, name: "honk", user: "maker", license: "", preview: "https://br.storage.example/sounds/sp_abc/17.mp3", duration: 2, pack: "  Farm\nnoises " };
+    E.playSound(s, "me", packed, 20_000);
+    expect(E.toPublicView(s).effects!.at(-1)!.sound).toEqual({ ...packed, pack: "Farm noises" });
+  });
+});
+
+describe("music packs", () => {
+  const pack = { kind: "pack", id: "sp_0123456789abcdef", name: "Road trip", tracks: [{ name: "One", url: "https://x.example/sounds/a.mp3" }] };
+  it("keeps a tidy pack", () => {
+    expect(cleanRoomMusic(pack)).toEqual(pack);
+    expect(cleanRoomMusic({ kind: "playlist", id: "PL7aKM3QWuS4VJXHaotCLrEBpGwuKwSaRQ", name: "Party Mix" })).toEqual({
+      kind: "playlist",
+      id: "PL7aKM3QWuS4VJXHaotCLrEBpGwuKwSaRQ",
+      name: "Party Mix",
+    });
+  });
+  it("drops tracks that aren't web links, and packs with none left or a forged id", () => {
+    const mixed = cleanRoomMusic({ ...pack, tracks: [...pack.tracks, { name: "bad", url: "javascript:alert(1)" }, { url: 'https://x.io/"><b>' }] });
+    expect(mixed && mixed.kind === "pack" && mixed.tracks).toHaveLength(1);
+    expect(cleanRoomMusic({ ...pack, tracks: [{ name: "bad", url: "file:///etc/passwd" }] })).toBeNull();
+    expect(cleanRoomMusic({ ...pack, id: "../../etc" })).toBeNull();
+    expect(cleanRoomMusic({ ...pack, tracks: "nope" })).toBeNull();
+  });
+  it("caps a pack at 25 tracks", () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({ name: `T${i}`, url: `https://x.example/${i}.mp3` }));
+    const m = cleanRoomMusic({ ...pack, tracks: many });
+    expect(m && m.kind === "pack" && m.tracks.length).toBe(25);
   });
 });

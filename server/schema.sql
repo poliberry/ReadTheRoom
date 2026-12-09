@@ -164,3 +164,46 @@ CREATE TABLE IF NOT EXISTS reports (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (kind, target, reporter)
 );
+
+-- Sound packs: music packs (a private room's music: uploaded tracks, or a YouTube playlist) and
+-- soundboard packs (short clips). Files live in object storage (bucket "sounds"); rows here.
+CREATE TABLE IF NOT EXISTS sound_packs (
+  id text PRIMARY KEY,
+  kind text NOT NULL CHECK (kind IN ('music', 'board')),
+  owner_id uuid,
+  owner_name text,
+  name text NOT NULL,
+  description text NOT NULL DEFAULT '',
+  is_public boolean NOT NULL DEFAULT false,
+  is_official boolean NOT NULL DEFAULT false,
+  hidden boolean NOT NULL DEFAULT false,
+  youtube jsonb, -- {kind: "playlist" | "video", id}
+  file_count int NOT NULL DEFAULT 0,
+  bytes bigint NOT NULL DEFAULT 0,
+  play_count int NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS sound_packs_owner_idx ON sound_packs (owner_id);
+CREATE INDEX IF NOT EXISTS sound_packs_public_idx ON sound_packs (kind, is_public, play_count DESC);
+CREATE TABLE IF NOT EXISTS sound_files (
+  id bigserial PRIMARY KEY,
+  pack_id text NOT NULL REFERENCES sound_packs (id) ON DELETE CASCADE,
+  name text NOT NULL,
+  object_key text NOT NULL UNIQUE,
+  mime text NOT NULL,
+  bytes int NOT NULL,
+  duration real NOT NULL DEFAULT 0,
+  ready boolean NOT NULL DEFAULT false, -- true once the upload is checked
+  position int NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS sound_files_pack_idx ON sound_files (pack_id, position);
+-- reports can be about sound packs too
+ALTER TABLE reports DROP CONSTRAINT IF EXISTS reports_kind_check;
+ALTER TABLE reports ADD CONSTRAINT reports_kind_check CHECK (kind IN ('card', 'pack', 'hall', 'sound'));
+-- the official music pack
+INSERT INTO sound_packs (id, kind, name, description, is_public, is_official, youtube)
+VALUES ('sp_officialmix01', 'music', 'Party Mix', 'A ready-made playlist for your room.', true, true,
+        '{"kind": "playlist", "id": "PL7aKM3QWuS4VJXHaotCLrEBpGwuKwSaRQ"}')
+ON CONFLICT (id) DO NOTHING;

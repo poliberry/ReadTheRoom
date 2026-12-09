@@ -16,6 +16,7 @@ import { Home } from "./screens/Home";
 import { Lobby } from "./screens/Lobby";
 import { Overlays } from "./screens/Overlays";
 import { Packs } from "./screens/Packs";
+import { SoundPacks } from "./screens/SoundPacks";
 import { Rooms } from "./screens/Rooms";
 import { Spinner, Wordmark } from "./ui/common";
 import { Backdrop } from "./ui/Backdrop";
@@ -144,6 +145,7 @@ export default function App() {
   else if (status === "signedOut") content = <AuthScreen />;
   else if (inGame && phase) content = phase === "lobby" ? <Lobby /> : <Game />;
   else if (screen === "packs") content = <Packs />;
+  else if (screen === "sounds") content = <SoundPacks />;
   else if (screen === "editor") content = <PackEditor />;
   else if (screen === "rooms") content = <Rooms />;
   else content = <Home />;

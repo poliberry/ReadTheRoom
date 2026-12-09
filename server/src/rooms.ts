@@ -1,6 +1,7 @@
 import type pg from "pg";
 import { parseYouTube } from "../../shared/youtube";
 import { getSound } from "./freesound";
+import { packClip, packMusic } from "./sounds";
 import { HTTPException } from "hono/http-exception";
 import { createRealtime, rawSql } from "@neon/realtime/server";
 import { waitUntil } from "@neon/functions";
@@ -185,6 +186,7 @@ export async function mutate(
   opts: { requireMember?: boolean } = { requireMember: true },
 ): Promise<GameState> {
   let work: BotWork | null = null;
+  let talk: BotWork | null = null; // bot table talk, asked alongside
   const out = await tx(async (c) => {
     const { rows } = await c.query("SELECT state, code, is_public, nsfw FROM rooms WHERE id = $1 FOR UPDATE", [roomId]);
     if (!rows[0]) throw new HTTPException(404, { message: "That room no longer exists." });
@@ -222,7 +224,10 @@ export async function mutate(
     const pointsBefore = new Map(s.players.filter((p) => !p.isBot).map((p) => [p.id, p.cardPoints ?? 0]));
     await fn(s, c);
     asGameError(() => engine.tick(s));
-    if (await brainEnabled()) work = engine.claimBotWork(s);
+    if (await brainEnabled()) {
+      work = engine.claimBotWork(s);
+      talk = engine.claimBotChat(s);
+    }
     // Card Points live on the player's profile: apply what was won or spent here.
     for (const p of s.players) {
       const was = pointsBefore.get(p.id);
@@ -240,7 +245,19 @@ export async function mutate(
   });
   // ask the model after the claim is committed; the answer arrives as its own update
   if (work) waitUntil(askBrain(roomId, work));
+  if (talk) waitUntil(askChat(roomId, talk));
   return out;
+}
+
+/** Ask the model whether a bot answers the chat, and post the answer if so. */
+async function askChat(roomId: string, work: BotWork) {
+  const plan = await think(work);
+  if (!plan?.say) return;
+  try {
+    await mutate(roomId, null, (s) => void engine.applyBotChat(s, work.key, plan), { requireMember: false });
+  } catch (e) {
+    console.warn(`bot chat: couldn't post the reply: ${(e as Error).message}`);
+  }
 }
 
 /** Ask the model for the bots' move, then hand the answer (or the failure) to the room. */
@@ -511,9 +528,18 @@ export const actions = {
       asGameError(() => engine.setRoomMusic(s, user.id, music));
     }),
   effect: (roomId: string, user: AuthUser, e: string) => mutate(roomId, user.id, (s) => asGameError(() => engine.playEffect(s, user.id, e))),
-  /** A soundboard clip: looked up on Freesound first, outside the room's transaction. */
-  sound: async (roomId: string, user: AuthUser, id: number) => {
-    const sound = await getSound(id);
+  /** A music pack as the room's music: private rooms only, like YouTube links. */
+  musicPack: (roomId: string, user: AuthUser, packId: string) =>
+    mutate(roomId, user.id, async (s, c) => {
+      if (s.hostId !== user.id) throw new HTTPException(403, { message: "Only the host can pick the room's music." });
+      const { rows } = await c.query("SELECT is_public FROM rooms WHERE id = $1", [roomId]);
+      if (rows[0]?.is_public) throw new HTTPException(400, { message: "Room music is only for private rooms." });
+      const music = await packMusic(packId, user.id);
+      asGameError(() => engine.setRoomMusic(s, user.id, music));
+    }),
+  /** A soundboard clip (Freesound, or a soundboard pack): looked up first, outside the room's transaction. */
+  sound: async (roomId: string, user: AuthUser, ref: { id?: number; clip?: number }) => {
+    const sound = ref.clip ? await packClip(ref.clip, user.id) : await getSound(Number(ref.id));
     return mutate(roomId, user.id, (s) => asGameError(() => engine.playSound(s, user.id, sound)));
   },
   buy: (roomId: string, user: AuthUser, item: string, text: string) =>
