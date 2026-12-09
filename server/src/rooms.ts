@@ -1,4 +1,5 @@
 import type pg from "pg";
+import { parseYouTube } from "../../shared/youtube";
 import { HTTPException } from "hono/http-exception";
 import { createRealtime, rawSql } from "@neon/realtime/server";
 import { waitUntil } from "@neon/functions";
@@ -442,6 +443,7 @@ export async function updateSettings(roomId: string, user: AuthUser, patch: Part
     const { isPublic, ...rest } = patch;
     asGameError(() => engine.updateSettings(s, user.id, rest));
     if (typeof isPublic === "boolean") await c.query("UPDATE rooms SET is_public = $2 WHERE id = $1", [roomId, isPublic]);
+    if (isPublic === true) s.settings.music = null; // YouTube music is for private rooms only
     if (rest.packIds || typeof isPublic === "boolean" || rest.allowNsfw !== undefined) {
       if (rest.packIds) {
         const packs = await roomPacks(s, user.id);
@@ -496,6 +498,18 @@ export const actions = {
   tick: (roomId: string, user: AuthUser) => mutate(roomId, user.id, () => {}),
   say: (roomId: string, user: AuthUser, text: string) => mutate(roomId, user.id, (s) => asGameError(() => engine.say(s, user.id, text))),
   emote: (roomId: string, user: AuthUser, e: string) => mutate(roomId, user.id, (s) => asGameError(() => engine.emote(s, user.id, e))),
+  /** The room's YouTube music: private rooms only. `input` is a link, or empty to clear it. */
+  music: (roomId: string, user: AuthUser, input: string) =>
+    mutate(roomId, user.id, async (s, c) => {
+      const music = input.trim() ? parseYouTube(input) : null;
+      if (input.trim() && !music) throw new HTTPException(400, { message: "That's not a YouTube playlist or video link." });
+      if (music) {
+        const { rows } = await c.query("SELECT is_public FROM rooms WHERE id = $1", [roomId]);
+        if (rows[0]?.is_public) throw new HTTPException(400, { message: "YouTube music is only for private rooms." });
+      }
+      asGameError(() => engine.setRoomMusic(s, user.id, music));
+    }),
+  effect: (roomId: string, user: AuthUser, e: string) => mutate(roomId, user.id, (s) => asGameError(() => engine.playEffect(s, user.id, e))),
   buy: (roomId: string, user: AuthUser, item: string, text: string) =>
     mutate(roomId, user.id, (s) => asGameError(() => engine.buy(s, user.id, item as Purchase, text))),
   /** Vote for a rematch; once everyone still here has, the next game starts. */

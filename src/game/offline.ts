@@ -21,6 +21,7 @@ import {
   updateSettings,
   say,
   emote,
+  playEffect,
   buy,
   reportCard,
 } from "../../shared/engine";
@@ -98,6 +99,8 @@ export function startOfflineGame(opts: {
     favourite: async (index) => wrap(() => favourite(s, meId, index))(),
     say: async (text) => wrap(() => say(s, meId, text))(),
     emote: async (e) => wrap(() => emote(s, meId, e))(),
+    effect: async (e) => wrap(() => playEffect(s, meId, e))(),
+    roomMusic: async () => {},
     buy: async (item, text) => wrap(() => buy(s, meId, item, text ?? ""))(),
     rematch: async () => ctl.start(),
     report: async (text) => wrap(() => void reportCard(s, meId, text))(),

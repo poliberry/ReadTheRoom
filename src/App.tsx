@@ -9,6 +9,7 @@ import { initUpdates } from "./lib/updater";
 import { initDiscord } from "./lib/discord";
 import { UpdateNotice } from "./ui/UpdateNotice";
 import { setMusic, setMusicMood, type Track } from "./ui/music";
+import { RoomMusicPlayer, useRoomMusicActive } from "./ui/RoomMusic";
 import { sfx } from "./ui/sound";
 import { AuthScreen } from "./screens/AuthScreen";
 import { Home } from "./screens/Home";
@@ -88,6 +89,7 @@ export default function App() {
 
   // background music: pause menu, the in-game loop during rounds, "intermission" in the lobby and on results
   const paused = useUI((s) => s.paused);
+  const roomMusic = useRoomMusicActive();
   useEffect(() => {
     let track: Track | null = null;
     if (inGame && phase) {
@@ -96,8 +98,8 @@ export default function App() {
       else track = "round"; // submitting, judging, reveal: one loop so rounds flow into each other
     }
     setMusicMood(phase === "judging" ? "tense" : "full");
-    setMusic(track);
-  }, [inGame, phase, paused]);
+    setMusic(roomMusic ? null : track); // the room's YouTube music takes over when there is some
+  }, [inGame, phase, paused, roomMusic]);
 
   useEffect(() => {
     if (toast) sfx.notify();
@@ -154,6 +156,7 @@ export default function App() {
       {!inGame && status !== "loading" && <UpdateNotice />}
       <Overlays />
       <NopeOverlay />
+      <RoomMusicPlayer />
       {toast && (
         <div className="toast" key={toast} onClick={() => useUI.setState({ toast: null })}>
           <span className="bar" />

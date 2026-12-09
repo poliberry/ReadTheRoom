@@ -8,6 +8,27 @@ type LiveRow = { version: number; view: PublicView; cards: ResponseCard[] | null
 let rtClient: RealtimeClient | null = null;
 let rtUrl: string | null | undefined;
 
+/**
+ * Give items in `next` the render keys they had in `prev`: by seq for items we already had, and for
+ * our own optimistic items (fractional seq, not on the server yet) the matching server copy.
+ */
+function carryKeys<T extends { seq: number; by: string | null; at: number; key?: string }>(
+  prev: T[] | undefined,
+  next: T[],
+  meId: string,
+  same: (a: T, b: T) => boolean,
+): T[] {
+  if (!prev?.length || !next) return next;
+  const bySeq = new Map(prev.filter((m) => m.key).map((m) => [m.seq, m.key!]));
+  const out = next.map((m) => (bySeq.has(m.seq) ? { ...m, key: bySeq.get(m.seq) } : m));
+  for (const mine of prev) {
+    if (!mine.key || Number.isInteger(mine.seq) || mine.by !== meId) continue;
+    const i = out.findIndex((m) => !m.key && m.by === meId && same(m, mine) && m.at >= mine.at - 5000);
+    if (i >= 0) out[i] = { ...out[i], key: mine.key };
+  }
+  return out;
+}
+
 export async function realtimeClient() {
   if (rtUrl === undefined) {
     try {
@@ -46,6 +67,12 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
     if (pendingBase != null && snap.view.version <= pendingBase) return;
     // heartbeats and polls usually return what we already have: skip the re-render
     if (cur && snap.view.version === cur.version && pendingBase == null) return;
+    if (cur) {
+      // keep render keys steady, so our own chat lines and emotes don't appear a second time when
+      // the server's copy replaces the one we showed straight away
+      if (snap.view.chat) snap.view.chat = carryKeys(cur.chat, snap.view.chat, meId, (a, b) => a.text === b.text);
+      if (snap.view.emotes) snap.view.emotes = carryKeys(cur.emotes, snap.view.emotes, meId, (a, b) => a.emote === b.emote);
+    }
     let next: Local = { view: snap.view, hand: snap.hand, mySubmitted: snap.submitted };
     if (pendingPredict) {
       // someone else's move landed before ours was confirmed: keep showing ours on top of it.
@@ -265,7 +292,7 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
         if (!me || !st.view.chat) throw new Error("can't predict");
         if (st.view.chat.some((m) => m.by === meId && m.text === clean && m.at >= sentAt - 3000)) throw new Error("already there");
         const seq = (st.view.chat.at(-1)?.seq ?? 0) + 0.5;
-        st.view.chat = [...st.view.chat, { seq, by: meId, name: me.name, text: clean, at: sentAt }];
+        st.view.chat = [...st.view.chat, { seq, by: meId, name: me.name, text: clean, at: sentAt, key: `me-${sentAt}` }];
       });
     },
     emote: (e) => {
@@ -274,10 +301,12 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
         if (!st.view.emotes) throw new Error("can't predict");
         if (st.view.emotes.some((x) => x.by === meId && x.emote === e && x.at >= sentAt - 3000)) throw new Error("already there");
         const seq = (st.view.emotes.at(-1)?.seq ?? 0) + 0.5;
-        st.view.emotes = [...st.view.emotes, { seq, by: meId, emote: e, at: sentAt }];
+        st.view.emotes = [...st.view.emotes, { seq, by: meId, emote: e, at: sentAt, key: `me-${sentAt}` }];
       });
     },
     buy: (item, text) => run("buy", { item, text: text ?? "" }),
+    effect: (e) => run("effect", { effect: e }),
+    roomMusic: (input) => run("music", { input }),
     rematch: () => {
       let want: boolean | null = null; // fixed on the first run, so a re-run can't toggle it back
       return optimistic("rematch", {}, (st) => {

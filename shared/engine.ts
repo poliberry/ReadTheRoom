@@ -22,10 +22,13 @@ import {
   type Tally,
   EMOTES,
   PURCHASES,
+  EFFECTS,
+  type EffectId,
   REACTIONS,
   REWARDS,
 } from "./types";
 import type { BotPlan, BotWork } from "./bots";
+import { cleanRoomMusic, type RoomMusic } from "./youtube";
 
 export class GameError extends Error {
   constructor(message: string) {
@@ -127,9 +130,21 @@ export function updateSettings(s: S, byId: string, patch: Partial<GameSettings>)
   next.choosePrompt = next.choosePrompt !== false;
   next.smartBots = next.smartBots !== false;
   next.allowNsfw = !!next.allowNsfw;
+  next.music = s.settings.music ?? null; // changed with setRoomMusic only (private rooms)
   if (!Array.isArray(next.packIds) || next.packIds.length === 0) throw new GameError("Pick at least one pack.");
   next.packIds = [...new Set(next.packIds.map(String))].slice(0, 30);
   s.settings = next;
+  bump(s);
+}
+
+/**
+ * The host sets (or clears, with null) the room's YouTube music. Any time, not just in the lobby.
+ * Private rooms only: the server checks that, since the room's visibility lives outside the game.
+ */
+export function setRoomMusic(s: S, byId: string, music: RoomMusic | null) {
+  if (byId !== s.hostId) throw new GameError("Only the host can pick the room's music.");
+  s.settings.music = music ? cleanRoomMusic(music) : null;
+  if (music && !s.settings.music) throw new GameError("That's not a YouTube playlist or video link.");
   bump(s);
 }
 
@@ -208,6 +223,27 @@ function sendEmote(s: S, byId: string, e: string, now: number) {
   if (mine.length && now - mine[mine.length - 1].at < EMOTE_GAP_MS) throw new GameError("Slow down a little.");
   s.seq = (s.seq ?? 0) + 1;
   s.emotes = [...(s.emotes ?? []).filter((x) => now - x.at < EMOTE_TTL_MS), { seq: s.seq, by: byId, emote: e, at: now }].slice(-8);
+}
+
+// ---------------------------------------------------------------- table effects
+
+const EFFECT_GAP_MS = 4000; // per player
+const EFFECT_TTL_MS = 6000;
+
+/** Set off a sound or visual effect for the whole table, for Card Points. */
+export function playEffect(s: S, byId: string, effect: string, now = Date.now()) {
+  const p = getPlayer(s, byId);
+  if (!p || p.isBot) throw new GameError("You're not in this game.");
+  if (!Object.hasOwn(EFFECTS, effect)) throw new GameError("Unknown effect.");
+  const cost = EFFECTS[effect as EffectId].cost;
+  if ((p.cardPoints ?? 0) < cost) throw new GameError(`You need ${cost} Card Point${cost === 1 ? "" : "s"} for that.`);
+  const mine = (s.effects ?? []).filter((x) => x.by === byId);
+  if (mine.length && now - mine[mine.length - 1].at < EFFECT_GAP_MS) throw new GameError("Give the last one a moment.");
+  s.seq = (s.seq ?? 0) + 1;
+  s.effects = [...(s.effects ?? []).filter((x) => now - x.at < EFFECT_TTL_MS), { seq: s.seq, by: byId, effect, at: now }].slice(-6);
+  p.cardPoints = (p.cardPoints ?? 0) - cost;
+  count(s, byId, "purchases");
+  bump(s);
 }
 
 /** Bots sometimes emote, best-effort (never throws). */
@@ -1132,6 +1168,7 @@ export function toPublicView(s: S): PublicView {
     nextTimerAt: nextTimerAt(s),
     chat: s.chat ?? [],
     emotes: s.emotes ?? [],
+    effects: s.effects ?? [],
     rematch: s.rematch ?? [],
     audience: s.audienceCount ?? 0,
     history: s.history ?? [],

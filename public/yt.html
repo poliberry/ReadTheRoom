@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>Read The Room · room music</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #000;
+        overflow: hidden;
+      }
+      #player {
+        width: 100%;
+        height: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="player"></div>
+    <script>
+      // Read The Room's YouTube room music. The game embeds this page (hosted on the game's own
+      // website) rather than YouTube directly, because YouTube only plays embeds on pages with a
+      // normal web address, and the desktop app's pages don't have one.
+      // ?list=<playlist id> or ?v=<video id>, &vol=0..100. The game sends {rtr: "volume", value}.
+      (function () {
+        var q = new URLSearchParams(location.search);
+        var list = q.get("list");
+        var video = q.get("v");
+        var vol = Math.max(0, Math.min(100, Number(q.get("vol") || 50)));
+        var ok = (list && /^[A-Za-z0-9_-]{12,64}$/.test(list)) || (video && /^[A-Za-z0-9_-]{11}$/.test(video));
+        var tell = function (msg) {
+          msg.rtr = true;
+          if (window.parent !== window) window.parent.postMessage(msg, "*");
+        };
+        if (!ok) return tell({ type: "error", code: "bad-link" });
+        var player;
+        window.onYouTubeIframeAPIReady = function () {
+          var vars = { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1, origin: location.origin };
+          if (list) {
+            vars.listType = "playlist";
+            vars.list = list;
+            vars.loop = 1;
+          } else {
+            vars.loop = 1;
+            vars.playlist = video; // a single video loops only as a one-item playlist
+          }
+          player = new YT.Player("player", {
+            width: "100%",
+            height: "100%",
+            videoId: list ? undefined : video,
+            playerVars: vars,
+            events: {
+              onReady: function (e) {
+                e.target.setVolume(vol);
+                if (list) e.target.setShuffle(false);
+                e.target.playVideo();
+                tell({ type: "ready" });
+              },
+              onStateChange: function (e) {
+                var d = e.target.getVideoData ? e.target.getVideoData() : null;
+                tell({ type: "state", state: e.data, title: d && d.title ? d.title : "" });
+              },
+              onError: function (e) {
+                // 2 bad id, 5 html5 error, 100 not found/private, 101/150 owner blocks embedding
+                tell({ type: "error", code: e.data });
+                if (list && (e.data === 100 || e.data === 101 || e.data === 150)) setTimeout(function () { player.nextVideo(); }, 800);
+              },
+            },
+          });
+        };
+        window.addEventListener("message", function (e) {
+          var m = e.data;
+          if (!m || typeof m !== "object" || !m.rtr || !player || !player.setVolume) return;
+          if (m.rtr === "volume") player.setVolume(Math.max(0, Math.min(100, Number(m.value) || 0)));
+          if (m.rtr === "play") player.playVideo();
+          if (m.rtr === "pause") player.pauseVideo();
+          if (m.rtr === "next" && player.nextVideo) player.nextVideo();
+        });
+        var s = document.createElement("script");
+        s.src = "https://www.youtube.com/iframe_api";
+        document.head.appendChild(s);
+      })();
+    </script>
+  </body>
+</html>

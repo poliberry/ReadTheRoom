@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import * as E from "../shared/engine";
 import base from "../shared/packs/base.json";
-import { PURCHASES, REWARDS, type GameState, type PackData } from "../shared/types";
+import { parseYouTube } from "../shared/youtube";
+import { EFFECTS, PURCHASES, REWARDS, type GameState, type PackData } from "../shared/types";
 
 const PACKS = [base as PackData];
 const human = (id: string, cardPoints = 0) => ({ id, name: id.toUpperCase(), isBot: false, avatar: 0, photo: null, cardPoints });
@@ -190,6 +191,36 @@ describe("chat and emotes", () => {
   });
 });
 
+describe("table effects", () => {
+  it("cost Card Points, reach everyone's view and are rate limited", () => {
+    const s = game({ points: 10 });
+    E.playEffect(s, "me", "confetti", 20_000);
+    expect(pointsOf(s, "me")).toBe(10 - EFFECTS.confetti.cost);
+    const v = E.toPublicView(s);
+    expect(v.effects?.map((e) => [e.by, e.effect])).toEqual([["me", "confetti"]]);
+    // one at a time per player, but others can go
+    expect(() => E.playEffect(s, "me", "airhorn", 21_000)).toThrow(/moment/);
+    E.playEffect(s, "you", "airhorn", 21_000);
+    E.playEffect(s, "me", "airhorn", 25_000);
+    expect(pointsOf(s, "me")).toBe(10 - EFFECTS.confetti.cost - EFFECTS.airhorn.cost);
+    // old ones drop off
+    E.playEffect(s, "you", "crickets", 40_000);
+    expect(s.effects!.map((e) => e.effect)).toEqual(["crickets"]);
+  });
+
+  it("refuses unknown effects, bots and players who can't pay", () => {
+    const s = game({ points: 1 });
+    expect(() => E.playEffect(s, "me", "nuke", 20_000)).toThrow(/Unknown/);
+    expect(() => E.playEffect(s, "me", "fireworks", 20_000)).toThrow(/3 Card Points/);
+    expect(pointsOf(s, "me")).toBe(1);
+    const bot = s.players.find((p) => p.isBot)!;
+    bot.cardPoints = 50;
+    expect(() => E.playEffect(s, bot.id, "confetti", 20_000)).toThrow();
+    E.playEffect(s, "me", "rimshot", 20_000);
+    expect(pointsOf(s, "me")).toBe(0);
+  });
+});
+
 describe("audience votes", () => {
   it("the crowd favourite earns its author a Card Point", () => {
     const s = game();
@@ -250,5 +281,34 @@ describe("leaving", () => {
     E.submit(s, id, cardsOf(s, id), 2_100);
     E.removePlayer(s, id, 3_000);
     expect(Object.keys(s.submissions).some((k) => E.ownerOf(k) === id)).toBe(false);
+  });
+});
+
+describe("room YouTube music", () => {
+  it("reads playlist and video links, and nothing else", () => {
+    const PL = "PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG";
+    expect(parseYouTube(`https://www.youtube.com/playlist?list=${PL}`)).toEqual({ kind: "playlist", id: PL });
+    expect(parseYouTube(`youtube.com/watch?v=dQw4w9WgXcQ&list=${PL}`)).toEqual({ kind: "playlist", id: PL });
+    expect(parseYouTube(PL)).toEqual({ kind: "playlist", id: PL });
+    expect(parseYouTube("https://youtu.be/dQw4w9WgXcQ?t=3")).toEqual({ kind: "video", id: "dQw4w9WgXcQ" });
+    expect(parseYouTube("https://music.youtube.com/watch?v=dQw4w9WgXcQ")).toEqual({ kind: "video", id: "dQw4w9WgXcQ" });
+    expect(parseYouTube("https://www.youtube.com/shorts/dQw4w9WgXcQ")).toEqual({ kind: "video", id: "dQw4w9WgXcQ" });
+    for (const bad of ["", "hello", "https://evilyoutube.com/watch?v=dQw4w9WgXcQ", "https://youtube.com.evil.io/watch?v=dQw4w9WgXcQ", "javascript:alert(1)", "https://youtube.com/watch?v=short"])
+      expect(parseYouTube(bad)).toBeNull();
+  });
+
+  it("only the host sets it, it reaches the view, and junk is refused", () => {
+    const s = E.createGame("me", {});
+    E.addPlayer(s, human("me", 0));
+    E.addPlayer(s, human("you", 0));
+    expect(() => E.setRoomMusic(s, "you", { kind: "video", id: "dQw4w9WgXcQ" })).toThrow(/host/);
+    E.setRoomMusic(s, "me", { kind: "video", id: "dQw4w9WgXcQ" });
+    expect(E.toPublicView(s).settings.music).toEqual({ kind: "video", id: "dQw4w9WgXcQ" });
+    // other settings changes keep it, and can't sneak a different one in
+    E.updateSettings(s, "me", { pointsToWin: 7, music: { kind: "video", id: "aaaaaaaaaaa" } } as never);
+    expect(s.settings.music).toEqual({ kind: "video", id: "dQw4w9WgXcQ" });
+    expect(() => E.setRoomMusic(s, "me", { kind: "video", id: "<script>" } as never)).toThrow(/YouTube/);
+    E.setRoomMusic(s, "me", null);
+    expect(s.settings.music).toBeNull();
   });
 });
