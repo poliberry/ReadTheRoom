@@ -122,6 +122,37 @@ jobs:
             echo "::notice::Updater signing isn't configured, so this build can't auto-update. See README > Auto-updates."
           fi
 
+      # When a friend presses "Join" on Discord and the game isn't open, Discord starts it through a
+      # discord-<app id>:// link. Windows and Linux register it when the app runs; on macOS the app
+      # declares it in Info.plist (Tauri merges src-tauri/Info.plist into the bundle's).
+      - name: Discord launch link (macOS)
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        env:
+          DISCORD_CLIENT_ID: ${{ vars.DISCORD_CLIENT_ID }}
+        run: |
+          if [[ ! "$DISCORD_CLIENT_ID" =~ ^[0-9]+$ ]]; then echo "No Discord client ID: skipping"; exit 0; fi
+          cat > src-tauri/Info.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleURLTypes</key>
+            <array>
+              <dict>
+                <key>CFBundleURLName</key>
+                <string>Discord join</string>
+                <key>CFBundleURLSchemes</key>
+                <array>
+                  <string>discord-${DISCORD_CLIENT_ID}</string>
+                </array>
+              </dict>
+            </array>
+          </dict>
+          </plist>
+          EOF
+          plutil -lint src-tauri/Info.plist
+
       # Builds the installers and uploads them to the release, replacing any
       # files with the same name from an earlier build of this version.
       - uses: tauri-apps/tauri-action@v0

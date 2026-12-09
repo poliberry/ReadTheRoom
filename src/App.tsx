@@ -40,12 +40,17 @@ export default function App() {
   const meId = useAuth((s) => s.me?.id);
   const rejoinRoom = useAuth((s) => s.me?.roomId);
 
-  // ?join=CODE links and Discord invites: join once signed in
+  // ?join=CODE links and Discord invites: join once signed in (the code waits while signed out)
+  const askedToSignIn = useRef<string | null>(null);
   useEffect(() => {
     if (!joinCode || status === "loading") return;
+    if (status !== "signedIn" || !meId) {
+      if (askedToSignIn.current !== joinCode) showToast(`Sign in to join game ${joinCode}.`);
+      askedToSignIn.current = joinCode;
+      return;
+    }
     useUI.setState({ joinCode: null });
     clearLinkCodes();
-    if (status !== "signedIn" || !meId) return showToast("Sign in to join that game.");
     api
       .joinRoom(joinCode)
       .then((snap) => enterOnlineRoom(snap, meId))

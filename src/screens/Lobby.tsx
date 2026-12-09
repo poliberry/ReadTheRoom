@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { MIN_PLAYERS } from "../../shared/engine";
 import type { GameSettings, PackSummary } from "../../shared/types";
 import { act, useGame } from "../game/store";
-import { api, cachedPacks, watchLink } from "../lib/api";
+import { api, cachedPacks, joinLink, watchLink } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { BUNDLED, isNsfw } from "../lib/packs";
 import { useUI } from "../lib/ui";
@@ -122,6 +122,19 @@ export function Lobby() {
           <span className={`tag ${connection === "reconnecting" ? "accent" : "ghost"} ${connection === "live" ? "live" : ""}`}>
             {connection === "live" ? "Live" : connection === "reconnecting" ? "Reconnecting…" : "Syncing"}
           </span>
+        )}
+        {online && room && (
+          <button
+            className="btn sm"
+            style={{ marginLeft: 8 }}
+            title="A link that opens the game in a browser and joins this room. Works for friends without the app."
+            onClick={() => {
+              navigator.clipboard?.writeText(joinLink(room.code)).catch(() => {});
+              ui.showToast("Invite link copied. Paste it anywhere: it opens the game and joins this room.");
+            }}
+          >
+            <Icon name="send" size={15} /> Invite link
+          </button>
         )}
         {online && room && (
           <button

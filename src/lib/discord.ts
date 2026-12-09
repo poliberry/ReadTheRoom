@@ -137,10 +137,15 @@ export async function initDiscord() {
   useUI.subscribe(schedule);
   useSettings.subscribe(schedule);
   push();
-  // a friend's "Join" on Discord: their room code arrives here, and the app joins it once signed in
-  const { listen } = await import("@tauri-apps/api/event");
-  await listen<string>("discord-join", (e) => {
-    const code = String(e.payload ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  // A friend's "Join" on Discord: their room code arrives here, and the app joins it once signed in.
+  // The Rust side keeps it until taken, because when Discord starts the app for a join, the code
+  // arrives before this page is listening.
+  const take = async () => {
+    const secret = await invoke<string | null>("discord_take_join").catch(() => null);
+    const code = String(secret ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (code) useUI.setState({ joinCode: code });
-  });
+  };
+  const { listen } = await import("@tauri-apps/api/event");
+  await listen<string>("discord-join", () => void take());
+  void take();
 }
