@@ -1,3 +1,4 @@
+import type { RoomMusic } from "./youtube";
 // Shared types used by the desktop client and the game server (Neon Function).
 
 export interface PromptCard {
@@ -64,6 +65,8 @@ export interface GameSettings {
   choosePrompt?: boolean; // the judge picks the round's prompt from three (default on)
   smartBots?: boolean; // bots ask a free language model for their moves (default on)
   allowNsfw?: boolean; // public rooms: 18+ packs are off unless the host turns this on
+  /** Private rooms: a YouTube playlist (or video) the host picked as the room's music. */
+  music?: RoomMusic | null;
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -111,6 +114,22 @@ export const PURCHASES = {
 } as const;
 export type Purchase = keyof typeof PURCHASES;
 
+/** Table effects anyone can set off for Card Points: everyone at the table (and the audience) sees or hears them. */
+export const EFFECTS = {
+  airhorn: { kind: "sound", name: "Air horn", icon: "📯", cost: 2 },
+  drumroll: { kind: "sound", name: "Drum roll", icon: "🥁", cost: 2 },
+  rimshot: { kind: "sound", name: "Ba-dum-tss", icon: "😏", cost: 1 },
+  trombone: { kind: "sound", name: "Sad trombone", icon: "🎺", cost: 2 },
+  applause: { kind: "sound", name: "Applause", icon: "👏", cost: 1 },
+  crickets: { kind: "sound", name: "Crickets", icon: "🦗", cost: 1 },
+  confetti: { kind: "visual", name: "Confetti", icon: "🎉", cost: 2 },
+  fireworks: { kind: "visual", name: "Fireworks", icon: "🎆", cost: 3 },
+  hearts: { kind: "visual", name: "Heart rain", icon: "💖", cost: 2 },
+  money: { kind: "visual", name: "Make it rain", icon: "💸", cost: 2 },
+  tomatoes: { kind: "visual", name: "Tomato toss", icon: "🍅", cost: 2 },
+} as const;
+export type EffectId = keyof typeof EFFECTS;
+
 /** Card Points rewards. */
 export const REWARDS = {
   cardWin: [1, 3], // your card wins a round
@@ -141,6 +160,16 @@ export interface ChatMessage {
   text: string;
   at: number;
   bot?: boolean;
+  /** Client only: a render key that stays the same when the server's copy replaces our optimistic one. */
+  key?: string;
+}
+
+/** A table effect someone paid for (see EFFECTS). */
+export interface TableEffect {
+  seq: number;
+  by: string;
+  effect: string;
+  at: number;
 }
 
 export interface Emote {
@@ -148,6 +177,8 @@ export interface Emote {
   by: string;
   emote: string;
   at: number;
+  /** Client only: see ChatMessage.key. */
+  key?: string;
 }
 
 /** One finished round, for the end-of-game highlights and the hall of fame. */
@@ -221,6 +252,7 @@ export interface GameState {
   doubles?: Record<string, boolean>;
   chat?: ChatMessage[];
   emotes?: Emote[];
+  effects?: TableEffect[];
   /** Game over: who wants a rematch. */
   rematch?: string[];
   /** Audience (spectators who joined by link): audience id -> index of the answer they like. */
@@ -297,6 +329,8 @@ export interface PublicView {
   nextTimerAt: number | null;
   chat: ChatMessage[];
   emotes: Emote[];
+  /** Effects from the last few seconds (missing from older servers). */
+  effects?: TableEffect[];
   rematch: string[];
   audience: number;
   history: RoundRecord[];

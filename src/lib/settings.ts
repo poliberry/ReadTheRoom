@@ -6,6 +6,8 @@ export type Quality = "low" | "medium" | "high";
 export interface Settings {
   volume: number; // 0..1
   musicVolume: number; // 0..1, relative to volume
+  musicStyle: "chill" | "pop" | "edm" | "shuffle"; // see MUSIC_STYLES
+  roomMusic: boolean; // play a private room's YouTube music when the host has picked some
   sfxVolume: number; // 0..1, relative to volume
   uiSounds: boolean; // hover/click/toggle sounds in menus
   autoUpdate: boolean; // download updates in the background
@@ -30,6 +32,8 @@ export interface Settings {
 const DEFAULTS: Settings = {
   volume: 0.7,
   musicVolume: 0.6,
+  musicStyle: "chill",
+  roomMusic: true,
   sfxVolume: 0.8,
   uiSounds: true,
   autoUpdate: true,

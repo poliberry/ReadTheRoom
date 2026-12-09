@@ -93,7 +93,86 @@ const safe =
 
 const ui = <A extends unknown[]>(fn: (...a: A) => void) => safe(fn, uiOn);
 
+/** A held note with a lowpass (horns, brass): optional pitch bend down and vibrato. */
+function held(freq: number, dur: number, gain: number, delay = 0, o: { type?: OscillatorType; cutoff?: number; bend?: number; vibrato?: number; detune?: number } = {}) {
+  const o2 = out();
+  if (!o2) return;
+  const { a, dest } = o2;
+  const t = a.currentTime + delay;
+  const g = a.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.03);
+  g.gain.setValueAtTime(gain, t + Math.max(0.04, dur - 0.08));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const f = a.createBiquadFilter();
+  f.type = "lowpass";
+  f.frequency.value = o.cutoff ?? 2400;
+  f.connect(g).connect(dest);
+  for (const d of o.detune ? [-o.detune, o.detune] : [0]) {
+    const osc = a.createOscillator();
+    osc.type = o.type ?? "sawtooth";
+    osc.frequency.setValueAtTime(freq, t);
+    if (o.bend) osc.frequency.exponentialRampToValueAtTime(freq * o.bend, t + dur);
+    osc.detune.value = d;
+    if (o.vibrato) {
+      const lfo = a.createOscillator();
+      lfo.frequency.value = 5.5;
+      const depth = a.createGain();
+      depth.gain.setValueAtTime(0, t);
+      depth.gain.linearRampToValueAtTime(o.vibrato, t + dur * 0.5);
+      lfo.connect(depth).connect(osc.frequency);
+      lfo.start(t);
+      lfo.stop(t + dur + 0.05);
+    }
+    osc.connect(f);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  }
+}
+
+/** Table effects bought with Card Points (see EFFECTS in shared/types). */
+const EFFECT_SOUNDS: Record<string, () => void> = {
+  airhorn: () => {
+    // "BWAH BWAH BWAAAAH"
+    [0, 0.2, 0.4].forEach((d, i) => {
+      const dur = i === 2 ? 0.85 : 0.15;
+      held(466, dur, 0.07, d, { cutoff: 3200, detune: 12, bend: 0.985 });
+      held(698, dur, 0.035, d, { type: "square", cutoff: 2600 });
+      held(233, dur, 0.04, d, { cutoff: 1200 });
+    });
+  },
+  drumroll: () => {
+    const len = 1.5;
+    for (let t = 0; t < len; t += 0.045) noise(0.05, 0.02 + (t / len) * 0.07, 1700, "bandpass", t, 0.9);
+    tone(120, 0.35, "sine", 0.25, len, 45);
+    noise(1.4, 0.09, 5200, "highpass", len, 0.6);
+  },
+  rimshot: () => {
+    tone(190, 0.16, "sine", 0.22, 0, 115);
+    tone(150, 0.2, "sine", 0.22, 0.17, 90);
+    tone(110, 0.25, "sine", 0.18, 0.36, 50);
+    noise(0.9, 0.07, 6500, "highpass", 0.36, 0.5);
+  },
+  trombone: () => {
+    // "wah wah wah waaah"
+    [311, 294, 277].forEach((f, i) => held(f, 0.36, 0.08, i * 0.4, { cutoff: 1100, bend: 0.985 }));
+    held(262, 1.3, 0.08, 1.2, { cutoff: 1000, vibrato: 7, bend: 0.97 });
+  },
+  applause: () => {
+    for (let i = 0; i < 140; i++) {
+      // dense at the start, thinning out
+      const d = Math.pow(Math.random(), 1.6) * 2.6;
+      noise(0.04, 0.015 + Math.random() * 0.03, 900 + Math.random() * 1800, "bandpass", d, 1.4);
+    }
+  },
+  crickets: () => {
+    for (let g = 0; g < 6; g++) for (let k = 0; k < 3; k++) tone(4400, 0.035, "sine", 0.03, g * 0.45 + k * 0.06 + (g % 2) * 0.08);
+  },
+};
+
 export const sfx = {
+  /** A table effect's sound (or nothing for the visual ones). */
+  effect: safe((id: string) => EFFECT_SOUNDS[id]?.()),
   /* ---------------- interface ---------------- */
   hover: ui(() => {
     noise(0.025, 0.022, 5200, "highpass", 0, 0.7);

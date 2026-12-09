@@ -9,6 +9,7 @@ import { TableScene, type PileTag } from "../three/TableScene";
 import { Avatar, Modal } from "../ui/common";
 import { Confetti } from "../ui/Confetti";
 import { Icon } from "../ui/icons";
+import { EffectsLayer } from "../ui/Effects";
 import { sfx } from "../ui/sound";
 import { CardPointsButton, WriteCardModal } from "../ui/WriteCard";
 import { ChatDock, EmoteButton, ExtrasButton, ReportModal, ShareButton } from "../ui/TableExtras";
@@ -203,6 +204,7 @@ export function Game() {
           {view.phase !== "gameOver" && <CardPointsButton dark onClick={() => setWriting(true)} />}
         </div>
         <Plates view={view} meId={meId} />
+        <EffectsLayer effects={view.effects} players={view.players} />
         <div className="hud-top-right">
           <Timer deadline={view.deadline} phase={view.phase} />
         </div>
@@ -329,7 +331,7 @@ function Plates({ view, meId }: { view: PublicView; meId: string }) {
   // emotes show over the plate for a few seconds
   const [, redraw] = useState(0);
   const latest = useMemo(() => {
-    const out: Record<string, { emote: string; seq: number; at: number }> = {};
+    const out: Record<string, { emote: string; seq: number; at: number; key?: string }> = {};
     for (const e of view.emotes ?? []) out[e.by] = e;
     return out;
   }, [view.emotes]);
@@ -343,7 +345,7 @@ function Plates({ view, meId }: { view: PublicView; meId: string }) {
   });
   const lastEmote = useRef(0);
   useEffect(() => {
-    const top = Math.max(0, ...(view.emotes ?? []).map((e) => e.seq));
+    const top = Math.max(0, ...(view.emotes ?? []).filter((e) => e.by !== meId).map((e) => e.seq));
     if (lastEmote.current && top > lastEmote.current) sfx.select();
     lastEmote.current = top;
   }, [view.emotes]);
@@ -404,7 +406,7 @@ function Plates({ view, meId }: { view: PublicView; meId: string }) {
               </span>
             )}
             {em && (
-              <span key={em.seq} className="emote-bubble">
+              <span key={em.key ?? em.seq} className="emote-bubble">
                 <span className="em">{em.emote}</span>
                 {EMOTE_LABELS[em.emote] && em.emote !== "GG" && <span className="lb">{EMOTE_LABELS[em.emote]}</span>}
               </span>
@@ -623,6 +625,7 @@ function PileTags({
                       <Icon name="smile" size={16} strokeWidth={2.4} />
                     </button>
                     <button
+                      data-sfx="none"
                       className={`react-btn fav ${faved ? "on" : ""}`}
                       title={
                         faved

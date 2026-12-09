@@ -13,6 +13,7 @@ import { sfx } from "../ui/sound";
 import { TopRight } from "./Home";
 import { CardPointsButton, WriteCardModal } from "../ui/WriteCard";
 import { ChatDock } from "../ui/TableExtras";
+import { RoomMusicSetting } from "../ui/RoomMusic";
 
 export function usePackChoices() {
   const signedIn = useAuth((s) => s.status === "signedIn");
@@ -302,6 +303,12 @@ export function Lobby() {
                         ]}
                       />
                     </SettingRow>
+                  </>
+                )}
+                {room && (
+                  <>
+                    <hr className="divider" />
+                    <RoomMusicSetting isHost={isHost} isPublic={room.isPublic} />
                   </>
                 )}
               </>

@@ -13,6 +13,7 @@ import { ACHIEVEMENTS } from "../../shared/achievements";
 import { api, type HallEntry } from "../lib/api";
 import { Spinner } from "../ui/common";
 import { ReportModal, ShareButton } from "../ui/TableExtras";
+import { MUSIC_STYLES, type MusicSetting } from "../ui/music";
 
 /** Renders whichever global overlay is open (settings / how to play / profile). */
 export function Overlays() {
@@ -66,6 +67,14 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                 style={{ width: 200, ["--fill" as string]: `${s.musicVolume * 100}%` }}
                 onChange={(e) => s.set({ musicVolume: Number(e.target.value) / 100 })}
               />
+            </SettingRow>
+            <hr className="divider" />
+            <SettingRow label="Music style" hint="Shuffle picks a different one each game">
+              <Seg<MusicSetting> value={s.musicStyle} onChange={(v) => s.set({ musicStyle: v })} options={MUSIC_STYLES} />
+            </SettingRow>
+            <hr className="divider" />
+            <SettingRow label="Room YouTube music" hint="In private rooms, play the YouTube playlist the host picked instead">
+              <Switch on={s.roomMusic} onChange={(v) => s.set({ roomMusic: v })} />
             </SettingRow>
             <hr className="divider" />
             <SettingRow label="Effects" hint={`${Math.round(s.sfxVolume * 100)}%`}>

@@ -9,6 +9,7 @@ import { errorMessage, useUI } from "../lib/ui";
 import { Avatar, Spinner, Wordmark } from "../ui/common";
 import { Icon } from "../ui/icons";
 import { ChatLog, ShareButton } from "../ui/TableExtras";
+import { EffectsLayer } from "../ui/Effects";
 
 type Cred = { roomId: string; token: string };
 const credKey = (code: string) => `rtr.watch.${code.toUpperCase()}`;
@@ -144,6 +145,7 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
 
   return (
     <div className="screen watch">
+      <EffectsLayer effects={v.effects} players={v.players} />
       <div className="watch-top">
         <button className="icon-btn" title="Leave" onClick={onExit}>
           <Icon name="close" />

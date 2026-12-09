@@ -1,6 +1,6 @@
 // Things around the table: room chat, quick emotes, Card Point extras, reports and sharing.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { EMOTE_LABELS, EMOTES, PURCHASES, type ChatMessage, type Purchase, type PublicView } from "../../shared/types";
+import { EFFECTS, EMOTE_LABELS, EMOTES, PURCHASES, type ChatMessage, type EffectId, type Purchase, type PublicView } from "../../shared/types";
 import { act, useGame } from "../game/store";
 import { shareRound, type ShareRound } from "../lib/shareCard";
 import { errorMessage, useUI } from "../lib/ui";
@@ -35,13 +35,13 @@ export function ChatLog({ chat, players, meId, compact }: { chat: ChatMessage[];
       {chat.map((m) => {
         if (!m.by)
           return (
-            <div key={m.seq} className="chat-sys">
+            <div key={m.key ?? m.seq} className="chat-sys">
               {m.text}
             </div>
           );
         const p = players.find((x) => x.id === m.by);
         return (
-          <div key={m.seq} className={`chat-msg ${m.by === meId ? "mine" : ""}`}>
+          <div key={m.key ?? m.seq} className={`chat-msg ${m.by === meId ? "mine" : ""}`}>
             <b style={{ color: avatarColor(p?.avatar ?? 0) }}>
               {m.by === meId ? "You" : m.name}
               {m.bot && <span className="chat-bot">bot</span>}
@@ -133,6 +133,7 @@ export function EmoteButton() {
           {EMOTES.map((e) => (
             <button
               key={e}
+              data-sfx="none"
               title={EMOTE_LABELS[e]}
               onClick={() => {
                 setOpen(false);
@@ -185,7 +186,20 @@ export function ExtrasButton() {
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useOutside(ref, open, () => (setOpen(false), setBlank(null)));
+  const [cooling, setCooling] = useState(false);
   if (!view || !view.doubles) return null; // older server
+  const me = view.players.find((p) => p.id === meId && !p.isBot);
+  const play = async (id: EffectId) => {
+    setBusy(true);
+    await act((c) => c.effect(id));
+    setBusy(false);
+    if (!useGame.getState().error) {
+      setOpen(false);
+      // one at a time: the server allows another a few seconds later
+      setCooling(true);
+      window.setTimeout(() => setCooling(false), 4000);
+    }
+  };
   const buy = async (item: Purchase, text?: string) => {
     setBusy(true);
     await act((c) => c.buy(item, text));
@@ -245,6 +259,33 @@ export function ExtrasButton() {
               </div>
             );
           })}
+          {view.effects && (
+            <>
+              <div className="row" style={{ margin: "12px 0 6px" }}>
+                <div className="eyebrow grow">Effects for the whole table</div>
+              </div>
+              <div className="fx-grid">
+                {(Object.keys(EFFECTS) as EffectId[]).map((id) => {
+                  const fx = EFFECTS[id];
+                  const poor = points < fx.cost;
+                  return (
+                    <button
+                      key={id}
+                      data-sfx="none"
+                      className="fx-btn"
+                      disabled={poor || busy || !me || cooling}
+                      title={poor ? `Needs ${fx.cost} Card Point${fx.cost === 1 ? "" : "s"}` : `${fx.name}: everyone ${fx.kind === "sound" ? "hears" : "sees"} it`}
+                      onClick={() => play(id)}
+                    >
+                      <span className="em">{fx.icon}</span>
+                      <span className="lb">{fx.name}</span>
+                      <span className="tag num">{fx.cost}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>

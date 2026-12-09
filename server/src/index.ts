@@ -550,6 +550,12 @@ app.post("/rooms/:id/:action", async (c) => {
     case "emote":
       state = await rooms.actions.emote(id, u, String(b.emote ?? ""));
       break;
+    case "music":
+      state = await rooms.actions.music(id, u, String(b.input ?? ""));
+      break;
+    case "effect":
+      state = await rooms.actions.effect(id, u, String(b.effect ?? ""));
+      break;
     case "buy":
       state = await rooms.actions.buy(id, u, String(b.item ?? ""), String(b.text ?? ""));
       break;

@@ -2429,6 +2429,8 @@ body.reduce-motion .nope span {
   top: 50%;
   translate: 0 -50%;
   width: min(330px, calc(100vw - 100px));
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
   padding: 12px;
   animation: rise 0.18s var(--ease);
   z-index: 5;
@@ -2712,4 +2714,202 @@ body.reduce-motion .nope span {
   .achievements {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---------- table effects (Card Points) ---------- */
+.fx-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.fx-btn {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 8px 4px 6px;
+  border-radius: 12px;
+  border: 2px solid rgba(20, 16, 12, 0.12);
+  background: rgba(20, 16, 12, 0.04);
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  transition: transform 0.12s var(--spring), border-color 0.15s;
+}
+.fx-btn:not(:disabled):hover {
+  transform: translateY(-2px);
+  border-color: rgba(20, 16, 12, 0.35);
+}
+.fx-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.fx-btn .em {
+  font-size: 24px;
+  line-height: 1.1;
+}
+.fx-btn .lb {
+  font-size: 11px;
+  font-weight: 750;
+  text-align: center;
+  line-height: 1.15;
+}
+.fx-btn .tag {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font-size: 10px;
+  padding: 1px 5px;
+}
+.fx-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 60;
+}
+.fx-banners {
+  position: absolute;
+  top: 172px; /* under the phase heading */
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+}
+.fx-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px 7px 10px;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  animation: fx-banner 4.2s var(--ease) forwards;
+}
+.fx-banner .em {
+  font-size: 20px;
+}
+@keyframes fx-banner {
+  0% { opacity: 0; transform: translateY(-10px) scale(0.9); }
+  8%, 85% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-6px); }
+}
+.fx-fall {
+  position: absolute;
+  top: -8vh;
+  left: var(--x);
+  font-size: var(--s);
+  line-height: 1;
+  will-change: transform;
+  animation: fx-fall var(--d) linear var(--delay) both;
+}
+.fx-confetti {
+  width: 9px;
+  height: 15px;
+  border-radius: 2px;
+  background: var(--c);
+}
+@keyframes fx-fall {
+  from { transform: translate(0, 0) rotate(0deg); }
+  to { transform: translate(var(--dx), 118vh) rotate(var(--r)); }
+}
+.fx-burst {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+}
+.fx-burst i {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 10px 2px var(--c);
+  opacity: 0;
+  animation: fx-spark 1.5s cubic-bezier(0.15, 0.7, 0.3, 1) var(--delay) both;
+}
+@keyframes fx-spark {
+  0% { opacity: 1; transform: translate(0, 0) scale(1.2); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--tx), calc(var(--ty) + 40px)) scale(0.4); }
+}
+.fx-throw {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+}
+.fx-throw .tomato {
+  position: absolute;
+  font-size: 46px;
+  margin: -23px;
+  animation: fx-toss 0.55s cubic-bezier(0.3, 0.6, 0.6, 1) var(--delay) both;
+}
+@keyframes fx-toss {
+  0% { opacity: 1; transform: translate(calc(50vw - var(--x)), calc(110vh - var(--y))) scale(2.2) rotate(0deg); }
+  99% { opacity: 1; transform: translate(0, 0) scale(1) rotate(var(--r)); }
+  100% { opacity: 0; transform: translate(0, 0) scale(1); }
+}
+.fx-throw .splat {
+  position: absolute;
+  width: 120px;
+  height: 100px;
+  margin: -50px -60px;
+  border-radius: 46% 54% 40% 60% / 55% 40% 60% 45%;
+  background: radial-gradient(circle at 45% 40%, #ff6a4d, #d42a1a 55%, rgba(170, 20, 10, 0.85) 70%, transparent 72%);
+  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.25));
+  opacity: 0;
+  animation: fx-splat 3s ease-out calc(var(--delay) + 0.55s) both;
+}
+@keyframes fx-splat {
+  0% { opacity: 0.95; transform: scale(0.3); }
+  12% { opacity: 0.95; transform: scale(1.08); }
+  20% { transform: scale(1); }
+  75% { opacity: 0.9; transform: translateY(14px) scale(1, 1.06); }
+  100% { opacity: 0; transform: translateY(34px) scale(1, 1.12); }
+}
+
+/* ---------- room YouTube music: a small player you can drag around (size set in RoomMusic.tsx) */
+.yt-player {
+  position: fixed;
+  z-index: 45; /* under modals */
+  display: flex;
+  flex-direction: column;
+  background: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  animation: deal-in 0.4s var(--spring) backwards;
+}
+.yt-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 10px;
+  color: var(--card);
+  font-size: 12px;
+  font-weight: 750;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.yt-bar:active {
+  cursor: grabbing;
+}
+.yt-title {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.yt-player iframe {
+  display: block;
+  width: 100%;
+  height: 200px;
+  border: 0;
+  background: #000;
 }
