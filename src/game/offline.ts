@@ -100,6 +100,9 @@ export function startOfflineGame(opts: {
     say: async (text) => wrap(() => say(s, meId, text))(),
     emote: async (e) => wrap(() => emote(s, meId, e))(),
     effect: async (e) => wrap(() => playEffect(s, meId, e))(),
+    sound: async () => {
+      throw new Error("The soundboard needs an online game.");
+    },
     roomMusic: async () => {},
     buy: async (item, text) => wrap(() => buy(s, meId, item, text ?? ""))(),
     rematch: async () => ctl.start(),

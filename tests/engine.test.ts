@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as E from "../shared/engine";
 import base from "../shared/packs/base.json";
 import { parseYouTube } from "../shared/youtube";
-import { EFFECTS, PURCHASES, REWARDS, type GameState, type PackData } from "../shared/types";
+import { EFFECTS, PURCHASES, REWARDS, SOUNDBOARD_COST, type GameState, type PackData } from "../shared/types";
 
 const PACKS = [base as PackData];
 const human = (id: string, cardPoints = 0) => ({ id, name: id.toUpperCase(), isBot: false, avatar: 0, photo: null, cardPoints });
@@ -310,5 +310,26 @@ describe("room YouTube music", () => {
     expect(() => E.setRoomMusic(s, "me", { kind: "video", id: "<script>" } as never)).toThrow(/YouTube/);
     E.setRoomMusic(s, "me", null);
     expect(s.settings.music).toBeNull();
+  });
+});
+
+describe("soundboard", () => {
+  const clip = { id: 4242, name: "  big\nbruh ", user: "someone", license: "CC0", preview: "https://cdn.freesound.org/previews/4/4242_1-hq.mp3", duration: 1.4 };
+  it("costs Card Points, shares the effect spacing, and reaches the view tidied up", () => {
+    const s = game({ points: 5 });
+    E.playSound(s, "me", clip, 20_000);
+    expect(pointsOf(s, "me")).toBe(5 - SOUNDBOARD_COST);
+    const e = E.toPublicView(s).effects!.at(-1)!;
+    expect(e.effect).toBe("soundboard");
+    expect(e.sound).toEqual({ ...clip, name: "big bruh" });
+    expect(() => E.playEffect(s, "me", "airhorn", 21_000)).toThrow(/moment/);
+    E.playSound(s, "me", clip, 25_000);
+    expect(() => E.playSound(s, "me", clip, 30_000)).toThrow(/Card Point/);
+  });
+  it("refuses clips that aren't clips", () => {
+    const s = game({ points: 50 });
+    for (const bad of [{ ...clip, preview: "javascript:alert(1)" }, { ...clip, duration: 60 }, { ...clip, id: -1 }, { ...clip, preview: 'https://x.io/"><b>' }])
+      expect(() => E.playSound(s, "me", bad, 20_000)).toThrow(/can't be played/);
+    expect(pointsOf(s, "me")).toBe(50);
   });
 });

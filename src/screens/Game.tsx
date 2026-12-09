@@ -13,6 +13,7 @@ import { EffectsLayer } from "../ui/Effects";
 import { sfx } from "../ui/sound";
 import { CardPointsButton, WriteCardModal } from "../ui/WriteCard";
 import { ChatDock, EmoteButton, ExtrasButton, ReportModal, ShareButton } from "../ui/TableExtras";
+import { SoundboardButton } from "../ui/Soundboard";
 
 export function Game() {
   const { view, hand, meId, mySubmitted, ctl, room, connection } = useGame();
@@ -256,6 +257,7 @@ export function Game() {
           <ChatDock view={view} meId={meId} />
           <EmoteButton />
           {view.phase !== "gameOver" && <ExtrasButton />}
+          <SoundboardButton />
         </div>
 
         <div className="deck-info">

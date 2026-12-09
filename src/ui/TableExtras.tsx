@@ -11,7 +11,7 @@ import { sfx } from "./sound";
 import { useMyCardPoints } from "./WriteCard";
 
 /** Close a popover when clicking anywhere outside `ref`. */
-function useOutside(ref: React.RefObject<HTMLElement | null>, open: boolean, close: () => void) {
+export function useOutside(ref: React.RefObject<HTMLElement | null>, open: boolean, close: () => void) {
   useEffect(() => {
     if (!open) return;
     const fn = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && close();

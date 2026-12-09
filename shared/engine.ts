@@ -23,6 +23,10 @@ import {
   EMOTES,
   PURCHASES,
   EFFECTS,
+  SOUNDBOARD_COST,
+  SOUNDBOARD_MAX_SECONDS,
+  type BoardSound,
+  type TableEffect,
   type EffectId,
   REACTIONS,
   REWARDS,
@@ -232,15 +236,35 @@ const EFFECT_TTL_MS = 6000;
 
 /** Set off a sound or visual effect for the whole table, for Card Points. */
 export function playEffect(s: S, byId: string, effect: string, now = Date.now()) {
+  if (!Object.hasOwn(EFFECTS, effect)) throw new GameError("Unknown effect.");
+  pushEffect(s, byId, effect, EFFECTS[effect as EffectId].cost, now);
+}
+
+/** Play a soundboard clip to the table. The server fetched `sound` from Freesound itself. */
+export function playSound(s: S, byId: string, sound: BoardSound, now = Date.now()) {
+  const clean = cleanSound(sound);
+  if (!clean) throw new GameError("That sound can't be played.");
+  pushEffect(s, byId, "soundboard", SOUNDBOARD_COST, now, clean);
+}
+
+function cleanSound(x: BoardSound): BoardSound | null {
+  if (!x || !Number.isInteger(x.id) || x.id <= 0 || typeof x.preview !== "string" || !/^https?:\/\/[^\s"'<>]+$/.test(x.preview)) return null;
+  const duration = Number(x.duration);
+  if (!(duration > 0 && duration <= SOUNDBOARD_MAX_SECONDS + 0.5)) return null;
+  const text = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+  return { id: x.id, name: text(x.name, 80) || "Sound", user: text(x.user, 40), license: text(x.license, 16), preview: x.preview, duration };
+}
+
+function pushEffect(s: S, byId: string, effect: string, cost: number, now: number, sound?: BoardSound) {
   const p = getPlayer(s, byId);
   if (!p || p.isBot) throw new GameError("You're not in this game.");
-  if (!Object.hasOwn(EFFECTS, effect)) throw new GameError("Unknown effect.");
-  const cost = EFFECTS[effect as EffectId].cost;
   if ((p.cardPoints ?? 0) < cost) throw new GameError(`You need ${cost} Card Point${cost === 1 ? "" : "s"} for that.`);
   const mine = (s.effects ?? []).filter((x) => x.by === byId);
   if (mine.length && now - mine[mine.length - 1].at < EFFECT_GAP_MS) throw new GameError("Give the last one a moment.");
   s.seq = (s.seq ?? 0) + 1;
-  s.effects = [...(s.effects ?? []).filter((x) => now - x.at < EFFECT_TTL_MS), { seq: s.seq, by: byId, effect, at: now }].slice(-6);
+  const e: TableEffect = { seq: s.seq, by: byId, effect, at: now };
+  if (sound) e.sound = sound;
+  s.effects = [...(s.effects ?? []).filter((x) => now - x.at < EFFECT_TTL_MS), e].slice(-6);
   p.cardPoints = (p.cardPoints ?? 0) - cost;
   count(s, byId, "purchases");
   bump(s);

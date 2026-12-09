@@ -164,13 +164,33 @@ export interface ChatMessage {
   key?: string;
 }
 
-/** A table effect someone paid for (see EFFECTS). */
+/** A table effect someone paid for (see EFFECTS), or a soundboard clip (effect "soundboard"). */
 export interface TableEffect {
   seq: number;
   by: string;
   effect: string;
   at: number;
+  sound?: BoardSound;
 }
+
+/** A clip from Freesound.org, played to the table from the soundboard. The server looks it up itself. */
+export interface BoardSound {
+  id: number;
+  name: string;
+  /** The Freesound user who made it (credited when it plays). */
+  user: string;
+  /** Short licence name: "CC0", "CC BY", "CC BY-NC"… */
+  license: string;
+  /** MP3 preview on Freesound's CDN. */
+  preview: string;
+  /** Seconds. */
+  duration: number;
+}
+
+/** Card Points to play a soundboard clip to the table. */
+export const SOUNDBOARD_COST = 2;
+/** Longest clip the soundboard offers, in seconds. */
+export const SOUNDBOARD_MAX_SECONDS = 10;
 
 export interface Emote {
   seq: number;
