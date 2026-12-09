@@ -1,6 +1,6 @@
 import type { BotPlan, BotWork } from "../../shared/bots";
 import type { Stats } from "../../shared/achievements";
-import type { GameSettings, PackData, PackSummary, PublicView, ResponseCard, RoomInfo } from "../../shared/types";
+import type { BoardSound, GameSettings, PackData, PackSummary, PublicView, ResponseCard, RoomInfo } from "../../shared/types";
 
 export const API_URL = (import.meta.env.VITE_API_URL || "https://br-dry-rain-be5eamp4-api.compute.c-9.us-east-2.aws.neon.tech").replace(/\/$/, "");
 
@@ -118,7 +118,9 @@ async function request<T>(path: string, opts: { method?: string; body?: unknown;
 const post = <T>(path: string, body?: unknown) => request<T>(path, { method: "POST", body: body ?? {} });
 
 export const api = {
-  config: () => request<{ realtimeUrl: string | null; realtime: boolean }>("/config", { auth: false }),
+  config: () => request<{ realtimeUrl: string | null; realtime: boolean; soundboard?: boolean }>("/config", { auth: false }),
+  /** Soundboard: short clips from Freesound.org. */
+  searchSounds: (q: string) => request<{ sounds: BoardSound[] }>(`/sounds?q=${encodeURIComponent(q)}`),
 
   signUp: (email: string, password: string, name: string) =>
     request<AuthResult>("/auth/sign-up", { method: "POST", body: { email, password, name }, auth: false }),

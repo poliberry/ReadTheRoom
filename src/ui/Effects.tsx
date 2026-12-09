@@ -5,6 +5,7 @@ import { EFFECTS, type EffectId, type PublicView, type TableEffect } from "../..
 import { serverOffset } from "../lib/api";
 import { useSettings } from "../lib/settings";
 import { sfx } from "./sound";
+import { clipVolume } from "./Soundboard";
 
 /** Ignore effects older than this when they reach us (joining late, a slow poll). */
 const FRESH_MS = 5000;
@@ -12,8 +13,28 @@ const SHOW_MS = 4200;
 
 interface Shown {
   key: number;
-  effect: EffectId;
   who: string;
+  icon: string;
+  label: string;
+  /** Soundboard clips credit their maker. */
+  credit?: string;
+  /** Built-in visual effects. */
+  visual?: EffectId;
+}
+
+/** Soundboard clips playing now, so the next one doesn't pile on top of five others. */
+const clips = new Set<HTMLAudioElement>();
+function playClip(url: string) {
+  const vol = clipVolume();
+  if (!vol) return;
+  for (const c of [...clips].slice(0, Math.max(0, clips.size - 2))) (c.pause(), clips.delete(c));
+  const a = new Audio(url);
+  a.volume = vol;
+  clips.add(a);
+  const done = () => clips.delete(a);
+  a.onended = done;
+  a.onerror = done;
+  a.play().catch(done);
 }
 
 /** Plays new effects from the view: the sound, the visual and a "who did it" banner. */
@@ -31,25 +52,35 @@ export function EffectsLayer({ effects, players }: { effects?: TableEffect[]; pl
       return;
     }
     const now = Date.now() + serverOffset;
-    const fresh = list.filter((e) => e.seq > seen.current! && now - e.at < FRESH_MS && Object.hasOwn(EFFECTS, e.effect));
+    const fresh = list.filter((e) => e.seq > seen.current! && now - e.at < FRESH_MS && (Object.hasOwn(EFFECTS, e.effect) || (e.effect === "soundboard" && e.sound)));
     seen.current = Math.max(seen.current, top);
     if (!fresh.length) return;
-    for (const e of fresh) sfx.effect(e.effect);
-    const add = fresh.map((e) => ({ key: e.seq, effect: e.effect as EffectId, who: players.find((p) => p.id === e.by)?.name ?? "Someone" }));
+    const add = fresh.map((e): Shown => {
+      const who = players.find((p) => p.id === e.by)?.name ?? "Someone";
+      if (e.effect === "soundboard" && e.sound) {
+        playClip(e.sound.preview);
+        const credit = [e.sound.user && `by ${e.sound.user}`, e.sound.license, "Freesound"].filter(Boolean).join(" · ");
+        return { key: e.seq, who, icon: "🔊", label: `“${e.sound.name}”`, credit };
+      }
+      sfx.effect(e.effect);
+      const fx = EFFECTS[e.effect as EffectId];
+      return { key: e.seq, who, icon: fx.icon, label: fx.name, visual: e.effect as EffectId };
+    });
     setShown((cur) => [...cur, ...add].slice(-4));
     timers.current.push(window.setTimeout(() => setShown((cur) => cur.filter((x) => !add.some((a) => a.key === x.key))), SHOW_MS));
   }, [effects]);
   if (!shown.length) return null;
   return (
     <div className="fx-layer" aria-live="polite">
-      {shown.map((s) => (
-        <Visual key={s.key} effect={s.effect} />
-      ))}
+      {shown.map((s) => s.visual && <Visual key={s.key} effect={s.visual} />)}
       <div className="fx-banners">
         {shown.map((s) => (
           <div key={s.key} className="fx-banner">
-            <span className="em">{EFFECTS[s.effect].icon}</span>
-            <b>{s.who}</b> played {EFFECTS[s.effect].name}
+            <span className="em">{s.icon}</span>
+            <span>
+              <b>{s.who}</b> played {s.label}
+              {s.credit && <span className="fx-credit">{s.credit}</span>}
+            </span>
           </div>
         ))}
       </div>

@@ -2913,3 +2913,74 @@ body.reduce-motion .nope span {
   border: 0;
   background: #000;
 }
+
+/* ---------- soundboard */
+.sb-pop {
+  width: min(360px, calc(100vw - 100px));
+}
+.sb-ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.sb-ideas .tag {
+  cursor: pointer;
+  font-size: 11px;
+}
+.sb-note {
+  margin-top: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.sb-note[role="alert"] {
+  color: var(--accent-2);
+}
+.sb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  max-height: min(360px, 50vh);
+  overflow-y: auto;
+}
+.sb-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 10px;
+  background: rgba(22, 19, 15, 0.04);
+}
+.sb-text {
+  min-width: 0;
+}
+.sb-name {
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-meta {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-row .btn .tag {
+  margin-left: 4px;
+}
+.sb-credit {
+  margin-top: 10px;
+  font-size: 11px;
+  font-weight: 650;
+}
+.fx-credit {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 650;
+  opacity: 0.7;
+}

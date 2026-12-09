@@ -1,5 +1,6 @@
 import type pg from "pg";
 import { parseYouTube } from "../../shared/youtube";
+import { getSound } from "./freesound";
 import { HTTPException } from "hono/http-exception";
 import { createRealtime, rawSql } from "@neon/realtime/server";
 import { waitUntil } from "@neon/functions";
@@ -510,6 +511,11 @@ export const actions = {
       asGameError(() => engine.setRoomMusic(s, user.id, music));
     }),
   effect: (roomId: string, user: AuthUser, e: string) => mutate(roomId, user.id, (s) => asGameError(() => engine.playEffect(s, user.id, e))),
+  /** A soundboard clip: looked up on Freesound first, outside the room's transaction. */
+  sound: async (roomId: string, user: AuthUser, id: number) => {
+    const sound = await getSound(id);
+    return mutate(roomId, user.id, (s) => asGameError(() => engine.playSound(s, user.id, sound)));
+  },
   buy: (roomId: string, user: AuthUser, item: string, text: string) =>
     mutate(roomId, user.id, (s) => asGameError(() => engine.buy(s, user.id, item as Purchase, text))),
   /** Vote for a rematch; once everyone still here has, the next game starts. */

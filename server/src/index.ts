@@ -11,6 +11,7 @@ import * as rooms from "./rooms";
 import type { PackSummary } from "../../shared/types";
 import { photoPath } from "./photos";
 import { brainEnabled, think } from "./brain";
+import { searchSounds, soundboardEnabled } from "./freesound";
 import { sanitizeWork } from "../../shared/bots";
 
 const app = new Hono();
@@ -51,12 +52,19 @@ const str = (v: unknown, max: number, field: string, min = 1) => {
 
 // ---------------------------------------------------------------- meta
 app.get("/", (c) => c.json({ name: "readtheroom", ok: true }));
-app.get("/config", (c) =>
+app.get("/config", async (c) =>
   c.json({
     realtimeUrl: process.env.NEON_REALTIME_URL ?? null,
     realtime: !!process.env.NEON_REALTIME_SECRET,
+    soundboard: await soundboardEnabled(),
   }),
 );
+
+// ---------------------------------------------------------------- soundboard (Freesound)
+app.get("/sounds", async (c) => {
+  const u = await auth.requireUser(c);
+  return c.json({ sounds: await searchSounds(u.id, c.req.query("q") ?? "") });
+});
 
 // ---------------------------------------------------------------- smarter bots (offline games)
 // Offline games run in the client, so they ask through here (the API key stays on the server).
@@ -555,6 +563,9 @@ app.post("/rooms/:id/:action", async (c) => {
       break;
     case "effect":
       state = await rooms.actions.effect(id, u, String(b.effect ?? ""));
+      break;
+    case "sound":
+      state = await rooms.actions.sound(id, u, Number(b.id));
       break;
     case "buy":
       state = await rooms.actions.buy(id, u, String(b.item ?? ""), String(b.text ?? ""));
