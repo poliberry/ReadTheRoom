@@ -1,19 +1,17 @@
 class_name SoundboardButton
-extends Control
+extends DockPop
 ## The web's <SoundboardButton> (src/ui/Soundboard.tsx): a round dock button that opens the
 ## soundboard. Search Freesound.org for a short clip (the server searches with its own key), or
 ## pick one from a soundboard pack people uploaded; listen yourself for free, then play it to the
 ## whole table for Card Points. Clips other players play reach everyone through the room view and
 ## are played by the EffectsLayer (SoundPacks.play_clip), so this never plays one to the table itself.
-##   slot.add_child(SoundboardButton.new())
+##   _soundboard_slot.add_child(SoundboardButton.new())
 
 const SoundUI := preload("res://ui/sound/sound_ui.gd")
 const PackUI := preload("res://ui/pack_ui.gd")
 const Kit := preload("res://screens/overlays/kit.gd")
 const IDEAS := ["bruh", "fart", "laugh", "scream", "boing", "wow", "fail", "applause"]
-const SIZE := 46.0
 
-var is_open := false
 var tab := "search"
 var _on := {"search": false, "packs": false}
 var _packs: Variant = null  ## the soundboard packs, once looked at
@@ -24,44 +22,17 @@ var _searching := false
 var _err := ""
 var _busy := false
 var _cooling := false
-var _btn: Button
-var _pop: PanelContainer
 var _pop_body: VBoxContainer
 var _search_in: LineEdit
 var _listen := {}  ## preview key -> [button, name]
 var _play_buttons: Array = []
 
 
+func _init() -> void:
+	super("volume", "Soundboard (Card Points)")
+
+
 func _ready() -> void:
-	custom_minimum_size = Vector2(SIZE, SIZE)
-	size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_btn = Button.new()
-	_btn.custom_minimum_size = Vector2(SIZE, SIZE)
-	_btn.size = Vector2(SIZE, SIZE)
-	_btn.pivot_offset = Vector2(SIZE, SIZE) / 2
-	_btn.tooltip_text = "Soundboard (Card Points)"
-	_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_btn.icon = UI.icon("volume")
-	_btn.expand_icon = true
-	_btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_btn.pressed.connect(func(): set_open(not is_open))
-	_btn.mouse_entered.connect(func(): _hover(true))
-	_btn.mouse_exited.connect(func(): _hover(false))
-	add_child(_btn)
-	_style_button()
-
-	_pop = PanelContainer.new()
-	_pop.top_level = true
-	_pop.z_index = 20
-	_pop.visible = false
-	_pop.mouse_filter = Control.MOUSE_FILTER_STOP
-	var st := UI.box(UI.CARD, 20, 2, UI.INK, 6)
-	_pop.add_theme_stylebox_override("panel", UI.pad(st, 12, 12))
-	_pop_body = UI.vbox(0)
-	_pop.add_child(_pop_body)
-	add_child(_pop)
-
 	SoundPacks.events.preview_changed.connect(_on_preview)
 	SoundPacks.events.preview_failed.connect(func(k):
 		if is_open and _listen.has(k):
@@ -98,81 +69,20 @@ func _points() -> int:
 	return int(Room.me().get("cardPoints", 0))
 
 
-## .dock-btn (46px round, dark), .dock-btn.on (card coloured) while open.
-func _style_button() -> void:
-	var bg := UI.CARD if is_open else Color(14 / 255.0, 19 / 255.0, 26 / 255.0, 0.86)
-	var edge := UI.INK if is_open else Color(UI.PAPER, 0.18)
-	var fg := UI.INK if is_open else UI.PAPER
-	var normal := UI.box(bg, 23, 2, edge)
-	normal.shadow_color = Color(0, 0, 0, 0.3)
-	normal.shadow_size = 7
-	normal.shadow_offset = Vector2(0, 4)
-	UI.pad(normal, 13, 13)
-	var hover: StyleBoxFlat = normal.duplicate()
-	if not is_open:
-		hover.border_color = Color(UI.PAPER, 0.45)
-	for s in ["normal", "pressed", "focus"]:
-		_btn.add_theme_stylebox_override(s, normal if s != "focus" else UI._focus_ring())
-	_btn.add_theme_stylebox_override("hover", hover)
-	_btn.add_theme_stylebox_override("hover_pressed", hover)
-	for s in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
-		_btn.add_theme_color_override(s, fg)
-
-
-func _hover(on: bool) -> void:
-	if Prefs.get_value("reduceMotion"):
-		return
-	var tw := _btn.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_btn, "scale", Vector2.ONE * (1.06 if on else 1.0), 0.12)
-
-
-func set_open(on: bool) -> void:
-	if on == is_open:
-		return
-	is_open = on
-	_style_button()
-	_pop.visible = on
-	if not on:
-		SoundPacks.stop_preview()
-		return
+## .extras-pop.sb-pop: paper, 12px padding, 360px wide (less in a narrow window).
+func _build_pop() -> Control:
+	var p := DockPop.paper_panel(12, minf(360.0, get_viewport_rect().size.x - 100.0))
+	_pop_body = UI.vbox(0)
+	p.add_child(_pop_body)
+	# wrapped labels measure tall until they get their width: refit once they have it
+	_pop_body.minimum_size_changed.connect(_shrink_soon)
 	_build()
-	_place()
-	if not Prefs.get_value("reduceMotion"):
-		_pop.modulate.a = 0
-		var y := _pop.position.y
-		_pop.position.y += 8
-		var tw := _pop.create_tween().set_parallel().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-		tw.tween_property(_pop, "modulate:a", 1.0, 0.18)
-		tw.tween_property(_pop, "position:y", y, 0.18)
+	return p
 
 
-## .extras-pop: 56px right of the button's left edge, centred on it, kept on screen.
-func _place() -> void:
-	if not _pop.visible:
-		return
-	var vp := get_viewport_rect().size
-	var w := minf(360.0, vp.x - 100.0)
-	_pop.custom_minimum_size.x = w
-	_pop.reset_size()
-	var h := _pop.size.y
-	var at := global_position + Vector2(56, SIZE / 2 - h / 2)
-	at.y = clampf(at.y, 20, maxf(20, vp.y - 20 - h))
-	_pop.position = at
-
-
-func _process(_d: float) -> void:
-	if is_open:
-		_place()
-
-
-## Clicking anywhere else closes it (useOutside).
-func _input(e: InputEvent) -> void:
-	if not is_open or not (e is InputEventMouseButton and e.pressed):
-		return
-	var at: Vector2 = e.global_position
-	if _pop.get_global_rect().has_point(at) or _btn.get_global_rect().has_point(at):
-		return
-	set_open(false)
+func _opened(now_open: bool) -> void:
+	if not now_open:
+		SoundPacks.stop_preview()
 
 
 # ---------------------------------------------------------------- the panel
@@ -182,8 +92,12 @@ var _points_tag: Control
 
 
 func _build() -> void:
+	if not is_instance_valid(_pop_body):
+		return
 	for c in _pop_body.get_children():
+		_pop_body.remove_child(c)  # out now, so the panel doesn't keep the old content's size
 		c.queue_free()
+	_shrink_soon()
 	_listen.clear()
 	_play_buttons.clear()
 	var head := UI.hbox(8)
@@ -216,6 +130,24 @@ func _build() -> void:
 	var credit := UI.label(("Sounds from Freesound.org." if tab == "search" else "Sounds people uploaded.") + " Everyone hears them, so keep it fun.", 11, 650, UI.MUTED)
 	credit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_pop_body.add_child(UI.margin(credit, 0, 10, 0, 0))
+
+
+var _shrink_queued := false
+
+
+func _shrink_soon() -> void:
+	if not _shrink_queued:
+		_shrink_queued = true
+		await get_tree().process_frame  # after the containers have sorted
+		_shrink()
+
+
+## A PanelContainer only grows by itself: fit the pop to its new content and re-centre it.
+func _shrink() -> void:
+	_shrink_queued = false
+	if is_instance_valid(_pop):
+		_pop.reset_size()
+		_place()
 
 
 func _update_points() -> void:
