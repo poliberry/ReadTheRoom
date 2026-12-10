@@ -445,9 +445,9 @@ static func slider(value: float, lo := 0.0, hi := 1.0, step := 0.01) -> HSlider:
 	var last := [0]
 	s.value_changed.connect(func(v: float):
 		var now := Time.get_ticks_msec()
-		if now - last[0] > 40:
+		if now - last[0] >= 45:
 			last[0] = now
-			Sfx.play("slide", 0.8 + (v - lo) / maxf(hi - lo, 0.0001) * 0.9))
+			Sfx.slide((v - lo) / maxf(hi - lo, 0.0001)))
 	return s
 
 
