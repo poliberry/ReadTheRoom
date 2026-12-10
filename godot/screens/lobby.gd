@@ -340,7 +340,11 @@ func _side_column() -> Control:
 		Room.is_public = v == "public"
 		Room.set_settings({"isPublic": v == "public"}))
 	_visibility_row = _row("Visibility", "", _visibility)
-	# Room music (the web's RoomMusicSetting) joins the sound packs work.
+	var music_line := ColorRect.new()
+	music_line.color = Color(UI.INK, 0.1)
+	music_line.custom_minimum_size.y = 2
+	_rules.add_child(UI.margin(music_line, 0, 2, 0, 2))
+	_rules.add_child(RoomMusicSetting.new())
 
 	# the Packs paper: totals, custom cards + Write a card, the room's/your/public packs
 	_picker = PackPicker.new()

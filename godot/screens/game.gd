@@ -200,6 +200,7 @@ func _build_hud() -> void:
 	_chat_slot.add_child(ChatDock.new())
 	_emote_slot.add_child(EmoteButton.new())
 	_extras_slot.add_child(ExtrasButton.new())
+	_soundboard_slot.add_child(SoundboardButton.new())
 
 	# .deck-info: bottom left
 	var info := PanelContainer.new()
