@@ -44,6 +44,7 @@ func _ready() -> void:
 	Room.failed.connect(func(msg): UI.toast_main(self, msg, true))
 	_refresh()
 	_deal_in([players, _rules.get_parent(), _picker])
+	add_child(ChatDock.new("lobby"))
 
 
 # ---------------------------------------------------------------- top bar
@@ -541,7 +542,4 @@ class Thinking:
 
 ## "Write a card" (spend Card Points on a custom card): the WriteCard dialog when it exists.
 func _write_card() -> void:
-	if ResourceLoader.exists("res://ui/write_card.gd"):
-		Nav.show_modal(load("res://ui/write_card.gd").new())
-	else:
-		UI.toast_main(self, "Writing cards is coming soon.")
+	Nav.show_modal(WriteCardModal.new())
