@@ -186,11 +186,13 @@ static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: 
 			var sel_idx := selected.find(c.id)
 			var sel := sel_idx >= 0
 			var base_y := -hh + CARD_H * scale * 0.36 - ((1.2 if away else 0.55) if lowered else 0.0)
+			if is_czar:
+				base_y = -hh - CARD_H * scale * 0.75  # the judge sits this round out: hand slides off-screen
 			specs.append({
 				"key": c.id, "kind": "response", "text": c.text, "pack": _pack(view, c.get("packId")),
 				"pose": cam(Vector3(t * spacing, base_y - t * t * 0.012 + (0.42 if sel else 0.0), -d + i * 0.004 + (0.1 if sel else 0.0)), Vector3(0, 0, -t * 0.035), true, scale),
 				"spawn": world_flat(RESPONSE_DECK), "interactive": not lowered, "hover_lift": true,
 				"narrow": n > 4, "order": sel_idx + 1 if sel and pick > 1 else 0,
-				"glow": RED if sel else NONE, "dim": is_czar and phase == "submitting",
+				"glow": RED if sel else NONE, "dim": false,
 			})
 	return specs
