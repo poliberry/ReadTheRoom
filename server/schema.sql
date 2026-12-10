@@ -165,7 +165,7 @@ CREATE TABLE IF NOT EXISTS reports (
   UNIQUE (kind, target, reporter)
 );
 
--- Sound packs: music packs (a private room's music: uploaded tracks, or a YouTube playlist) and
+-- Sound packs: music packs (a private room's music, from uploaded tracks) and
 -- soundboard packs (short clips). Files live in object storage (bucket "sounds"); rows here.
 CREATE TABLE IF NOT EXISTS sound_packs (
   id text PRIMARY KEY,
@@ -177,7 +177,7 @@ CREATE TABLE IF NOT EXISTS sound_packs (
   is_public boolean NOT NULL DEFAULT false,
   is_official boolean NOT NULL DEFAULT false,
   hidden boolean NOT NULL DEFAULT false,
-  youtube jsonb, -- {kind: "playlist" | "video", id}
+  youtube jsonb, -- retired: set on packs that played a YouTube link; the server hides those
   file_count int NOT NULL DEFAULT 0,
   bytes bigint NOT NULL DEFAULT 0,
   play_count int NOT NULL DEFAULT 0,
@@ -202,8 +202,3 @@ CREATE INDEX IF NOT EXISTS sound_files_pack_idx ON sound_files (pack_id, positio
 -- reports can be about sound packs too
 ALTER TABLE reports DROP CONSTRAINT IF EXISTS reports_kind_check;
 ALTER TABLE reports ADD CONSTRAINT reports_kind_check CHECK (kind IN ('card', 'pack', 'hall', 'sound'));
--- the official music pack
-INSERT INTO sound_packs (id, kind, name, description, is_public, is_official, youtube)
-VALUES ('sp_officialmix01', 'music', 'Party Mix', 'A ready-made playlist for your room.', true, true,
-        '{"kind": "playlist", "id": "PL7aKM3QWuS4VJXHaotCLrEBpGwuKwSaRQ"}')
-ON CONFLICT (id) DO NOTHING;

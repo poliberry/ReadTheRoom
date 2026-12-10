@@ -100,7 +100,7 @@ export default function App() {
       else track = "round"; // submitting, judging, reveal: one loop so rounds flow into each other
     }
     setMusicMood(phase === "judging" ? "tense" : "full");
-    setMusic(roomMusic ? null : track); // the room's YouTube music takes over when there is some
+    setMusic(roomMusic ? null : track); // the room's music pack takes over when there is one
   }, [inGame, phase, paused, roomMusic]);
 
   useEffect(() => {

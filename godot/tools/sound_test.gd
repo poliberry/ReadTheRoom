@@ -1,11 +1,10 @@
 extends Node
 ## Drives the sound packs page, the soundboard and room music, saving a screenshot of each state:
 ## the page (browse, mine, new pack, a pack with uploads, a preview playing, delete confirm), then
-## a private room with bots: the lobby's Room music row and pack picker, room music only the web
-## can play (a YouTube link, set as a web host would: no bar, built-in music carries on), a music
-## pack playing over the faded built-in music, and in the game the soundboard (search, results,
-## packs, a pack, playing a clip to the table for Card Points). It also makes a pack the way the
-## web makes a YouTube one and checks no list here shows it.
+## a private room with bots: the lobby's Room music row and pack picker, a music pack playing over
+## the faded built-in music, and in the game the soundboard (search, results, packs, a pack,
+## playing a clip to the table for Card Points). It also checks the server turns away YouTube
+## links (music packs and room music are uploaded tracks only) and lists none it has from before.
 ## With no sound card it checks the players and the buses' peak meters (the mixer still runs).
 ## Cleans up the packs it made. Run:
 ##   RTR_SHOTS_DIR=/tmp/snd tools/run_local.sh res://tools/sound_test.gd "" 600
@@ -15,10 +14,10 @@ var shots := OS.get_environment("RTR_SHOTS")
 var files := OS.get_environment("RTR_SOUND_FILES")
 var fails := 0
 var made: Array = []  ## pack ids to delete at the end
-## A music pack as the web makes it from a YouTube link: this app hides those everywhere.
-const WEB_PACK := "Web only playlist"
-const WEB_LINK := "https://www.youtube.com/playlist?list=PL7aKM3QWuS4VJXHaotCLrEBpGwuKwSaRQ"
-var web_pack := ""
+## What older apps sent for YouTube music. The server turns it away now, and hides packs made
+## from it before (the local test database still has some, named like these).
+const OLD_PACKS := ["Web only playlist", "Party Mix"]
+const OLD_LINK := "https://www.youtube.com/playlist?list=PL7aKM3QWuS4VJXHaotCLrEBpGwuKwSaRQ"
 
 
 func _ready() -> void:
@@ -51,26 +50,20 @@ func _check(ok: bool, what: String) -> void:
 
 
 func _page() -> void:
-	var wp := await Api.post("/sound-packs", {"kind": "music", "name": WEB_PACK, "description": "", "isPublic": true, "youtube": WEB_LINK})
-	_check(wp.ok, "a web-style playlist pack made through the API: %s" % wp.error)
+	var wp := await Api.post("/sound-packs", {"kind": "music", "name": "Old style", "description": "", "isPublic": true, "youtube": OLD_LINK})
+	_check(not wp.ok and wp.error.contains("YouTube"), "the server turns away a YouTube pack: %s" % wp.error)
 	if wp.ok:
-		web_pack = str(wp.data.id)
+		made.append(str(wp.data.id))
 	Nav.go("soundpacks")
 	await _wait(2.0)
 	await shot("01-browse")
 	var page := _screen()
-	_check(_find(page, func(n): return n is Label and n.text.to_lower() == WEB_PACK.to_lower()) == null, "browse: the playlist pack isn't listed")
 	var raw := await Api.get_json("/sound-packs?scope=public&kind=music&q=")
-	var raw_hidden: Array = raw.data.filter(func(x): return x.get("youtube") != null) if raw.ok else []
-	var listed := await SoundPacks.list("public", "music")
-	_check(raw_hidden.size() > 0 and listed.ok and listed.data.size() == raw.data.size() - raw_hidden.size() and not listed.data.any(func(x): return x.get("youtube") != null),
-		"SoundPacks.list leaves out the %d playlist pack(s) of %d" % [raw_hidden.size(), raw.data.size() if raw.ok else -1])
-	var picks := await SoundPacks.choices("music")
-	_check(picks.ok and not picks.data.any(func(x): return x.get("youtube") != null or str(x.name) == WEB_PACK), "music choices leave out playlist packs")
+	_check(raw.ok and not raw.data.any(func(x): return x.has("youtube") or str(x.name) in OLD_PACKS), "the server lists no YouTube packs from before")
+	_check(_find(page, func(n): return n is Label and n.text in OLD_PACKS) == null, "browse: no YouTube packs")
 	page._tabs.select("mine", true)
 	await _wait(1.5)
 	await shot("02a-mine-empty")
-	_check(_find(page, func(n): return n is Label and n.text.to_lower() == WEB_PACK.to_lower()) == null, "mine: the playlist pack isn't listed")
 
 	# New sound pack: music first, then soundboard
 	page._new_pack()
@@ -201,28 +194,16 @@ func _room() -> void:
 	sc.ensure_control_visible(setting)
 	await _wait(0.3)
 	await shot("07-lobby-picker")
-	_check(setting._packs is Array and not setting._packs.any(func(x): return x.get("youtube") != null or str(x.name) == WEB_PACK), "room music picker leaves out playlist packs")
+	_check(setting._packs is Array and not setting._packs.any(func(x): return str(x.name) in OLD_PACKS), "room music picker: no YouTube packs")
 	_check(_find(setting, func(n): return n is LineEdit) == null, "no link box in the Room music row")
 	setting.picking = false
 	setting._refresh()
 
-	# music only the web can play (set as a web host would): no bar, built-in music carries on
-	await Room.run("music", {"input": WEB_LINK})
-	await _until(func(): return RoomMusicPlayer.room_music_set().get("kind") == "playlist", 10)
-	await _wait(1.0)
-	sc.ensure_control_visible(setting)
-	await _wait(0.3)
-	await shot("07b-lobby-web-music")
+	# a YouTube link, as older apps sent it: turned away, the built-in music carries on
+	var old_ok: bool = await Room.run("music", {"input": OLD_LINK})
+	_check(not old_ok and RoomMusicPlayer.room_music().is_empty(), "the server turns away a YouTube link for room music")
 	var player := RoomMusicPlayer.ensure()
-	_check(RoomMusicPlayer.room_music_set().get("kind") == "playlist" and RoomMusicPlayer.room_music().is_empty(), "web-only music counts as none")
-	_check(not RoomMusicPlayer.active() and player.duck_level() < 0.05 and player.playing == null, "web-only music: built-in music not faded (duck %.2f)" % player.duck_level())
-	_check(player._ui == null or not player._ui.visible, "web-only music: no room music bar")
-	_check(_peak("Music") > -50.0, "web-only music: built-in music still plays (Music peak %.1f dB)" % _peak("Music"))
-	_check(_find(setting, func(n): return n is Label and n.text.to_lower() == "built-in music") != null, "web-only music: the row shows the built-in music")
-	_press(setting, "Clear")
-	await _until(func(): return RoomMusicPlayer.room_music_set().is_empty(), 10)
-	await _wait(0.3)
-	_check(RoomMusicPlayer.room_music_set().is_empty() and _find(setting, func(n): return n is Button and n.text == "CLEAR") == null, "the host's Clear clears it")
+	_check(not RoomMusicPlayer.active() and player.duck_level() < 0.05 and _peak("Music") > -50.0, "built-in music still plays (Music peak %.1f dB)" % _peak("Music"))
 
 	# the music pack
 	setting.picking = true
@@ -282,7 +263,7 @@ func _room() -> void:
 	await _until(func(): return sb._packs != null, 10)
 	await _wait(0.6)
 	await shot("12-sb-packs")
-	_check(sb._packs is Array and not sb._packs.any(func(x): return x.get("youtube") != null or str(x.name) == WEB_PACK), "soundboard packs leave out playlist packs")
+	_check(sb._packs is Array and not sb._packs.any(func(x): return str(x.name) in OLD_PACKS), "soundboard packs: no YouTube packs")
 	sb.open_pack(made[0])
 	await _until(func(): return sb._pack is Dictionary, 10)
 	await _wait(0.6)
@@ -312,8 +293,6 @@ func _cleanup() -> void:
 	await _wait(1.0)
 	var player := RoomMusicPlayer.ensure()
 	_check(player.playing == null and player.duck_level() < 0.05, "leaving the room stops room music")
-	if web_pack != "":
-		made.append(web_pack)
 	for id in made:
 		var r := await SoundPacks.delete(id)
 		_check(r.ok, "deleted pack " + id)

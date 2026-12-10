@@ -74,7 +74,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
               <Seg<MusicSetting> value={s.musicStyle} onChange={(v) => s.set({ musicStyle: v })} options={MUSIC_STYLES} />
             </SettingRow>
             <hr className="divider" />
-            <SettingRow label="Room YouTube music" hint="In private rooms, play the YouTube playlist the host picked instead">
+            <SettingRow label="Room music" hint="In private rooms, play the music pack the host picked instead">
               <Switch on={s.roomMusic} onChange={(v) => s.set({ roomMusic: v })} />
             </SettingRow>
             <hr className="divider" />

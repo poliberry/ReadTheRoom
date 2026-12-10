@@ -1,5 +1,4 @@
 import type pg from "pg";
-import { parseYouTube } from "../../shared/youtube";
 import { getSound } from "./freesound";
 import { packClip, packMusic } from "./sounds";
 import { HTTPException } from "hono/http-exception";
@@ -461,7 +460,7 @@ export async function updateSettings(roomId: string, user: AuthUser, patch: Part
     const { isPublic, ...rest } = patch;
     asGameError(() => engine.updateSettings(s, user.id, rest));
     if (typeof isPublic === "boolean") await c.query("UPDATE rooms SET is_public = $2 WHERE id = $1", [roomId, isPublic]);
-    if (isPublic === true) s.settings.music = null; // YouTube music is for private rooms only
+    if (isPublic === true) s.settings.music = null; // room music is for private rooms only
     if (rest.packIds || typeof isPublic === "boolean" || rest.allowNsfw !== undefined) {
       if (rest.packIds) {
         const packs = await roomPacks(s, user.id);
@@ -516,19 +515,14 @@ export const actions = {
   tick: (roomId: string, user: AuthUser) => mutate(roomId, user.id, () => {}),
   say: (roomId: string, user: AuthUser, text: string) => mutate(roomId, user.id, (s) => asGameError(() => engine.say(s, user.id, text))),
   emote: (roomId: string, user: AuthUser, e: string) => mutate(roomId, user.id, (s) => asGameError(() => engine.emote(s, user.id, e))),
-  /** The room's YouTube music: private rooms only. `input` is a link, or empty to clear it. */
+  /** Back to the built-in music. (`input` was once a YouTube link; only "" is left: clear.) */
   music: (roomId: string, user: AuthUser, input: string) =>
-    mutate(roomId, user.id, async (s, c) => {
-      const music = input.trim() ? parseYouTube(input) : null;
-      if (input.trim() && !music) throw new HTTPException(400, { message: "That's not a YouTube playlist or video link." });
-      if (music) {
-        const { rows } = await c.query("SELECT is_public FROM rooms WHERE id = $1", [roomId]);
-        if (rows[0]?.is_public) throw new HTTPException(400, { message: "YouTube music is only for private rooms." });
-      }
-      asGameError(() => engine.setRoomMusic(s, user.id, music));
+    mutate(roomId, user.id, (s) => {
+      if (input.trim()) throw new HTTPException(400, { message: "Room music comes from music packs now. Pick one under Packs." });
+      asGameError(() => engine.setRoomMusic(s, user.id, null));
     }),
   effect: (roomId: string, user: AuthUser, e: string) => mutate(roomId, user.id, (s) => asGameError(() => engine.playEffect(s, user.id, e))),
-  /** A music pack as the room's music: private rooms only, like YouTube links. */
+  /** A music pack as the room's music: private rooms only. */
   musicPack: (roomId: string, user: AuthUser, packId: string) =>
     mutate(roomId, user.id, async (s, c) => {
       if (s.hostId !== user.id) throw new HTTPException(403, { message: "Only the host can pick the room's music." });

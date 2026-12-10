@@ -57,20 +57,12 @@ static func ensure() -> RoomMusicPlayer:
 static var _instance: RoomMusicPlayer
 
 
-## The room's music as the view has it ({} when none, or not a private online room). It may be
-## music this app can't play (see room_music()); the host can still clear it.
-static func room_music_set() -> Dictionary:
+## The room's music pack ({} when none, or not a private online room).
+static func room_music() -> Dictionary:
 	if not Room.in_room() or Room.view.is_empty():
 		return {}
 	var m = Room.view.get("settings", {}).get("music")
-	return m if m is Dictionary else {}
-
-
-## The room's music pack ({} when none). Any other room music (a link a host set on the web)
-## can't play in this app, so it counts as none here.
-static func room_music() -> Dictionary:
-	var m := room_music_set()
-	return m if m.get("kind") == "pack" else {}
+	return m if m is Dictionary and m.get("kind") == "pack" else {}
 
 
 ## True while a music pack plays for this player (so the built-in music stays quiet).

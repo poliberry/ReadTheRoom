@@ -114,7 +114,7 @@ export function startOfflineGame(opts: {
       throw new Error("The soundboard needs an online game.");
     },
     roomMusicPack: async () => {},
-    roomMusic: async () => {},
+    clearRoomMusic: async () => {},
     buy: async (item, text) => wrap(() => buy(s, meId, item, text ?? ""))(),
     rematch: async () => ctl.start(),
     report: async (text) => wrap(() => void reportCard(s, meId, text))(),

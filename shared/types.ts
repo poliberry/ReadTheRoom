@@ -1,4 +1,4 @@
-import type { RoomMusic } from "./youtube";
+import type { RoomMusic } from "./roomMusic";
 // Shared types used by the desktop client and the game server (Neon Function).
 
 export interface PromptCard {
@@ -65,7 +65,7 @@ export interface GameSettings {
   choosePrompt?: boolean; // the judge picks the round's prompt from three (default on)
   smartBots?: boolean; // bots ask a free language model for their moves (default on)
   allowNsfw?: boolean; // public rooms: 18+ packs are off unless the host turns this on
-  /** Private rooms: a YouTube playlist (or video) the host picked as the room's music. */
+  /** Private rooms: the music pack the host picked as the room's music. */
   music?: RoomMusic | null;
 }
 
@@ -405,8 +405,6 @@ export interface SoundPackSummary {
   ownerName: string | null;
   isPublic: boolean;
   isOfficial: boolean;
-  /** A music pack that is a YouTube playlist or video rather than uploaded tracks. */
-  youtube: { kind: "playlist" | "video"; id: string } | null;
   fileCount: number;
   playCount: number;
   updatedAt: string;
