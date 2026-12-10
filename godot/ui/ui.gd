@@ -33,17 +33,39 @@ static func base_font() -> FontFile:
 	return _base
 
 
-## Archivo at a weight (100-900) and width (62-125, % of normal).
+## The interface font (the uiFont setting; Archivo by default) at a weight (100-900) and width
+## (62-125, % of normal). Display type (width 72 and narrower, the web's .display) stays Archivo.
+## The returned font follows the setting: changing it re-points every font handed out.
 static func font(weight := 500, width := 100, spacing := 0) -> FontVariation:
 	var key := "%d/%d/%d" % [weight, width, spacing]
 	if not _fonts.has(key):
 		var f := FontVariation.new()
-		f.base_font = base_font()
+		f.base_font = _ui_base(weight, width)
 		var ts := TextServerManager.get_primary_interface()
 		f.variation_opentype = {ts.name_to_tag("wght"): weight, ts.name_to_tag("wdth"): width}
 		f.spacing_glyph = spacing
+		f.set_meta("ww", [weight, width])
 		_fonts[key] = f
+		if not _ui_font_watched:
+			_ui_font_watched = true
+			Look.bus().ui_font_changed.connect(func():
+				for k in _fonts:
+					var ww: Array = _fonts[k].get_meta("ww")
+					_fonts[k].base_font = _ui_base(ww[0], ww[1]))
 	return _fonts[key]
+
+
+static var _ui_font_watched := false
+
+
+static func _ui_base(weight: int, width: int) -> Font:
+	var id := Look.ui_font_id()
+	if width <= 72 or id == "archivo":
+		return base_font()
+	var sys := Look.system_font_name(id)
+	if sys != "":
+		return Look.system_font(sys, clampi(snappedi(weight, 100), 100, 900))
+	return Look.font_file(id)
 
 
 static func avatar_color(i: Variant) -> Color:
