@@ -330,6 +330,7 @@ func _update_targets() -> void:
 		var c: Card3D = _cards[key]
 		c.target = _pose_transform(spec.pose)
 		c.target_scale = float(spec.pose.scale)
+		c.casts_shadow = spec.pose.space == "world"
 
 
 func _pose_transform(pose: Dictionary) -> Transform3D:
@@ -341,6 +342,25 @@ func _pose_transform(pose: Dictionary) -> Transform3D:
 	if pose.space == "camera" and camera:
 		return camera.global_transform * t
 	return t
+
+
+## The card's outline on screen (in this viewport's pixels), or null when it's behind the camera.
+func card_screen_rect(key: String) -> Variant:
+	var c: Card3D = _cards.get(key)
+	if not c or not camera:
+		return null
+	var hw := Card3D.W / 2 * c.target_scale
+	var hh := Card3D.H / 2 * c.target_scale
+	var r := Rect2()
+	var first := true
+	for corner in [Vector3(-hw, -hh, 0), Vector3(hw, -hh, 0), Vector3(hw, hh, 0), Vector3(-hw, hh, 0)]:
+		var w: Vector3 = c.global_transform * corner
+		if camera.is_position_behind(w):
+			return null
+		var pt := camera.unproject_position(w)
+		r = Rect2(pt, Vector2.ZERO) if first else r.expand(pt)
+		first = false
+	return r
 
 
 ## Screen position (in this viewport's pixels) of the middle-bottom of a card, for name tags.

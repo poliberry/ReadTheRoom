@@ -455,20 +455,54 @@ static func margin(child: Control, l: int, t: int, r: int, b: int) -> MarginCont
 
 
 ## A short message that slides in at the bottom of the screen and fades out.
-static func toast(host: Control, text: String, error := false) -> void:
+static func toast(host: Control, text: String, _error := false) -> void:
+	# the web's .toast: ink, 12px corners, an accent bar on the left, a dark drop, slides up and fades
+	for old in host.get_children():
+		if old.has_meta("toast"):
+			old.queue_free()  # one at a time, like the web
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", pad(box(INK, 12, 2, ACCENT if error else Color(PAPER, 0.2)), 18, 10))
-	p.add_child(label(text, 15, 700, PAPER))
+	p.set_meta("toast", true)
+	var sb := box(INK, 12, 2, INK)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 16
+	sb.content_margin_top = 12
+	sb.content_margin_bottom = 12
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 18
+	sb.shadow_offset = Vector2(0, 10)
+	p.add_theme_stylebox_override("panel", sb)
+	var row := hbox(10)
+	var bar := Panel.new()
+	bar.custom_minimum_size.x = 4
+	bar.add_theme_stylebox_override("panel", box(ACCENT, 4))
+	row.add_child(bar)
+	var l := label(text, 15, 700, CARD)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = minf(l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 2, 520)
+	row.add_child(l)
+	p.add_child(row)
+	p.mouse_filter = Control.MOUSE_FILTER_STOP
+	p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	p.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed:
+			p.queue_free())
 	host.add_child(p)
-	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_KEEP_SIZE, 28)
+	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_KEEP_SIZE, 30)
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	Sfx.play("notify")
 	p.modulate.a = 0.0
+	var rise := 20.0
+	p.offset_top += rise
+	p.offset_bottom += rise
 	var tw := p.create_tween()
-	tw.tween_property(p, "modulate:a", 1.0, 0.18)
-	tw.tween_interval(3.2)
-	tw.tween_property(p, "modulate:a", 0.0, 0.3)
-	tw.tween_callback(p.queue_free)
+	tw.set_parallel()
+	tw.tween_property(p, "modulate:a", 1.0, 0.2)
+	tw.tween_property(p, "offset_top", p.offset_top - rise, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(p, "offset_bottom", p.offset_bottom - rise, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_interval(3.85)
+	tw.chain().tween_property(p, "modulate:a", 0.0, 0.3)
+	tw.chain().tween_callback(p.queue_free)
 
 
 # ---------------------------------------------------------------- forms

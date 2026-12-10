@@ -135,11 +135,36 @@ func _place() -> void:
 		col.visible = at != null
 		if at == null:
 			continue
+		_fit_name(col, i)
 		var sz := col.get_combined_minimum_size()
 		col.size = sz
 		# the name tag sits on the cards' bottom edge; just reactions sit clear below them
 		var dy := -16.0 if col.get_meta("tagged") else 10.0
 		col.position = (Vector2(at.x - sz.x / 2, at.y + dy)).round()
+
+
+## The web caps a name tag at the pile's width (at least 120px) and cuts long names short.
+func _fit_name(col: Control, i: int) -> void:
+	if not col.get_meta("tagged") or not table.has_method("card_screen_rect"):
+		return
+	var w := 0.0
+	var lo := INF
+	var hi := -INF
+	for k in _keys.get(i, []):
+		var r = table.card_screen_rect(k)
+		if r != null:
+			lo = minf(lo, r.position.x)
+			hi = maxf(hi, r.end.x)
+	if hi <= lo:
+		return
+	w = hi - lo
+	var tag: Control = col.get_child(0)
+	var nm: Label = tag.get_meta("name_label")
+	var natural: float = tag.get_meta("name_width")
+	var others: float = tag.get_meta("others_width")
+	var fit := clampf(maxf(120.0, w + 24) - others, 20.0, natural)
+	if absf(nm.custom_minimum_size.x - fit) > 0.5:
+		nm.custom_minimum_size.x = fit
 
 
 func _input(event: InputEvent) -> void:
@@ -173,8 +198,15 @@ func _name_tag(p: Dictionary, won: bool) -> Control:
 	row.add_child(UI.avatar(p, 22))
 	var nm := UI.label("You" if p.id == _me else str(p.name), 14 if won else 13, 850, fg)
 	nm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var natural := nm.get_combined_minimum_size().x
+	nm.clip_text = true
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nm.custom_minimum_size.x = natural
 	row.add_child(nm)
 	t.add_child(row)
+	t.set_meta("name_label", nm)
+	t.set_meta("name_width", natural)
+	t.set_meta("others_width", t.get_combined_minimum_size().x - natural)
 	return t
 
 

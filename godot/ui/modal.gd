@@ -72,13 +72,12 @@ func _ready() -> void:
 		_panel.modulate.a = 0
 		_panel.rotation = deg_to_rad(-1.5)
 		_panel.scale = Vector2(0.97, 0.97)
-		var y := _panel.position.y
-		_panel.position.y += 24
+		_deal_dy = 24.0
 		var tw := create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(_panel, "modulate:a", 1.0, 0.2)
 		tw.tween_property(_panel, "rotation", 0.0, 0.32)
 		tw.tween_property(_panel, "scale", Vector2.ONE, 0.32)
-		tw.tween_property(_panel, "position:y", y, 0.32)
+		tw.tween_property(self, "_deal_dy", 0.0, 0.32)  # an offset: the centre itself may still move
 
 
 func _layout() -> void:
@@ -92,9 +91,19 @@ func _layout() -> void:
 	_scroll.custom_minimum_size.y = minf(content_h, max_h - 56)
 	_panel.reset_size()
 	_panel.size.x = w
-	# centre on the height it's about to have (the container's own size updates a frame later)
-	var h := _scroll.custom_minimum_size.y + 56
-	_panel.position = Vector2(roundf((vp.x - w) / 2), roundf((vp.y - h) / 2))
+	_centre()
+
+
+var _deal_dy := 0.0  ## the deal-in's drop below the centre (animates to 0)
+
+
+## Centred on the panel's real size (which settles a frame after contents change), plus the deal-in.
+func _centre() -> void:
+	var vp := get_viewport_rect().size
+	var h := maxf(_panel.size.y, _panel.get_combined_minimum_size().y)
+	var want := Vector2(roundf((vp.x - _panel.size.x) / 2), roundf((vp.y - h) / 2 + _deal_dy))
+	if _panel.position != want:
+		_panel.position = want
 
 
 func _process(_d: float) -> void:
@@ -104,6 +113,7 @@ func _process(_d: float) -> void:
 	var want := minf(content_h, minf(vp.y * 0.88, vp.y - 24) - 56)
 	if absf(_scroll.custom_minimum_size.y - want) > 0.5:
 		_layout()
+	_centre()
 
 
 func _unhandled_input(event: InputEvent) -> void:

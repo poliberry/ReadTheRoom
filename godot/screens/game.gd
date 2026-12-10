@@ -431,13 +431,8 @@ func _request_leave() -> void:
 	_show_modal(_confirm)
 
 
-## Nav.show_modal, then centres the dialog again once its text has wrapped (Modal centres itself on
-## its first frame, before wrapped labels know their height, and its deal-in keeps that spot).
 func _show_modal(m: Modal) -> void:
 	Nav.show_modal(m)
-	get_tree().create_timer(0.4).timeout.connect(func():
-		if is_instance_valid(m) and m.is_inside_tree():
-			m._layout())
 
 
 func _leave() -> void:
@@ -446,15 +441,16 @@ func _leave() -> void:
 	Room.leave()
 
 
-## Stand-in for the web's <WriteCardModal> (src/ui/WriteCard.tsx), which another part of the port
-## is building: swap this for opening that dialog.
+## The web's <WriteCardModal> (spend Card Points on a custom card).
 func _open_write_card() -> void:
-	_toast("Writing your own cards is coming soon.")
+	if ResourceLoader.exists("res://ui/write_card.gd"):
+		_show_modal(load("res://ui/write_card.gd").new())
+	else:
+		_toast("Writing your own cards is coming soon.")
 
 
 func _toast(text: String, error := false) -> void:
-	Sfx.play("notify")
-	UI.toast_main(self, text, error)
+	UI.toast_main(self, text, error)  # (plays the notify sound)
 
 
 # ---------------------------------------------------------------- drawing

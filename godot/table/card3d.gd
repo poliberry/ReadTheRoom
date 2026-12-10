@@ -104,6 +104,8 @@ func _build() -> void:
 	edge_mat.roughness = 0.8
 	edge_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	slab.material_override = edge_mat
+	slab.cast_shadow = _shadow_setting()
+	_slab = slab
 	_body.add_child(slab)
 
 	_face_mat = StandardMaterial3D.new()
@@ -113,6 +115,7 @@ func _build() -> void:
 	face.mesh = CardMesh.face(W, H, corner)
 	face.material_override = _face_mat
 	face.position.z = THICK / 2
+	face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # as on the web, only the rim casts
 	_body.add_child(face)
 
 	var back_mat := StandardMaterial3D.new()
@@ -123,6 +126,7 @@ func _build() -> void:
 	back.material_override = back_mat
 	back.position.z = -THICK / 2
 	back.rotation.y = PI
+	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_body.add_child(back)
 	_body.add_child(_back_logo())
 
@@ -253,6 +257,22 @@ func _back_logo() -> Node3D:
 	return n
 
 
+## Whether the card throws a shadow on the table. The web turns it off for cards held up to the
+## camera (hand, judging row): lifted that high, their shadows land far from them as dark blocks.
+var casts_shadow := true:
+	set(v):
+		if v == casts_shadow:
+			return
+		casts_shadow = v
+		if _slab:
+			_slab.cast_shadow = _shadow_setting()
+var _slab: MeshInstance3D
+
+
+func _shadow_setting() -> GeometryInstance3D.ShadowCastingSetting:
+	return GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 ## A flat printed shape lying just above the card's surface.
 func _flat(mesh: Mesh, color: Color, lift: float) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
@@ -310,11 +330,10 @@ func _refresh_text(narrow := false) -> void:
 		_label.position.y = H / 2 - (700 - 70) / 2.0 * PX
 	if _style == "minimal":
 		_footer.text = _pack_label(_pack).to_upper() if _pack and _text else ""
-	elif _style == "classic":
-		# (kept as it was so the default look stays pixel-identical)
-		_footer.text = ("\u25a0 " + _pack.to_upper()) if _pack and _text else ""
 	else:
-		_footer.text = ("\u25a0 " + _pack_label(_pack).to_upper()) if _pack and _text else ""
+		# as on the web: the pack without the game's own prefix, or the game's name
+		var label := _pack_label(_pack) if _pack else ""
+		_footer.text = ("\u25a0 " + (label if label else "Read The Room").to_upper()) if _text else ""
 	_footer.width = max_w
 	_footer.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_badge.text = ("PICK %d" % _pick) if kind == "prompt" and _pick > 1 and _text else (str(_order) if _order else "")
