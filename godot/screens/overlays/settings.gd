@@ -97,14 +97,36 @@ func _gameplay() -> void:
 	])
 
 
-## The web's SystemTab, as the desktop app shows it. This build can't update itself yet, so those
-## controls are shown switched off and disabled.
+## The web's SystemTab, as the desktop app shows it: the version, checking for updates (Updates),
+## and Discord.
 func _system() -> void:
-	var version := str(ProjectSettings.get_setting("application/config/version"))
-	var check := Kit.icon_first(UI.button("Check now", "card", "sm", "refresh"))
-	check.disabled = true
+	var version_row := Kit.row("Version " + Updates.current, " ", UI.hbox(0))
+	var hint: Label = version_row.get_child(0).get_child(0).get_child(1)
+	var slot: Control = version_row.get_child(0).get_child(-1)
+	var render := func():
+		if not is_instance_valid(hint):
+			return
+		hint.text = _update_hint()
+		for c in slot.get_children():
+			c.queue_free()
+		var b: Button
+		match Updates.status:
+			"ready":
+				b = UI.button("Restart now", "primary", "sm")
+				b.pressed.connect(func(): Updates.install_and_restart())
+			"available":
+				b = UI.button("Download", "primary", "sm")
+				b.pressed.connect(func(): Updates.download())
+			_:
+				b = Kit.icon_first(UI.button("Check now", "card", "sm", "refresh"))
+				b.disabled = Updates.status in ["unsupported", "checking", "downloading", "installing"]
+				b.pressed.connect(func(): Updates.check())
+		slot.add_child(b)
+	Updates.changed.connect(render)
+	version_row.tree_exiting.connect(func(): Updates.changed.disconnect(render))
+	render.call()
 	var auto := _switch("autoUpdate")
-	auto.disabled = true
+	auto.disabled = not Updates.supported()
 	# Discord: live when this build has a Discord client id (Discord.available()), as on the web
 	var has_discord: bool = Discord.available()
 	var presence_on: bool = has_discord and bool(Prefs.get_value("discordPresence"))
@@ -119,7 +141,7 @@ func _system() -> void:
 		join.queue_redraw())
 	join.changed.connect(func(on: bool): Prefs.set_value("discordJoin", on))
 	_add([
-		Kit.row("Version " + version, "This build doesn't update itself. Grab new versions from the releases page.", check),
+		version_row,
 		Kit.row("Download updates automatically", "You'll still choose when to restart", auto),
 		Kit.row("Discord status", "Show what you're playing on your Discord profile" if has_discord else "Not in this build", discord),
 		Kit.row("Discord join button", "Friends can join your online game from your Discord profile", join),
@@ -149,3 +171,24 @@ func _seg(key: String, options: Array) -> Seg:
 	var s := Seg.new(options, str(Prefs.get_value(key)))
 	s.changed.connect(func(v: String): Prefs.set_value(key, v))
 	return s
+
+
+func _update_hint() -> String:
+	match Updates.status:
+		"unsupported":
+			return "This build doesn't update itself. Grab new versions from the releases page."
+		"idle":
+			return "Checks for new versions when the game starts."
+		"checking":
+			return "Checking…"
+		"available":
+			return "Version %s is available." % Updates.version
+		"downloading":
+			return "Downloading %s… %d%%" % [Updates.version, roundi(Updates.progress * 100)]
+		"ready":
+			return "Version %s is ready. Restart to finish." % Updates.version
+		"installing":
+			return "Installing…"
+		"error":
+			return Updates.error if Updates.error else "Couldn't check for updates. Are you online?"
+	return "You're up to date."

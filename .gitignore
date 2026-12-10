@@ -25,3 +25,4 @@ dist-ssr
 
 # scratch git worktrees used by Claude Code helpers
 .claude/worktrees/
+/build/

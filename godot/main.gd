@@ -32,6 +32,8 @@ func _ready() -> void:
 	_modals.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_modals)
 	Nav.set_modal_host(_modals)
+	# the web's <UpdateNotice>: above the screens, under dialogs' toasts
+	add_child(UpdateNotice.new())
 	Nav.changed.connect(_route)
 	Auth.changed.connect(_route)
 	Auth.changed.connect(_maybe_rejoin)
