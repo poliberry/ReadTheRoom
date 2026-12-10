@@ -186,22 +186,73 @@ func _mat(color: Color, rough: float) -> StandardMaterial3D:
 
 ## A deck: one block for the stack and a back on top.
 func _deck(kind: String, pos: Vector3) -> Node3D:
+	# Like the web: one rounded block for the stack, sized to the cards left, and a back-up top card
+	# skewed a touch so it reads as a pile rather than a brick.
 	var n := Node3D.new()
 	n.position = pos
-	var stack := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = Vector3(Card3D.W, 0.12, Card3D.H)
-	stack.mesh = b
-	stack.position.y = 0.06
-	stack.material_override = _mat(Card3D.THEME[kind].edge, 0.9)
+	var stack := Node3D.new()
+	stack.name = "Stack"
+	stack.rotation.x = -PI / 2  # the block's +Z (its top face) points up
+	var mat := _mat(Card3D.THEME[kind].edge, 0.8)
+	var meshes := CardMesh.block(Card3D.W, Card3D.H, 1.0)
+	var sides := MeshInstance3D.new()
+	sides.mesh = meshes[0]
+	sides.material_override = _stack_sides(Card3D.THEME[kind].edge)
+	stack.add_child(sides)
+	var top_face := MeshInstance3D.new()
+	top_face.mesh = meshes[1]
+	top_face.material_override = mat
+	top_face.position.z = 0.5
+	stack.add_child(top_face)
 	n.add_child(stack)
 	add_child(n)
 	var top := Card3D.new(kind)
+	top.name = "Top"
 	n.add_child(top)
-	top.position = Vector3(0.012, 0.126, 0.01)
-	top.rotation = Vector3(PI / 2, 0, 0.03)
-	top.target = top.global_transform
+	# back up, with the card's head away from the camera so the wordmark reads upright
+	top.rotation = Vector3(PI / 2, 0, PI - 0.03)
+	_set_deck_count(n, 80)
 	return n
+
+
+const STACK_SHADER := """
+shader_type spatial;
+// The sides of a deck: the edge colour with a faint line between each card, faded out where
+// the lines would be finer than a pixel (so far-off decks don't shimmer).
+uniform vec3 edge : source_color;
+uniform float pitch = 0.009;
+varying float world_y;
+void vertex() { world_y = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y; }
+void fragment() {
+	float u = world_y / pitch;
+	float w = fwidth(u);
+	float line = 1.0 - smoothstep(0.0, max(w, 0.0001) * 1.5, abs(fract(u) - 0.5) - 0.32);
+	line *= 1.0 - smoothstep(0.35, 0.7, w);
+	ALBEDO = edge * (1.0 - 0.22 * line);
+	ROUGHNESS = 0.8;
+}
+"""
+
+
+func _stack_sides(color: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = STACK_SHADER
+	m.shader = sh
+	m.set_shader_parameter("edge", color)
+	return m
+
+
+## Sets a deck's height from the number of cards left in it (as the web: a step per 8 cards).
+func _set_deck_count(deck: Node3D, count: int) -> void:
+	var height := clampi(ceili(count / 8.0), 1, 14) * 0.014
+	var stack: Node3D = deck.get_node("Stack")
+	stack.scale = Vector3(1, 1, height)
+	stack.position.y = height / 2 - 0.007
+	var top: Card3D = deck.get_node("Top")
+	top.position = Vector3(0.012, height, 0.01)
+	top.target = top.global_transform if top.is_inside_tree() else top.transform
+	deck.visible = count > 0
 
 
 ## Lays the table out for this game state.
@@ -209,6 +260,8 @@ func show_state(view: Dictionary, hand: Array, me_id: String, my_submitted: Arra
 	var vp := get_viewport().get_visible_rect().size
 	var aspect := vp.x / maxf(vp.y, 1.0)
 	var specs := TableLayout.compute(view, hand, me_id, my_submitted, selected, judge_pick, aspect)
+	_set_deck_count(_prompt_deck, int(view.get("promptsLeft", 80)))
+	_set_deck_count(_response_deck, int(view.get("responsesLeft", 80)))
 	var seen := {}
 	for spec in specs:
 		var key: String = spec.key

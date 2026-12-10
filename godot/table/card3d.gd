@@ -158,29 +158,61 @@ func _text3d(color: Color, weight: int, width: int, pixel: float) -> Label3D:
 	return l
 
 
-## The "READ THE ROOM" mark on the back.
+## The back's printing, as the web draws it: an inset frame, the stacked READ / THE / ROOM
+## wordmark (condensed, tipped a little) with THE on a stamp, and two corner pips.
 func _back_logo() -> Node3D:
 	var n := Node3D.new()
 	n.rotation.y = PI
-	n.position.z = -THICK / 2 - 0.003
+	n.position.z = -THICK / 2
+	var prompt := kind == "prompt"
 	var ink := Color("#fbf8f1")
-	var read := _text3d(ink, 900, 100, PX)
+	var accent := Color("#e8472b")
+
+	var frame := _flat(CardMesh.frame(448 * PX, 648 * PX, 22 * PX, 4 * PX), Color(ink, 0.55 if prompt else 0.22), 0.001)
+	n.add_child(frame)
+	var pip_color := Color(ink, 0.8) if prompt else accent
+	for at in [Vector2(-191, 291), Vector2(191, -291)]:
+		var pip := _flat(CardMesh.face(14 * PX, 14 * PX, 0.0001), pip_color, 0.001)
+		pip.position = Vector3(at.x * PX, at.y * PX, pip.position.z)
+		n.add_child(pip)
+
+	var mark := Node3D.new()
+	mark.rotation.z = 0.06  # canvas rotate(-0.06): a slight anticlockwise tip
+	n.add_child(mark)
+	var font := Fonts3D.font(900, 75)
+	var read := _text3d(ink, 900, 75, PX)
 	read.text = "READ"
 	read.font_size = 132
-	read.position = Vector3(0, 0.17, 0)
-	var the := _text3d(ink, 900, 100, PX)
-	the.text = "THE"
-	the.font_size = 44
-	the.modulate = Color("#e8472b") if kind == "response" else Color("#16130f")
-	the.position = Vector3(0, 0.0, 0)
-	var room := _text3d(ink, 900, 100, PX)
+	read.position = Vector3(0, 0.176, 0.003)
+	var room := _text3d(ink, 900, 75, PX)
 	room.text = "ROOM"
 	room.font_size = 132
-	room.position = Vector3(0, -0.17, 0)
-	for l in [read, the, room]:
-		n.add_child(l)
-	n.rotation.z = deg_to_rad(-28)
+	room.position = Vector3(0, -0.18, 0.003)
+	var the := _text3d(ink, 900, 75, PX)
+	the.text = "THE"
+	the.font_size = 44
+	the.position = Vector3(0, -0.012, 0.003)
+	var stamp_w: float = (font.get_string_size("THE", HORIZONTAL_ALIGNMENT_LEFT, -1, 44).x + 26) * PX
+	var stamp := _flat(CardMesh.face(stamp_w, 52 * PX, 8 * PX), Color("#16130f") if prompt else accent, 0.002)
+	stamp.position.y = -0.012
+	for node in [stamp, read, the, room]:
+		mark.add_child(node)
 	return n
+
+
+## A flat printed shape lying just above the card's surface.
+func _flat(mesh: Mesh, color: Color, lift: float) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = mesh
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.55
+	if color.a < 1.0:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.position.z = lift
+	return m
 
 
 ## Sets what the card says. pick > 1 shows "PICK n" on prompt cards; pack names the card's pack.
