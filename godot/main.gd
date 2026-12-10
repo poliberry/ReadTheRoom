@@ -10,6 +10,8 @@ var _screen: Control
 var _bg: TextureRect  ## the felt backdrop behind 2D screens (the game draws its own 3D table)
 var _screen_kind := ""
 var _layer: Control  ## screens go here, above the background
+var _modals: Control  ## modals go here, above every screen
+var _page := ""
 
 
 func _ready() -> void:
@@ -20,6 +22,12 @@ func _ready() -> void:
 	_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_layer)
+	_modals = Control.new()
+	_modals.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_modals.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_modals)
+	Nav.set_modal_host(_modals)
+	Nav.changed.connect(_route)
 	Auth.changed.connect(_route)
 	Room.updated.connect(_route)
 	Room.left.connect(_on_left)
@@ -59,13 +67,16 @@ func _wanted() -> String:
 		return "auth"
 	if Room.in_room() and not Room.view.is_empty():
 		return "lobby" if Room.phase() == "lobby" else "game"
+	if Nav.page != "":
+		return "page:" + Nav.page
 	return "home"
 
 
 func _route() -> void:
 	var want := _wanted()
-	if want == _screen_kind:
+	if want == _screen_kind and not (want.begins_with("page:") and _page_args_changed()):
 		return
+	_page_args = Nav.args
 	if _screen:
 		_screen.queue_free()
 	_screen_kind = want
@@ -79,10 +90,37 @@ func _route() -> void:
 		"game":
 			_screen = GameScreen.new()
 		_:
-			_screen = Control.new()
+			_screen = _make_page(Nav.page) if want.begins_with("page:") else Control.new()
 	_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_layer.add_child(_screen)
 	_bg.visible = want != "game"
+
+
+var _page_args := {}
+
+
+func _page_args_changed() -> bool:
+	return _page_args != Nav.args
+
+
+## A menu page (Nav.PAGES), or a placeholder while that page isn't built yet.
+func _make_page(page: String) -> Control:
+	var path: String = Nav.PAGES.get(page, "")
+	if path != "" and ResourceLoader.exists(path):
+		return load(path).new()
+	var c := CenterContainer.new()
+	var col := UI.vbox(18)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	var h := UI.heading("Coming soon", 48)
+	h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(h)
+	var b := UI.button("Back", "card", "md", "back")
+	b.set_meta("sfx", "back")
+	b.pressed.connect(Nav.back)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	col.add_child(b)
+	c.add_child(col)
+	return c
 
 
 func _on_left(reason: String) -> void:

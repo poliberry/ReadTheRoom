@@ -251,7 +251,27 @@ static func tag(text: String, bg := INK, fg := PAPER, border := Color(0, 0, 0, 0
 static func avatar(p: Dictionary, size := 40) -> Control:
 	var c := Panel.new()
 	c.custom_minimum_size = Vector2(size, size)
+	c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	c.add_theme_stylebox_override("panel", box(avatar_color(p.get("avatar", 0)), size / 2, 2, INK))
+	var photo := Api.photo_url(p.get("photo"))
+	if photo != "" and not p.get("isBot", false):
+		var pic := TextureRect.new()
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		pic.set_anchors_preset(Control.PRESET_FULL_RECT)
+		pic.offset_left = 2
+		pic.offset_top = 2
+		pic.offset_right = -2
+		pic.offset_bottom = -2
+		pic.material = _round_material()
+		c.add_child(pic)
+		Api.image(photo, func(tex: Texture2D):
+			if is_instance_valid(pic) and tex:
+				pic.texture = tex
+				for ch in c.get_children():
+					if ch is Label:
+						ch.visible = false)
 	if p.get("isBot", false):
 		var ic := TextureRect.new()
 		ic.texture = icon("bot")
@@ -332,3 +352,163 @@ static func toast(host: Control, text: String, error := false) -> void:
 	tw.tween_interval(3.2)
 	tw.tween_property(p, "modulate:a", 0.0, 0.3)
 	tw.tween_callback(p.queue_free)
+
+
+# ---------------------------------------------------------------- forms
+
+
+## A settings line (the web's <SettingRow>): bold label, optional muted hint, control on the right.
+static func setting_row(title: String, hint: String, control: Control) -> HBoxContainer:
+	# (10px above and below, as the web's padding: 10px 0)
+	var row := hbox(16)
+	var text := vbox(2)
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.add_child(label(title, 15, 800, INK))
+	if hint != "":
+		var h := label(hint, 13, 600, MUTED)
+		h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text.add_child(h)
+	row.add_child(text)
+	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(control)
+	return row
+
+
+## A labelled form field (.field): small caps label over the control.
+static func field(title: String, control: Control) -> VBoxContainer:
+	var f := vbox(6)
+	var l := eyebrow(title)
+	l.add_theme_font_override("font", font(800, 100, 1))
+	f.add_child(l)
+	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	f.add_child(control)
+	return f
+
+
+## A text box. multiline gives a TextEdit.
+static func text_input(placeholder := "", value := "", max_length := 0) -> LineEdit:
+	var e := LineEdit.new()
+	e.placeholder_text = placeholder
+	e.text = value
+	e.max_length = max_length
+	e.caret_blink = true
+	return e
+
+
+## A volume-style slider (the web's range input): red fill up to the knob, round paper knob.
+static func slider(value: float, lo := 0.0, hi := 1.0, step := 0.01) -> HSlider:
+	var s := HSlider.new()
+	s.min_value = lo
+	s.max_value = hi
+	s.step = step
+	s.value = value
+	s.custom_minimum_size = Vector2(160, 24)
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var track := box(PAPER, 999, 2, INK)
+	track.content_margin_top = 4
+	track.content_margin_bottom = 4
+	var fill := box(ACCENT, 999, 2, INK)
+	fill.content_margin_top = 4
+	fill.content_margin_bottom = 4
+	s.add_theme_stylebox_override("slider", track)
+	s.add_theme_stylebox_override("grabber_area", fill)
+	s.add_theme_stylebox_override("grabber_area_highlight", fill)
+	var knob := _knob_texture()
+	s.add_theme_icon_override("grabber", knob)
+	s.add_theme_icon_override("grabber_highlight", knob)
+	s.add_theme_icon_override("grabber_disabled", knob)
+	var last := [0]
+	s.value_changed.connect(func(v: float):
+		var now := Time.get_ticks_msec()
+		if now - last[0] > 40:
+			last[0] = now
+			Sfx.play("slide", 0.8 + (v - lo) / maxf(hi - lo, 0.0001) * 0.9))
+	return s
+
+
+static var _knob: Texture2D
+
+
+static func _knob_texture() -> Texture2D:
+	if _knob:
+		return _knob
+	# 22px paper circle, 2px ink ring, ink "lift" under it
+	var img := Image.create(24, 26, false, Image.FORMAT_RGBA8)
+	for y in 26:
+		for x in 24:
+			var c := Color(0, 0, 0, 0)
+			var p := Vector2(x + 0.5, y + 0.5)
+			var d_lift := p.distance_to(Vector2(12, 14))
+			var d := p.distance_to(Vector2(12, 12))
+			if d_lift <= 11:
+				c = INK
+			if d <= 11:
+				c = INK
+			if d <= 9:
+				c = CARD
+			img.set_pixel(x, y, c)
+	_knob = ImageTexture.create_from_image(img)
+	return _knob
+
+
+## A checkbox square (.check): ink fill with a tick when on.
+static func check(on: bool) -> Panel:
+	var p := Panel.new()
+	p.custom_minimum_size = Vector2(22, 22)
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p.add_theme_stylebox_override("panel", box(INK if on else CARD, 6, 2, INK))
+	if on:
+		var ic := TextureRect.new()
+		ic.texture = icon("check")
+		ic.modulate = CARD
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+		ic.offset_left = 3
+		ic.offset_top = 3
+		ic.offset_right = -3
+		ic.offset_bottom = -3
+		p.add_child(ic)
+	return p
+
+
+## A vertical scroll area that fills its parent; add content to the returned box.
+static func scroll_column(gap := 10) -> Array:
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var col := vbox(gap)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(col)
+	return [sc, col]
+
+
+## The main window (for toasts from anywhere).
+static func toast_main(node: Node, text: String, error := false) -> void:
+	var main := node.get_tree().current_scene
+	if main and main.has_method("toast"):
+		main.toast(text, error)
+
+
+static var _round_mat: ShaderMaterial
+
+
+## Crops a TextureRect to a circle (photo avatars).
+static func _round_material() -> ShaderMaterial:
+	if _round_mat:
+		return _round_mat
+	var sh := Shader.new()
+	sh.code = """
+shader_type canvas_item;
+void fragment() {
+	float d = distance(UV, vec2(0.5));
+	float aa = fwidth(d);
+	COLOR = texture(TEXTURE, UV);
+	COLOR.a *= 1.0 - smoothstep(0.5 - aa, 0.5, d);
+}
+"""
+	_round_mat = ShaderMaterial.new()
+	_round_mat.shader = sh
+	return _round_mat

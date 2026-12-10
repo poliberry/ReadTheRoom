@@ -18,6 +18,8 @@ Api="*res://core/api.gd"
 Auth="*res://core/auth.gd"
 Prefs="*res://core/prefs.gd"
 Room="*res://core/room.gd"
+Nav="*res://core/nav.gd"
+Sfx="*res://core/sfx.gd"
 
 [display]
 

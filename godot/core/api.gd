@@ -133,3 +133,65 @@ func photo_url(photo: Variant) -> String:
 		return ""
 	var p := str(photo)
 	return base_url + p if p.begins_with("/") else p
+
+
+var _images := {}  # url -> Texture2D (or null while loading / failed)
+var _image_waiters := {}  # url -> Array of callables
+
+
+## Downloads raw bytes (images, sound clips). Returns an empty array on failure.
+func fetch_bytes(url: String, auth := false) -> PackedByteArray:
+	var headers := PackedStringArray()
+	if auth:
+		var t: String = await token_provider.call()
+		if t:
+			headers.append("authorization: Bearer " + t)
+		headers.append_array(_test_headers())
+	var http := HTTPRequest.new()
+	http.timeout = 30.0
+	add_child(http)
+	if http.request(url, headers) != OK:
+		http.queue_free()
+		return PackedByteArray()
+	var res: Array = await http.request_completed
+	http.queue_free()
+	if res[0] != HTTPRequest.RESULT_SUCCESS or int(res[1]) >= 400:
+		return PackedByteArray()
+	return res[3]
+
+
+## An image from a URL (or a data: URL), cached. Calls done(texture) — null if it can't load.
+func image(url: String, done: Callable) -> void:
+	if url == "":
+		done.call(null)
+		return
+	if _images.has(url):
+		done.call(_images[url])
+		return
+	if _image_waiters.has(url):
+		_image_waiters[url].append(done)
+		return
+	_image_waiters[url] = [done]
+	var bytes: PackedByteArray
+	if url.begins_with("data:"):
+		bytes = Marshalls.base64_to_raw(url.get_slice(",", 1))
+	else:
+		bytes = await fetch_bytes(url)
+	var tex: Texture2D = decode_image(bytes)
+	_images[url] = tex
+	for cb in _image_waiters[url]:
+		if cb.is_valid():
+			cb.call(tex)
+	_image_waiters.erase(url)
+
+
+## PNG / JPEG / WebP bytes to a texture (null if none of them parse).
+func decode_image(bytes: PackedByteArray) -> Texture2D:
+	if bytes.is_empty():
+		return null
+	var img := Image.new()
+	for loader in [img.load_png_from_buffer, img.load_jpg_from_buffer, img.load_webp_from_buffer]:
+		if loader.call(bytes) == OK:
+			img.generate_mipmaps()
+			return ImageTexture.create_from_image(img)
+	return null

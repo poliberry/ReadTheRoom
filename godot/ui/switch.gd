@@ -1,0 +1,53 @@
+class_name Switch
+extends Button
+## An on/off switch (the web's .switch): a pill that fills red with the knob sliding right.
+
+signal changed(on: bool)
+
+var on := false:
+	set(v):
+		on = v
+		button_pressed = v
+		_animate()
+var _knob := 0.0  # 0 = off, 1 = on (animated)
+
+
+func _init(start := false) -> void:
+	toggle_mode = true
+	set_meta("sfx", "none")  # plays its own on/off sound
+	focus_mode = Control.FOCUS_ALL
+	custom_minimum_size = Vector2(48, 28)
+	size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	size_flags_horizontal = Control.SIZE_SHRINK_END
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	flat = true
+	on = start
+	_knob = 1.0 if start else 0.0
+	toggled.connect(func(v: bool):
+		on = v
+		Sfx.play("toggle_on" if v else "toggle_off")
+		changed.emit(v))
+
+
+func _animate() -> void:
+	if not is_inside_tree():
+		_knob = 1.0 if on else 0.0
+		queue_redraw()
+		return
+	var tw := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(k: float):
+		_knob = k
+		queue_redraw(), _knob, 1.0 if on else 0.0, 0.2)
+
+
+func _draw() -> void:
+	var r := Rect2(Vector2.ZERO, Vector2(48, 28))
+	r.position.y = (size.y - 28) / 2
+	var bg := UI.PAPER.lerp(UI.ACCENT, clampf(_knob, 0, 1))
+	draw_style_box(UI.box(bg, 14, 2, UI.INK), r)
+	var c := r.position + Vector2(14 + 20 * _knob, 14)
+	draw_circle(c, 10, UI.INK.lerp(UI.CARD, clampf(_knob, 0, 1)), true, -1, true)
+	if has_focus() and get_viewport().gui_get_focus_owner() == self:
+		draw_style_box(UI._focus_ring(), r)
+	if disabled:
+		modulate.a = 0.5
