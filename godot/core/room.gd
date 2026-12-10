@@ -77,6 +77,18 @@ func rejoin(id: String) -> String:
 	return _enter(await Api.post("/rooms/join", {"roomId": id}))
 
 
+## Back after a crash or a lost connection (the web's App.tsx): straight into a game of ours
+## that's still being played. A lobby or a finished game is left to the Home "Rejoin" button.
+func resume_running(id: String) -> bool:
+	var r := await Api.get_json("/rooms/" + id)
+	if not r.ok or in_room() or not (r.data is Dictionary):
+		return false
+	var phase := str(r.data.get("view", {}).get("phase", ""))
+	if phase in ["", "lobby", "gameOver"]:
+		return false
+	return _enter(r) == ""
+
+
 func leave() -> void:
 	if not in_room():
 		return
