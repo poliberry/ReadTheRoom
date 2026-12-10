@@ -20,7 +20,6 @@ const PackUI := preload("res://ui/pack_ui.gd")
 var _packs: Array = []  ## official, public and your own (PackSummary dictionaries)
 var _totals: Label
 var _custom: Label
-var _points: Label
 var _hint: Label
 var _filter: LineEdit
 var _list: VBoxContainer
@@ -60,7 +59,9 @@ func _init() -> void:
 	_custom = UI.label("", 13, 750, UI.INK)
 	_custom.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	crow.add_child(_custom)
-	crow.add_child(_points_button())
+	var cp := CardPointsButton.new()
+	cp.pressed.connect(func(): write_card.emit())
+	crow.add_child(cp)
 	custom.add_child(crow)
 	col.add_child(custom)
 
@@ -85,38 +86,6 @@ func _ready() -> void:
 	if is_inside_tree():
 		_sig = ""
 		refresh()
-
-
-## The "Write a card" button with your Card Points (the web's <CardPointsButton>).
-func _points_button() -> Button:
-	var b := PackUI.button("Write a card", "card", "sm", "edit")
-	b.tooltip_text = "Write a custom card with Card Points"
-	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var badge := PanelContainer.new()
-	badge.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.MUSTARD, 7), 6, 2))
-	badge.custom_minimum_size = Vector2(22, 22)
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_points = UI.label("0", 12, 900, UI.INK)
-	_points.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_points.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	badge.add_child(_points)
-	# the badge sits after the text, inside the button
-	var holder := HBoxContainer.new()
-	holder.alignment = BoxContainer.ALIGNMENT_END
-	holder.set_anchors_preset(Control.PRESET_FULL_RECT)
-	holder.offset_right = -8
-	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	holder.add_child(badge)
-	b.add_child(holder)
-	UI.ride_face(b, holder)
-	var sb: StyleBox = b.get_theme_stylebox("normal")
-	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-		var s: StyleBox = b.get_theme_stylebox(st).duplicate()
-		s.content_margin_right = sb.content_margin_right + 30
-		b.add_theme_stylebox_override(st, s)
-	b.pressed.connect(func(): write_card.emit())
-	return b
 
 
 func _me() -> String:
@@ -170,7 +139,6 @@ func refresh() -> void:
 	_totals.text = "%d prompts\n%d answers" % [prompts, answers]
 	var custom: Array = view.get("customCards", [])
 	_custom.text = ("%d custom card%s in this room" % [custom.size(), "" if custom.size() == 1 else "s"]) if custom.size() else "No custom cards yet"
-	_points.text = str(int(Room.me().get("cardPoints", 0)))
 	_hint.visible = _me() != ""
 
 	var q := _filter.text.to_lower()

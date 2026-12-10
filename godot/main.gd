@@ -66,6 +66,9 @@ func _build_background() -> void:
 
 ## Which screen should be showing right now.
 func _wanted() -> String:
+	# watching needs no account and takes over from everything else (the web's App.tsx)
+	if Nav.page == "watch":
+		return "page:watch"
 	if Auth.status == Auth.Status.LOADING:
 		return "loading"
 	if not Auth.signed_in():
@@ -106,6 +109,10 @@ func _route() -> void:
 		add_child(_backdrop)
 		move_child(_backdrop, 0)
 	_bg.visible = not in_game
+	if not in_game:
+		# the web's App.tsx: "intermission" in the lobby, quiet in the menus (the game picks its own)
+		Sfx.set_mood("full")
+		Sfx.set_music("intermission" if want == "lobby" else "")
 	if not in_game:
 		_backdrop.camera.make_current()
 
