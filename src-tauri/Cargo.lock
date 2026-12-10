@@ -2944,11 +2944,16 @@ dependencies = [
 
 [[package]]
 name = "rtr"
-version = "0.7.4"
+version = "0.7.5"
 dependencies = [
+ "base64 0.23.1",
  "fontdb",
+ "minisign-verify",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-opener",

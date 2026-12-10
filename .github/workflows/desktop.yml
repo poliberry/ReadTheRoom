@@ -1,6 +1,8 @@
 name: Desktop builds
 
-# Every push to main builds Windows (.msi/.exe), macOS (.dmg, Apple Silicon + Intel)
+# The old (Tauri) desktop app. Its last release moves players to the Godot app (godot.yml,
+# "vX.Y.Z-stable" releases), so it only builds when src-tauri changes.
+# Each build makes Windows (.msi/.exe), macOS (.dmg, Apple Silicon + Intel)
 # and Linux (.AppImage/.deb) and publishes them as a GitHub release named after the
 # version in src-tauri/tauri.conf.json. No tags to push by hand:
 #   - bump the version  -> a new release (v0.2.0, ...)
@@ -9,12 +11,10 @@ name: Desktop builds
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "**.md"
-      - "screenshots/**"
-      - "server/**"
-      - ".github/workflows/server.yml"
-      - ".github/workflows/web.yml"
+    paths:
+      - "src-tauri/**"
+      - ".github/workflows/desktop.yml"
+      - ".github/scripts/updater-manifest.mjs"
   workflow_dispatch:
 
 permissions:

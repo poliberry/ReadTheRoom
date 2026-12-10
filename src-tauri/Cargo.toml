@@ -1,6 +1,6 @@
 [package]
 name = "rtr"
-version = "0.7.4"
+version = "0.7.5"
 description = "Read The Room — a party card game"
 authors = ["Read The Room"]
 edition = "2024"
@@ -36,6 +36,12 @@ strip = true
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
+# the one-time move to the Godot app (src/migrate.rs); same versions the updater already uses
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+minisign-verify = "0.3"
+base64 = "0.23"
+sha2 = "0.11"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "3"

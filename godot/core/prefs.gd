@@ -34,6 +34,7 @@ var _cfg := ConfigFile.new()
 
 
 func _ready() -> void:
+	TauriImport.run()
 	_cfg.load(FILE)
 	if get_value("fullscreen"):
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
