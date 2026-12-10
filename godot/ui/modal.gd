@@ -16,13 +16,54 @@ var _scroll: ScrollContainer
 var _wide := false
 
 
+const BACKDROP_SHADER := """
+shader_type canvas_item;
+// CSS backdrop-filter: blur() under a tint. A gaussian over what's already drawn beneath.
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
+uniform vec4 tint : source_color;
+uniform float sigma = 3.0;
+void fragment() {
+	vec3 acc = vec3(0.0);
+	float total = 0.0;
+	float step_px = sigma * 0.75;
+	for (int x = -3; x <= 3; x++) {
+		for (int y = -3; y <= 3; y++) {
+			vec2 o = vec2(float(x), float(y)) * step_px;
+			float w = exp(-dot(o, o) / (2.0 * sigma * sigma));
+			acc += texture(screen_tex, SCREEN_UV + o * SCREEN_PIXEL_SIZE).rgb * w;
+			total += w;
+		}
+	}
+	vec3 blurred = sigma > 0.0 ? acc / total : texture(screen_tex, SCREEN_UV).rgb;
+	// COLOR.a carries the node's fade (modulate)
+	COLOR = vec4(mix(blurred, tint.rgb, tint.a), COLOR.a);
+}
+"""
+static var _backdrop_shader: Shader
+
+
+## A see-through tint that blurs what's behind it (the web's backdrop-filter). Put it on a
+## ColorRect whose color is white: the rect's alpha (and modulate) fade the whole effect.
+static func backdrop_material(tint: Color, blur_px: float) -> ShaderMaterial:
+	if _backdrop_shader == null:
+		_backdrop_shader = Shader.new()
+		_backdrop_shader.code = BACKDROP_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = _backdrop_shader
+	m.set_shader_parameter("tint", tint)
+	m.set_shader_parameter("sigma", blur_px)
+	return m
+
+
 func _init(title := "", eyebrow := "", wide := false, can_close := true) -> void:
 	_wide = wide
 	closable = can_close
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
-	dim.color = Color(8 / 255.0, 11 / 255.0, 16 / 255.0, 0.62)
+	# the web's .modal-backdrop: rgba(8, 11, 16, 0.62) over the page, blurred 3px
+	dim.color = Color.WHITE
+	dim.material = backdrop_material(Color(8 / 255.0, 11 / 255.0, 16 / 255.0, 0.62), 3.0)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.gui_input.connect(func(e: InputEvent):
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
@@ -72,13 +113,12 @@ func _ready() -> void:
 		_panel.modulate.a = 0
 		_panel.rotation = deg_to_rad(-1.5)
 		_panel.scale = Vector2(0.97, 0.97)
-		var y := _panel.position.y
-		_panel.position.y += 24
+		_deal_dy = 24.0
 		var tw := create_tween().set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(_panel, "modulate:a", 1.0, 0.2)
 		tw.tween_property(_panel, "rotation", 0.0, 0.32)
 		tw.tween_property(_panel, "scale", Vector2.ONE, 0.32)
-		tw.tween_property(_panel, "position:y", y, 0.32)
+		tw.tween_property(self, "_deal_dy", 0.0, 0.32)  # an offset: the centre itself may still move
 
 
 func _layout() -> void:
@@ -92,9 +132,19 @@ func _layout() -> void:
 	_scroll.custom_minimum_size.y = minf(content_h, max_h - 56)
 	_panel.reset_size()
 	_panel.size.x = w
-	# centre on the height it's about to have (the container's own size updates a frame later)
-	var h := _scroll.custom_minimum_size.y + 56
-	_panel.position = Vector2(roundf((vp.x - w) / 2), roundf((vp.y - h) / 2))
+	_centre()
+
+
+var _deal_dy := 0.0  ## the deal-in's drop below the centre (animates to 0)
+
+
+## Centred on the panel's real size (which settles a frame after contents change), plus the deal-in.
+func _centre() -> void:
+	var vp := get_viewport_rect().size
+	var h := maxf(_panel.size.y, _panel.get_combined_minimum_size().y)
+	var want := Vector2(roundf((vp.x - _panel.size.x) / 2), roundf((vp.y - h) / 2 + _deal_dy))
+	if _panel.position != want:
+		_panel.position = want
 
 
 func _process(_d: float) -> void:
@@ -104,6 +154,7 @@ func _process(_d: float) -> void:
 	var want := minf(content_h, minf(vp.y * 0.88, vp.y - 24) - 56)
 	if absf(_scroll.custom_minimum_size.y - want) > 0.5:
 		_layout()
+	_centre()
 
 
 func _unhandled_input(event: InputEvent) -> void:

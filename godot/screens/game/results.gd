@@ -236,7 +236,7 @@ func _fill_actions(v: Dictionary) -> void:
 	menu.pressed.connect(func(): leave.emit())
 	_actions.add_child(menu)
 	# the web's <CardPointsButton>
-	var cp := cp_button(points, false)
+	var cp := CardPointsButton.new()
 	cp.pressed.connect(func(): write.emit())
 	_actions.add_child(cp)
 	_actions.add_child(UI.spacer())
@@ -288,32 +288,6 @@ func _fill_actions(v: Dictionary) -> void:
 			c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 
-## The web's <CardPointsButton>: "Write a card" with your Card Points in a mustard pill.
-static func cp_button(points: int, dark: bool) -> Button:
-	var b := UI.button("Write a card", "dark" if dark else "card", "sm", "edit")
-	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.tooltip_text = "Write a custom card with Card Points"
-	# room on the right for the count pill
-	for s in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-		var sb: StyleBox = b.get_theme_stylebox(s).duplicate()
-		sb.content_margin_right += 30
-		b.add_theme_stylebox_override(s, sb)
-	var pill := PanelContainer.new()
-	pill.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.MUSTARD, 7), 6, 0))
-	pill.custom_minimum_size = Vector2(22, 22)
-	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var l := UI.label(str(points), 12, 900, UI.INK)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	pill.add_child(l)
-	b.add_child(pill)
-	pill.name = "Count"
-	b.resized.connect(func():
-		pill.reset_size()
-		pill.position = Vector2(b.size.x - pill.size.x - 12, (b.size.y - 4 - pill.size.y) / 2).round())
-	return b
-
-
 ## The funniest rounds of the game: most favourites, then reactions and audience votes.
 func _best(history: Array) -> Array:
 	var score := func(h): return int(h.get("favourites", 0)) * 3 + int(h.get("reactions", 0)) + int(h.get("crowd", 0)) * 2
@@ -340,12 +314,12 @@ func _highlight(h: Dictionary) -> Control:
 		meta += " · %d audience vote%s" % [int(h.crowd), "" if int(h.crowd) == 1 else "s"]
 	text.add_child(UI.label(meta, 12, 700, UI.MUTED))
 	row.add_child(text)
-	# The web's <ShareButton> goes here (src/ui/TableExtras.tsx): it shares this round as an
-	# image. Another part of the port builds it; until then the slot stays empty.
+	# the web's <ShareButton>: this round as an image
 	var share_slot := HBoxContainer.new()
 	share_slot.name = "ShareSlot"
 	share_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	share_slot.set_meta("round", {"prompt": h.get("prompt"), "answers": h.get("answers"), "winnerName": h.get("winnerName"), "judgeName": h.get("judgeName")})
+	share_slot.add_child(ShareButton.new(share_slot.get_meta("round")))
 	row.add_child(share_slot)
 	tile.add_child(row)
 	return tile
