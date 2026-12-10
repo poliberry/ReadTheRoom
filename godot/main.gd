@@ -34,6 +34,8 @@ func _ready() -> void:
 	Nav.set_modal_host(_modals)
 	Nav.changed.connect(_route)
 	Auth.changed.connect(_route)
+	Auth.changed.connect(_maybe_rejoin)
+	_maybe_rejoin.call_deferred()
 	Room.updated.connect(_route)
 	Room.left.connect(_on_left)
 	_route()
@@ -65,6 +67,19 @@ func _build_background() -> void:
 
 
 ## Which screen should be showing right now.
+var _rejoin_tried := false
+
+
+## Once signed in at launch: back into a game that's still running, as the web does.
+func _maybe_rejoin() -> void:
+	if _rejoin_tried or not Auth.signed_in() or Room.in_room() or Nav.page == "watch":
+		return
+	_rejoin_tried = true
+	var id := str(Auth.me.get("roomId", "")) if Auth.me.get("roomId") else ""
+	if id != "" and await Room.resume_running(id):
+		UI.toast_main(self, "Welcome back. You're in your game again.")
+
+
 func _wanted() -> String:
 	# watching needs no account and takes over from everything else (the web's App.tsx)
 	if Nav.page == "watch":
