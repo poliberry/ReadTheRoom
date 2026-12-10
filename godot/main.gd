@@ -12,12 +12,15 @@ var _screen_kind := ""
 var _layer: Control  ## screens go here, above the background
 var _modals: Control  ## modals go here, above every screen
 var _page := ""
+var _backdrop: MenuBackdrop  ## the 3D table behind the menus; out of the scene during games
 
 
 func _ready() -> void:
 	theme = UI.theme()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_background()
+	_backdrop = MenuBackdrop.new()
+	add_child(_backdrop)
 	_layer = Control.new()
 	_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -93,7 +96,16 @@ func _route() -> void:
 			_screen = _make_page(Nav.page) if want.begins_with("page:") else Control.new()
 	_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_layer.add_child(_screen)
-	_bg.visible = want != "game"
+	_bg.visible = false
+	# the menus sit over the 3D backdrop; the game brings its own table (and lights)
+	var in_game := want == "game"
+	if in_game and _backdrop.is_inside_tree():
+		remove_child(_backdrop)
+	elif not in_game and not _backdrop.is_inside_tree():
+		add_child(_backdrop)
+		move_child(_backdrop, 0)
+	if not in_game:
+		_backdrop.camera.make_current()
 
 
 var _page_args := {}
@@ -132,3 +144,8 @@ func _on_left(reason: String) -> void:
 ## Shows a short message over whatever screen is up.
 func toast(text: String, error := false) -> void:
 	UI.toast(self, text, error)
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_backdrop) and not _backdrop.is_inside_tree():
+		_backdrop.free()

@@ -7,8 +7,6 @@ var _busy := false
 
 
 func _ready() -> void:
-	if ResourceLoader.exists("res://ui/backdrop.gd"):
-		add_child(load("res://ui/backdrop.gd").new())  # floating cards behind the menu
 	var root := MarginContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
