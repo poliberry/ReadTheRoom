@@ -32,7 +32,7 @@ import {
   REWARDS,
 } from "./types";
 import type { BotPlan, BotWork } from "./bots";
-import { cleanRoomMusic, type RoomMusic } from "./youtube";
+import { cleanRoomMusic, type RoomMusic } from "./roomMusic";
 
 export class GameError extends Error {
   constructor(message: string) {
@@ -142,13 +142,13 @@ export function updateSettings(s: S, byId: string, patch: Partial<GameSettings>)
 }
 
 /**
- * The host sets (or clears, with null) the room's YouTube music. Any time, not just in the lobby.
+ * The host sets (or clears, with null) the room's music pack. Any time, not just in the lobby.
  * Private rooms only: the server checks that, since the room's visibility lives outside the game.
  */
 export function setRoomMusic(s: S, byId: string, music: RoomMusic | null) {
   if (byId !== s.hostId) throw new GameError("Only the host can pick the room's music.");
   s.settings.music = music ? cleanRoomMusic(music) : null;
-  if (music && !s.settings.music) throw new GameError("That's not a YouTube playlist or video link.");
+  if (music && !s.settings.music) throw new GameError("That music pack can't be played.");
   bump(s);
 }
 
@@ -1256,7 +1256,8 @@ export function toPublicView(s: S): PublicView {
     winningIndex: s.roundWinnerId && showAuthors ? s.revealOrder.indexOf(s.winningKey ?? s.roundWinnerId) : null,
     gameWinnerId: s.gameWinnerId,
     deadline: s.deadline,
-    settings: s.settings,
+    // rooms from before music was packs-only can still hold a YouTube link: it counts as none
+    settings: s.settings.music && s.settings.music.kind !== "pack" ? { ...s.settings, music: null } : s.settings,
     promptsLeft: s.promptDeck.length,
     responsesLeft: s.responseDeck.length,
     lastEvent: s.lastEvent,

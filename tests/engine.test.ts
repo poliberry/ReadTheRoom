@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as E from "../shared/engine";
 import base from "../shared/packs/base.json";
-import { cleanRoomMusic, parseYouTube } from "../shared/youtube";
+import { cleanRoomMusic } from "../shared/roomMusic";
 import { EFFECTS, PURCHASES, REWARDS, SOUNDBOARD_COST, type GameState, type PackData } from "../shared/types";
 
 const PACKS = [base as PackData];
@@ -284,32 +284,27 @@ describe("leaving", () => {
   });
 });
 
-describe("room YouTube music", () => {
-  it("reads playlist and video links, and nothing else", () => {
-    const PL = "PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG";
-    expect(parseYouTube(`https://www.youtube.com/playlist?list=${PL}`)).toEqual({ kind: "playlist", id: PL });
-    expect(parseYouTube(`youtube.com/watch?v=dQw4w9WgXcQ&list=${PL}`)).toEqual({ kind: "playlist", id: PL });
-    expect(parseYouTube(PL)).toEqual({ kind: "playlist", id: PL });
-    expect(parseYouTube("https://youtu.be/dQw4w9WgXcQ?t=3")).toEqual({ kind: "video", id: "dQw4w9WgXcQ" });
-    expect(parseYouTube("https://music.youtube.com/watch?v=dQw4w9WgXcQ")).toEqual({ kind: "video", id: "dQw4w9WgXcQ" });
-    expect(parseYouTube("https://www.youtube.com/shorts/dQw4w9WgXcQ")).toEqual({ kind: "video", id: "dQw4w9WgXcQ" });
-    for (const bad of ["", "hello", "https://evilyoutube.com/watch?v=dQw4w9WgXcQ", "https://youtube.com.evil.io/watch?v=dQw4w9WgXcQ", "javascript:alert(1)", "https://youtube.com/watch?v=short"])
-      expect(parseYouTube(bad)).toBeNull();
-  });
-
+describe("room music", () => {
+  const pack = { kind: "pack" as const, id: "sp_0123456789abcdef", name: "Road trip", tracks: [{ name: "One", url: "https://x.example/sounds/a.mp3" }] };
   it("only the host sets it, it reaches the view, and junk is refused", () => {
     const s = E.createGame("me", {});
     E.addPlayer(s, human("me", 0));
     E.addPlayer(s, human("you", 0));
-    expect(() => E.setRoomMusic(s, "you", { kind: "video", id: "dQw4w9WgXcQ" })).toThrow(/host/);
-    E.setRoomMusic(s, "me", { kind: "video", id: "dQw4w9WgXcQ" });
-    expect(E.toPublicView(s).settings.music).toEqual({ kind: "video", id: "dQw4w9WgXcQ" });
+    expect(() => E.setRoomMusic(s, "you", pack)).toThrow(/host/);
+    E.setRoomMusic(s, "me", pack);
+    expect(E.toPublicView(s).settings.music).toEqual(pack);
     // other settings changes keep it, and can't sneak a different one in
-    E.updateSettings(s, "me", { pointsToWin: 7, music: { kind: "video", id: "aaaaaaaaaaa" } } as never);
-    expect(s.settings.music).toEqual({ kind: "video", id: "dQw4w9WgXcQ" });
-    expect(() => E.setRoomMusic(s, "me", { kind: "video", id: "<script>" } as never)).toThrow(/YouTube/);
+    E.updateSettings(s, "me", { pointsToWin: 7, music: { ...pack, id: "sp_aaaaaaaaaaaaaaaa" } } as never);
+    expect(s.settings.music).toEqual(pack);
+    expect(() => E.setRoomMusic(s, "me", { kind: "video", id: "dQw4w9WgXcQ" } as never)).toThrow(/can't be played/);
     E.setRoomMusic(s, "me", null);
     expect(s.settings.music).toBeNull();
+  });
+  it("a YouTube link left in an older room counts as no music", () => {
+    const s = E.createGame("me", {});
+    E.addPlayer(s, human("me", 0));
+    (s.settings as { music: unknown }).music = { kind: "playlist", id: "PL7aKM3QWuS4VJXHaotCLrEBpGwuKwSaRQ" };
+    expect(E.toPublicView(s).settings.music).toBeNull();
   });
 });
 
@@ -344,11 +339,9 @@ describe("music packs", () => {
   const pack = { kind: "pack", id: "sp_0123456789abcdef", name: "Road trip", tracks: [{ name: "One", url: "https://x.example/sounds/a.mp3" }] };
   it("keeps a tidy pack", () => {
     expect(cleanRoomMusic(pack)).toEqual(pack);
-    expect(cleanRoomMusic({ kind: "playlist", id: "PL7aKM3QWuS4VJXHaotCLrEBpGwuKwSaRQ", name: "Party Mix" })).toEqual({
-      kind: "playlist",
-      id: "PL7aKM3QWuS4VJXHaotCLrEBpGwuKwSaRQ",
-      name: "Party Mix",
-    });
+    // YouTube links aren't room music any more
+    expect(cleanRoomMusic({ kind: "playlist", id: "PL7aKM3QWuS4VJXHaotCLrEBpGwuKwSaRQ", name: "Party Mix" })).toBeNull();
+    expect(cleanRoomMusic({ kind: "video", id: "dQw4w9WgXcQ" })).toBeNull();
   });
   it("drops tracks that aren't web links, and packs with none left or a forged id", () => {
     const mixed = cleanRoomMusic({ ...pack, tracks: [...pack.tracks, { name: "bad", url: "javascript:alert(1)" }, { url: 'https://x.io/"><b>' }] });

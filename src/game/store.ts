@@ -24,8 +24,8 @@ export interface Controller {
   sound(id: number, clip?: boolean): Promise<void>;
   /** The host picks a music pack as the room's music (private rooms). */
   roomMusicPack(packId: string): Promise<void>;
-  /** Host, private online rooms: set the room's YouTube music from a link ("" clears it). */
-  roomMusic(input: string): Promise<void>;
+  /** Host, private online rooms: back to the built-in music. */
+  clearRoomMusic(): Promise<void>;
   /** Spend Card Points on an in-round extra (a blank card takes its text). */
   buy(item: Purchase, text?: string): Promise<void>;
   /** Game over: vote for a rematch (offline: just starts one). */

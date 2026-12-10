@@ -148,11 +148,7 @@ export function SoundPacks() {
 }
 
 function SoundPackTile({ pack: p, onClick }: { pack: SoundPackSummary; onClick: () => void }) {
-  const count = p.youtube
-    ? p.youtube.kind === "playlist"
-      ? "YouTube playlist"
-      : "YouTube video"
-    : `${p.fileCount} ${p.kind === "music" ? "track" : "clip"}${p.fileCount === 1 ? "" : "s"}`;
+  const count = `${p.fileCount} ${p.kind === "music" ? "track" : "clip"}${p.fileCount === 1 ? "" : "s"}`;
   return (
     <div className="tile click sound-pack" onClick={onClick}>
       <div className={`sp-icon ${p.kind}`}>
@@ -188,15 +184,12 @@ function NewSoundPack({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [isPublic, setIsPublic] = useState(false);
-  const [source, setSource] = useState<"files" | "youtube">("files");
-  const [youtube, setYoutube] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [canUpload, setCanUpload] = useState<boolean | null>(null);
   useEffect(() => {
     uploadsEnabled().then(setCanUpload);
   }, []);
-  const yt = kind === "music" && (source === "youtube" || canUpload === false);
   const create = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -208,7 +201,6 @@ function NewSoundPack({ onClose, onCreated }: { onClose: () => void; onCreated: 
           name,
           description,
           isPublic,
-          youtube: yt ? youtube : undefined,
         }),
       );
     } catch (e) {
@@ -233,20 +225,8 @@ function NewSoundPack({ onClose, onCreated }: { onClose: () => void; onCreated: 
             ]}
           />
         </SettingRow>
-        {kind === "music" && canUpload !== false && (
-          <SettingRow label="Tracks from">
-            <Seg<"files" | "youtube">
-              value={source}
-              onChange={setSource}
-              options={[
-                { value: "files", label: "My files" },
-                { value: "youtube", label: "YouTube" },
-              ]}
-            />
-          </SettingRow>
-        )}
-        {kind === "board" && canUpload === false && (
-          <div className="sb-note muted">Uploads aren't set up on this server yet, so soundboard packs can't take clips.</div>
+        {canUpload === false && (
+          <div className="sb-note muted">Uploads aren't set up on this server yet, so sound packs can't take {kind === "music" ? "tracks" : "clips"}.</div>
         )}
         <label className="field">
           <span>Name</span>
@@ -262,12 +242,6 @@ function NewSoundPack({ onClose, onCreated }: { onClose: () => void; onCreated: 
           <span>Description</span>
           <input value={description} maxLength={240} placeholder="What's in it?" onChange={(e) => setDescription(e.target.value)} />
         </label>
-        {yt && (
-          <label className="field">
-            <span>YouTube playlist or video link</span>
-            <input value={youtube} maxLength={300} placeholder="youtube.com/playlist?list=…" onChange={(e) => setYoutube(e.target.value)} />
-          </label>
-        )}
         <SettingRow label="Public" hint="Anyone can find and use it. Only share sounds you have the right to share">
           <Switch on={isPublic} onChange={setIsPublic} />
         </SettingRow>
@@ -280,8 +254,8 @@ function NewSoundPack({ onClose, onCreated }: { onClose: () => void; onCreated: 
           <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn primary" disabled={busy || !name.trim() || (yt && !youtube.trim())}>
-            {busy ? "Creating…" : yt ? "Create" : "Create and add sounds"}
+          <button className="btn primary" disabled={busy || !name.trim()}>
+            {busy ? "Creating…" : canUpload === false ? "Create" : "Create and add sounds"}
           </button>
         </div>
       </form>
@@ -362,7 +336,12 @@ export function SoundPackModal({ id, onClose, onChanged }: { id: string; onClose
   /** Swap files uploaded in other formats for MP3s, one by one (the original stays until its MP3 is in). */
   const convertOld = async () => {
     const old = pack.files.filter((f) => notMp3(f.url));
-    const rows = old.map((f) => ({ key: `cv-${f.id}`, name: f.name, progress: 0, stage: "converting" as const }));
+    const rows = old.map((f) => ({
+      key: `cv-${f.id}`,
+      name: f.name,
+      progress: 0,
+      stage: "converting" as const,
+    }));
     setUploads((u) => [...u, ...rows]);
     let current = pack;
     for (const [i, f] of old.entries()) {
@@ -372,7 +351,9 @@ export function SoundPackModal({ id, onClose, onChanged }: { id: string; onClose
         if (!res.ok) throw new Error(`${f.name}: couldn't download it (${res.status}).`);
         const ext = new URL(f.url).pathname.split(".").pop() ?? "";
         const blob = await res.blob();
-        const { file } = await toMp3(new File([blob], `${f.name}.${ext}`, { type: blob.type }), { onProgress: (p) => progressOf(key)(p, "converting") });
+        const { file } = await toMp3(new File([blob], `${f.name}.${ext}`, { type: blob.type }), {
+          onProgress: (p) => progressOf(key)(p, "converting"),
+        });
         // a full pack needs the old file out first
         if (current.files.length >= limits.files) current = await api.deleteSoundFile(pack.id, f.id);
         current = await uploadSound(pack.id, pack.kind, new File([file], `${f.name}.mp3`, { type: "audio/mpeg" }), progressOf(key));
@@ -403,11 +384,6 @@ export function SoundPackModal({ id, onClose, onChanged }: { id: string; onClose
       ui.showToast(errorMessage(e));
     }
   };
-  const ytUrl = pack.youtube
-    ? pack.youtube.kind === "playlist"
-      ? `https://www.youtube.com/playlist?list=${pack.youtube.id}`
-      : `https://www.youtube.com/watch?v=${pack.youtube.id}`
-    : null;
 
   return (
     <Modal
@@ -448,122 +424,108 @@ export function SoundPackModal({ id, onClose, onChanged }: { id: string; onClose
         )
       )}
 
-      {ytUrl ? (
-        <div
-          className="tile flat"
-          style={{
-            padding: 14,
-            display: "flex",
-            gap: 12,
-            alignItems: "center",
-          }}
-        >
-          <Icon name="music" size={22} />
-          <div className="grow" style={{ fontWeight: 700, minWidth: 0 }}>
-            Plays a YouTube {pack.youtube!.kind}.{" "}
-            <span className="muted" style={{ fontWeight: 600 }}>
-              Hosts pick it under Room music in a private room's lobby.
-            </span>
+      <>
+        <div className="row" style={{ marginBottom: 8 }}>
+          <div className="eyebrow grow">
+            {pack.files.length} {pack.kind === "music" ? "track" : "clip"}
+            {pack.files.length === 1 ? "" : "s"}
           </div>
-          <a className="btn sm" href={ytUrl} target="_blank" rel="noreferrer">
-            Open on YouTube
-          </a>
-        </div>
-      ) : (
-        <>
-          <div className="row" style={{ marginBottom: 8 }}>
-            <div className="eyebrow grow">
-              {pack.files.length} {pack.kind === "music" ? "track" : "clip"}
-              {pack.files.length === 1 ? "" : "s"}
-            </div>
-            {mine && canUpload && pack.files.length < limits.files && (
-              <>
-                <input ref={fileInput} type="file" accept="audio/*" multiple hidden onChange={(e) => (addFiles(e.target.files), (e.target.value = ""))} />
-                <button className="btn sm dark" onClick={() => fileInput.current?.click()}>
-                  <Icon name="upload" size={15} /> Add {pack.kind === "music" ? "tracks" : "clips"}
-                </button>
-              </>
-            )}
-          </div>
-          {mine && !canUpload && <div className="sb-note muted">Uploads aren't set up on this server yet.</div>}
-          {mine && canUpload && (
-            <div className="muted" style={{ fontSize: 12, fontWeight: 650, marginBottom: 8 }}>
-              {pack.kind === "music"
-                ? `Any audio file: it's turned into an MP3 so everyone can play it. Up to ${limits.fileBytes / 1024 / 1024} MB each as an MP3, ${limits.files} tracks per pack.`
-                : `Any audio file: it's turned into an MP3 so everyone can play it. Up to ${SOUND_LIMITS.board.seconds} seconds and 1 MB each, ${limits.files} clips per pack.`}
-            </div>
-          )}
-          {mine && canUpload && pack.files.some((f) => notMp3(f.url)) && !uploads.some((u) => u.key.startsWith("cv-") && !u.error) && (
-            <div className="row tile flat" style={{ padding: "8px 8px 8px 12px", gap: 10, marginBottom: 8, fontSize: 12.5, fontWeight: 700 }}>
-              <span className="grow">
-                {pack.files.filter((f) => notMp3(f.url)).length} file
-                {pack.files.filter((f) => notMp3(f.url)).length === 1 ? " isn't an MP3, so it" : "s aren't MP3s, so they"} might not play for everyone. MP3
-                plays everywhere.
-              </span>
-              <button className="btn sm dark" onClick={convertOld}>
-                Convert to MP3
+          {mine && canUpload && pack.files.length < limits.files && (
+            <>
+              <input ref={fileInput} type="file" accept="audio/*" multiple hidden onChange={(e) => (addFiles(e.target.files), (e.target.value = ""))} />
+              <button className="btn sm dark" onClick={() => fileInput.current?.click()}>
+                <Icon name="upload" size={15} /> Add {pack.kind === "music" ? "tracks" : "clips"}
               </button>
+            </>
+          )}
+        </div>
+        {mine && !canUpload && <div className="sb-note muted">Uploads aren't set up on this server yet.</div>}
+        {mine && canUpload && (
+          <div className="muted" style={{ fontSize: 12, fontWeight: 650, marginBottom: 8 }}>
+            {pack.kind === "music"
+              ? `Any audio file: it's turned into an MP3 so everyone can play it. Up to ${limits.fileBytes / 1024 / 1024} MB each as an MP3, ${limits.files} tracks per pack.`
+              : `Any audio file: it's turned into an MP3 so everyone can play it. Up to ${SOUND_LIMITS.board.seconds} seconds and 1 MB each, ${limits.files} clips per pack.`}
+          </div>
+        )}
+        {mine && canUpload && pack.files.some((f) => notMp3(f.url)) && !uploads.some((u) => u.key.startsWith("cv-") && !u.error) && (
+          <div
+            className="row tile flat"
+            style={{
+              padding: "8px 8px 8px 12px",
+              gap: 10,
+              marginBottom: 8,
+              fontSize: 12.5,
+              fontWeight: 700,
+            }}
+          >
+            <span className="grow">
+              {pack.files.filter((f) => notMp3(f.url)).length} file
+              {pack.files.filter((f) => notMp3(f.url)).length === 1 ? " isn't an MP3, so it" : "s aren't MP3s, so they"} might not play for everyone. MP3 plays
+              everywhere.
+            </span>
+            <button className="btn sm dark" onClick={convertOld}>
+              Convert to MP3
+            </button>
+          </div>
+        )}
+        <div className="sp-files">
+          {pack.files.map((f) => (
+            <div key={f.id} className="sb-row">
+              <button
+                className="icon-btn sm"
+                data-sfx="none"
+                aria-label={preview.playing === f.id ? `Stop ${f.name}` : `Listen to ${f.name}`}
+                onClick={() => preview.toggle(f.id, f.url, pack.kind === "board" ? SOUND_LIMITS.board.seconds : undefined)}
+              >
+                <Icon name={preview.playing === f.id ? "pause" : "play"} size={13} />
+              </button>
+              <div className="grow sb-text">
+                <div className="sb-name" title={f.name}>
+                  {f.name}
+                </div>
+                <div className="sb-meta">
+                  {formatTime(f.duration)} · {formatSize(f.bytes)}
+                </div>
+              </div>
+              {mine && (
+                <button className="icon-btn sm" title="Remove" aria-label={`Remove ${f.name}`} onClick={() => removeFile(f.id)}>
+                  <Icon name="trash" size={13} />
+                </button>
+              )}
+            </div>
+          ))}
+          {uploads.map((u) => (
+            <div key={u.key} className="sb-row">
+              <Icon name="upload" size={15} />
+              <div className="grow sb-text">
+                <div className="sb-name">{u.name}</div>
+                {u.error ? (
+                  <div className="sb-meta" style={{ color: "var(--accent-2)" }}>
+                    {u.error}
+                  </div>
+                ) : (
+                  <>
+                    <div className="sb-meta">{u.stage === "converting" ? "Converting to MP3…" : u.stage === "uploading" ? "Uploading…" : "Waiting…"}</div>
+                    <div className="sp-progress">
+                      <i style={{ width: `${Math.round(u.progress * 100)}%` }} />
+                    </div>
+                  </>
+                )}
+              </div>
+              {u.error && (
+                <button className="icon-btn sm" aria-label="Dismiss" onClick={() => setUploads((x) => x.filter((y) => y.key !== u.key))}>
+                  <Icon name="close" size={13} />
+                </button>
+              )}
+            </div>
+          ))}
+          {!pack.files.length && !uploads.length && (
+            <div className="muted" style={{ padding: "18px 4px", fontWeight: 650 }}>
+              {mine ? "Nothing in here yet. Add some sounds." : "Nothing in here yet."}
             </div>
           )}
-          <div className="sp-files">
-            {pack.files.map((f) => (
-              <div key={f.id} className="sb-row">
-                <button
-                  className="icon-btn sm"
-                  data-sfx="none"
-                  aria-label={preview.playing === f.id ? `Stop ${f.name}` : `Listen to ${f.name}`}
-                  onClick={() => preview.toggle(f.id, f.url, pack.kind === "board" ? SOUND_LIMITS.board.seconds : undefined)}
-                >
-                  <Icon name={preview.playing === f.id ? "pause" : "play"} size={13} />
-                </button>
-                <div className="grow sb-text">
-                  <div className="sb-name" title={f.name}>
-                    {f.name}
-                  </div>
-                  <div className="sb-meta">
-                    {formatTime(f.duration)} · {formatSize(f.bytes)}
-                  </div>
-                </div>
-                {mine && (
-                  <button className="icon-btn sm" title="Remove" aria-label={`Remove ${f.name}`} onClick={() => removeFile(f.id)}>
-                    <Icon name="trash" size={13} />
-                  </button>
-                )}
-              </div>
-            ))}
-            {uploads.map((u) => (
-              <div key={u.key} className="sb-row">
-                <Icon name="upload" size={15} />
-                <div className="grow sb-text">
-                  <div className="sb-name">{u.name}</div>
-                  {u.error ? (
-                    <div className="sb-meta" style={{ color: "var(--accent-2)" }}>
-                      {u.error}
-                    </div>
-                  ) : (
-                    <>
-                      <div className="sb-meta">{u.stage === "converting" ? "Converting to MP3…" : u.stage === "uploading" ? "Uploading…" : "Waiting…"}</div>
-                      <div className="sp-progress">
-                        <i style={{ width: `${Math.round(u.progress * 100)}%` }} />
-                      </div>
-                    </>
-                  )}
-                </div>
-                {u.error && (
-                  <button className="icon-btn sm" aria-label="Dismiss" onClick={() => setUploads((x) => x.filter((y) => y.key !== u.key))}>
-                    <Icon name="close" size={13} />
-                  </button>
-                )}
-              </div>
-            ))}
-            {!pack.files.length && !uploads.length && (
-              <div className="muted" style={{ padding: "18px 4px", fontWeight: 650 }}>
-                {mine ? "Nothing in here yet. Add some sounds." : "Nothing in here yet."}
-              </div>
-            )}
-          </div>
-        </>
-      )}
+        </div>
+      </>
 
       <div className="row" style={{ marginTop: 18, gap: 10 }}>
         {!mine && !pack.isOfficial && signedIn && (

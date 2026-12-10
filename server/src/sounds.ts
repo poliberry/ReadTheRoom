@@ -1,4 +1,4 @@
-// Sound packs: music packs (a private room's music: uploaded tracks, or a YouTube playlist) and
+// Sound packs: music packs (a private room's music, from uploaded tracks) and
 // soundboard packs (short clips anyone at the table can play for Card Points). Shared like card
 // packs: private to their maker, or public for everyone, and reportable.
 // Files go straight from the player's browser to object storage with a signed link (storage.ts);
@@ -7,13 +7,15 @@ import type { Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { randomUUID } from "node:crypto";
 import { SOUND_LIMITS, SOUND_TYPES, type BoardSound, type SoundFile, type SoundPack, type SoundPackKind, type SoundPackSummary } from "../../shared/types";
-import { parseYouTube, type RoomMusic } from "../../shared/youtube";
+import type { RoomMusic } from "../../shared/roomMusic";
 import * as auth from "./auth";
 import { pool, tx } from "./db";
 import { deleteObject, headObject, presign, publicUrl, storageKeys } from "./storage";
 
 const REPORTS_TO_HIDE = 3;
-const cols = `p.id, p.kind, p.name, p.description, p.owner_id, p.owner_name, p.is_public, p.is_official, p.youtube, p.file_count, p.play_count, p.updated_at`;
+/** For older apps that still offer YouTube links. */
+const NO_YOUTUBE = "Music packs play uploaded tracks now, not YouTube links. Upload some tracks instead.";
+const cols = `p.id, p.kind, p.name, p.description, p.owner_id, p.owner_name, p.is_public, p.is_official, p.file_count, p.play_count, p.updated_at`;
 
 const toSummary = (r: Record<string, any>): SoundPackSummary => ({
   id: r.id,
@@ -24,7 +26,6 @@ const toSummary = (r: Record<string, any>): SoundPackSummary => ({
   ownerName: r.owner_name,
   isPublic: r.is_public,
   isOfficial: r.is_official,
-  youtube: r.youtube ?? null,
   fileCount: r.file_count,
   playCount: r.play_count,
   updatedAt: new Date(r.updated_at).toISOString(),
@@ -46,7 +47,8 @@ const kindOf = (v: unknown): SoundPackKind => (v === "board" ? "board" : v === "
 
 /** A pack the user may see: public (and not hidden), official, or their own. */
 async function loadPack(id: string, userId: string | null, opts: { mine?: boolean } = {}) {
-  const { rows } = await pool.query(`SELECT ${cols}, p.hidden FROM sound_packs p WHERE p.id = $1`, [id]);
+  // packs that played a YouTube link (from before music was uploads only) are gone for everyone
+  const { rows } = await pool.query(`SELECT ${cols}, p.hidden FROM sound_packs p WHERE p.id = $1 AND p.youtube IS NULL`, [id]);
   const r = rows[0];
   const mine = !!r && !!userId && r.owner_id === userId;
   if (!r || (opts.mine ? !mine : !(mine || r.is_official || (r.is_public && !r.hidden)))) throw new HTTPException(404, { message: "Sound pack not found." });
@@ -88,7 +90,8 @@ export function soundRoutes(app: Hono) {
       where.push(`(p.name ILIKE $${params.length} OR p.description ILIKE $${params.length})`);
     }
     // a pack with nothing in it isn't worth showing anyone but its maker
-    if (scope === "public") where.push("(p.file_count > 0 OR p.youtube IS NOT NULL)");
+    if (scope === "public") where.push("p.file_count > 0");
+    where.push("p.youtube IS NULL"); // see loadPack
     const { rows } = await pool.query(
       `SELECT ${cols} FROM sound_packs p WHERE ${where.join(" AND ")} ORDER BY p.is_official DESC, p.play_count DESC, p.updated_at DESC LIMIT 100`,
       params,
@@ -105,23 +108,18 @@ export function soundRoutes(app: Hono) {
 
   app.post("/sound-packs", async (c) => {
     const u = await auth.requireUser(c);
-    const b = await json<{ kind?: string; name?: string; description?: string; isPublic?: boolean; youtube?: string }>(c);
+    const b = await json<{ kind?: string; name?: string; description?: string; isPublic?: boolean; youtube?: unknown }>(c);
+    if (b.youtube) throw new HTTPException(400, { message: NO_YOUTUBE });
     const kind = kindOf(b.kind);
     const name = text(b.name, 60);
     if (!name) throw new HTTPException(400, { message: "Give your pack a name." });
-    let youtube: RoomMusic | null = null;
-    if (b.youtube?.trim()) {
-      if (kind !== "music") throw new HTTPException(400, { message: "Only music packs can be a YouTube playlist." });
-      youtube = parseYouTube(b.youtube);
-      if (!youtube) throw new HTTPException(400, { message: "That's not a YouTube playlist or video link." });
-    }
     const { rows: n } = await pool.query("SELECT count(*)::int AS n FROM sound_packs WHERE owner_id = $1", [u.id]);
     if (n[0].n >= SOUND_LIMITS.packs) throw new HTTPException(400, { message: `You can have up to ${SOUND_LIMITS.packs} sound packs. Delete one first.` });
     const id = `sp_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
     const { rows } = await pool.query(
-      `INSERT INTO sound_packs (id, kind, owner_id, owner_name, name, description, is_public, youtube)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${cols.replace(/p\./g, "")}`,
-      [id, kind, u.id, u.name, name, text(b.description, 240), b.isPublic === true, youtube ? JSON.stringify(youtube) : null],
+      `INSERT INTO sound_packs (id, kind, owner_id, owner_name, name, description, is_public)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${cols.replace(/p\./g, "")}`,
+      [id, kind, u.id, u.name, name, text(b.description, 240), b.isPublic === true],
     );
     return c.json({ ...toSummary(rows[0]), files: [] } satisfies SoundPack);
   });
@@ -129,19 +127,14 @@ export function soundRoutes(app: Hono) {
   app.patch("/sound-packs/:id", async (c) => {
     const u = await auth.requireUser(c);
     const { row } = await loadPack(c.req.param("id"), u.id, { mine: true });
-    const b = await json<{ name?: string; description?: string; isPublic?: boolean; youtube?: string | null }>(c);
+    const b = await json<{ name?: string; description?: string; isPublic?: boolean; youtube?: unknown }>(c);
+    if (b.youtube) throw new HTTPException(400, { message: NO_YOUTUBE });
     const name = b.name !== undefined ? text(b.name, 60) : row.name;
     if (!name) throw new HTTPException(400, { message: "Give your pack a name." });
-    let youtube = row.youtube;
-    if (b.youtube !== undefined) {
-      if (row.kind !== "music") throw new HTTPException(400, { message: "Only music packs can be a YouTube playlist." });
-      youtube = b.youtube?.trim() ? parseYouTube(b.youtube) : null;
-      if (b.youtube?.trim() && !youtube) throw new HTTPException(400, { message: "That's not a YouTube playlist or video link." });
-    }
     const { rows } = await pool.query(
-      `UPDATE sound_packs SET name = $2, description = $3, is_public = $4, youtube = $5, owner_name = $6, updated_at = now()
+      `UPDATE sound_packs SET name = $2, description = $3, is_public = $4, owner_name = $5, updated_at = now()
        WHERE id = $1 RETURNING ${cols.replace(/p\./g, "")}`,
-      [row.id, name, b.description !== undefined ? text(b.description, 240) : row.description, b.isPublic ?? row.is_public, youtube ? JSON.stringify(youtube) : null, u.name],
+      [row.id, name, b.description !== undefined ? text(b.description, 240) : row.description, b.isPublic ?? row.is_public, u.name],
     );
     return c.json({ ...toSummary(rows[0]), files: await filesOf(row.id) } satisfies SoundPack);
   });
@@ -161,7 +154,6 @@ export function soundRoutes(app: Hono) {
     const keys = await storageKeys();
     if (!keys) throw new HTTPException(503, { message: "Uploads aren't set up on this server yet." });
     const { row } = await loadPack(c.req.param("id"), u.id, { mine: true });
-    if (row.youtube) throw new HTTPException(400, { message: "This pack plays a YouTube playlist. Make a new pack for your own tracks." });
     const b = await json<{ name?: string; type?: string; bytes?: number; duration?: number }>(c);
     const kind = row.kind as SoundPackKind;
     const limits = SOUND_LIMITS[kind];
@@ -259,7 +251,6 @@ export async function packMusic(packId: string, userId: string): Promise<RoomMus
   const { row } = await loadPack(packId, userId);
   if (row.kind !== "music") throw new HTTPException(400, { message: "That's a soundboard pack, not music." });
   await pool.query("UPDATE sound_packs SET play_count = play_count + 1 WHERE id = $1", [row.id]);
-  if (row.youtube) return { ...(row.youtube as RoomMusic), name: row.name } as RoomMusic;
   const files = await filesOf(row.id);
   if (!files.length) throw new HTTPException(400, { message: "That pack has no tracks yet." });
   return { kind: "pack", id: row.id, name: row.name, tracks: files.map((f) => ({ name: f.name, url: f.url })) };

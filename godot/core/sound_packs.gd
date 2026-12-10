@@ -84,22 +84,13 @@ static func config() -> Dictionary:
 
 
 ## GET /sound-packs: "public" (official and public ones) or "mine"; kind "music", "board" or "".
-## Leaves out the packs this app can't play (see plays_here), so no list here shows them.
 static func list(scope: String, kind := "", q := "") -> Api.Result:
 	var path := "/sound-packs?scope=%s%s&q=%s" % [scope, "&kind=" + kind if kind != "" else "", q.uri_encode()]
 	var r: Api.Result = await Api.get_json(path, scope == "mine")
 	if r.ok and not r.data is Array:
 		r.ok = false
 		r.error = "Request failed"
-	if r.ok:
-		r.data = r.data.filter(func(p): return plays_here(p))
 	return r
-
-
-## False for a pack this app can't play: a music pack the web made from a YouTube link (the
-## server sends its "youtube" field).
-static func plays_here(p: Dictionary) -> bool:
-	return p.get("youtube") == null
 
 
 ## The official packs, then the player's own, then everyone else's, without repeats, keeping only

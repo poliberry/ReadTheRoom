@@ -124,8 +124,8 @@ export const api = {
   soundPacks: (scope: "public" | "mine", kind?: SoundPackKind, q = "") =>
     request<SoundPackSummary[]>(`/sound-packs?scope=${scope}${kind ? `&kind=${kind}` : ""}&q=${encodeURIComponent(q)}`, { auth: scope === "mine" }),
   soundPack: (id: string) => request<SoundPack>(`/sound-packs/${encodeURIComponent(id)}`),
-  createSoundPack: (p: { kind: SoundPackKind; name: string; description?: string; isPublic?: boolean; youtube?: string }) => post<SoundPack>("/sound-packs", p),
-  updateSoundPack: (id: string, p: { name?: string; description?: string; isPublic?: boolean; youtube?: string | null }) =>
+  createSoundPack: (p: { kind: SoundPackKind; name: string; description?: string; isPublic?: boolean }) => post<SoundPack>("/sound-packs", p),
+  updateSoundPack: (id: string, p: { name?: string; description?: string; isPublic?: boolean }) =>
     request<SoundPack>(`/sound-packs/${encodeURIComponent(id)}`, { method: "PATCH", body: p }),
   deleteSoundPack: (id: string) => request(`/sound-packs/${encodeURIComponent(id)}`, { method: "DELETE" }),
   startSoundUpload: (id: string, f: { name: string; type: string; bytes: number; duration: number }) =>

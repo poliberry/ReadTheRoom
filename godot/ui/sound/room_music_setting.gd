@@ -42,7 +42,7 @@ func _refresh() -> void:
 	if not Room.in_room():
 		return
 	var music := _music()
-	var any_set := not RoomMusicPlayer.room_music_set().is_empty()
+	var any_set := not music.is_empty()
 	var sig := JSON.stringify([Room.is_public, Room.is_host(), music.get("id"), music.get("name"), any_set, Prefs.get_value("roomMusic"), picking, _busy, _err, _packs, _packs_err])
 	if sig == _sig:
 		return
@@ -59,7 +59,7 @@ func _build() -> void:
 		return
 	var host := Room.is_host()
 	var music := _music()
-	var any_set := not RoomMusicPlayer.room_music_set().is_empty()
+	var any_set := not music.is_empty()
 	var label := _label(music)
 	var head := UI.hbox(12)
 	var text := UI.vbox(0)

@@ -7,7 +7,7 @@ export interface Settings {
   volume: number; // 0..1
   musicVolume: number; // 0..1, relative to volume
   musicStyle: "chill" | "pop" | "edm" | "shuffle"; // see MUSIC_STYLES
-  roomMusic: boolean; // play a private room's YouTube music when the host has picked some
+  roomMusic: boolean; // play a private room's music pack when the host has picked one
   sfxVolume: number; // 0..1, relative to volume
   uiSounds: boolean; // hover/click/toggle sounds in menus
   autoUpdate: boolean; // download updates in the background

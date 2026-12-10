@@ -2910,8 +2910,8 @@ body.reduce-motion .nope span {
   100% { opacity: 0; transform: translateY(34px) scale(1, 1.12); }
 }
 
-/* ---------- room YouTube music: a small player you can drag around (size set in RoomMusic.tsx) */
-.yt-player {
+/* ---------- room music: a small bar you can drag around (size set in RoomMusic.tsx) */
+.room-player {
   position: fixed;
   z-index: 45; /* under modals */
   display: flex;
@@ -2923,11 +2923,11 @@ body.reduce-motion .nope span {
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   animation: deal-in 0.4s var(--spring) backwards;
 }
-.yt-bar {
+.room-player-bar {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 4px 4px 10px;
+  padding: 6px 4px 6px 10px;
   color: var(--card);
   font-size: 12px;
   font-weight: 750;
@@ -2935,21 +2935,14 @@ body.reduce-motion .nope span {
   touch-action: none;
   user-select: none;
 }
-.yt-bar:active {
+.room-player-bar:active {
   cursor: grabbing;
 }
-.yt-title {
+.room-player-title {
   min-width: 0;
-  white-space: nowrap;
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.yt-player iframe {
-  display: block;
-  width: 100%;
-  height: 200px;
-  border: 0;
-  background: #000;
 }
 
 /* ---------- soundboard */
@@ -3209,15 +3202,4 @@ body.reduce-motion .nope span {
 }
 .sb-pack:hover {
   background: rgba(22, 19, 15, 0.09);
-}
-.yt-player audio {
-  display: none;
-}
-.yt-player.audio-only .yt-bar {
-  padding-top: 6px;
-  padding-bottom: 6px;
-}
-.yt-player.audio-only .yt-title {
-  white-space: normal;
-  line-height: 1.25;
 }
