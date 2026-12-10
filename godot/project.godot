@@ -11,6 +11,12 @@ config/version="0.8.0"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.png"
+config/windows_native_icon="res://app_icons/icon.ico"
+config/macos_native_icon="res://app_icons/icon.icns"
+; settings and the sign-in live in their own folder (…/ReadTheRoom), which the old app's
+; one-time move to this one writes into
+config/use_custom_user_dir=true
+config/custom_user_dir_name="ReadTheRoom"
 
 [autoload]
 
@@ -21,6 +27,7 @@ Room="*res://core/room.gd"
 Nav="*res://core/nav.gd"
 Sfx="*res://core/sfx.gd"
 Discord="*res://core/discord.gd"
+Updates="*res://core/updater.gd"
 
 [display]
 
