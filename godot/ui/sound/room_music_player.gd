@@ -1,11 +1,10 @@
 class_name RoomMusicPlayer
 extends Node
 ## The room's music (the web's <RoomMusicPlayer> and <PackPlayer>, src/ui/RoomMusic.tsx): in a
-## private online room the host can pick a music pack (uploaded tracks) or a YouTube playlist.
-## A pack plays here, every track in a shuffled order, round and round, on its own bus, while the
-## game's built-in music (Sfx, on the "Music" bus) fades out under it and back when it stops.
-## YouTube can't play in this app: its bar shows the playlist with a link to open it on YouTube,
-## and the built-in music carries on.
+## private online room the host can pick a music pack (uploaded tracks). It plays every track in a
+## shuffled order, round and round, on its own bus, while the game's built-in music (Sfx, on the
+## "Music" bus) fades out under it and back when it stops. Room music this app can't play (a
+## playlist a host picked on the web) counts as none: no bar, and the built-in music carries on.
 ##
 ## It must outlive the lobby and game screens, so it is an autoload ("RoomMusic"); anything that
 ## needs it before then can call RoomMusicPlayer.ensure(). Its little bar (the web's .yt-player)
@@ -37,7 +36,6 @@ var _ui: Control  ## full-window layer, in main just under the dialogs
 var _bar: PanelContainer
 var _title_label: Label
 var _next: Button
-var _open_yt: Button
 var _saved: Variant = null  ## Vector2 once dragged
 var _drag_from := Vector2.ZERO
 var _dragging := false
@@ -59,18 +57,25 @@ static func ensure() -> RoomMusicPlayer:
 static var _instance: RoomMusicPlayer
 
 
-## The room's music as the view has it ({} when none, or not a private online room).
-static func room_music() -> Dictionary:
+## The room's music as the view has it ({} when none, or not a private online room). It may be
+## music this app can't play (see room_music()); the host can still clear it.
+static func room_music_set() -> Dictionary:
 	if not Room.in_room() or Room.view.is_empty():
 		return {}
 	var m = Room.view.get("settings", {}).get("music")
 	return m if m is Dictionary else {}
 
 
-## True while a music pack plays for this player (so the built-in music stays quiet). YouTube music
-## doesn't count here: it can't play in this app, so the built-in music keeps going.
+## The room's music pack ({} when none). Any other room music (a link a host set on the web)
+## can't play in this app, so it counts as none here.
+static func room_music() -> Dictionary:
+	var m := room_music_set()
+	return m if m.get("kind") == "pack" else {}
+
+
+## True while a music pack plays for this player (so the built-in music stays quiet).
 static func active() -> bool:
-	return room_music().get("kind") == "pack" and bool(Prefs.get_value("roomMusic"))
+	return not room_music().is_empty() and bool(Prefs.get_value("roomMusic"))
 
 
 func _enter_tree() -> void:
@@ -101,8 +106,7 @@ func _exit_tree() -> void:
 
 func _sync() -> void:
 	var want := room_music() if Prefs.get_value("roomMusic") else {}
-	var same: bool = want.get("kind") == music.get("kind") and want.get("id") == music.get("id") \
-		and (want.get("kind") != "pack" or want.get("tracks") == music.get("tracks"))
+	var same: bool = want.get("id") == music.get("id") and want.get("tracks") == music.get("tracks")
 	if same:
 		_place()
 		return
@@ -117,14 +121,11 @@ func _sync() -> void:
 		_show_bar(false)
 		state_changed.emit()
 		return
-	if music.kind == "pack":
-		_order = (music.get("tracks", []) as Array).duplicate()
-		_order.shuffle()
-		_at = 0
-		_failed = 0
-		_play_track()
-	else:
-		problem = "YouTube can't play in this app."
+	_order = (music.get("tracks", []) as Array).duplicate()
+	_order.shuffle()
+	_at = 0
+	_failed = 0
+	_play_track()
 	_show_bar(true)
 	_update_bar()
 	state_changed.emit()
@@ -132,7 +133,7 @@ func _sync() -> void:
 
 ## The next track (the bar's Next button).
 func skip() -> void:
-	if music.get("kind") != "pack":
+	if music.is_empty():
 		return
 	_at += 1
 	_play_track()
@@ -259,11 +260,6 @@ func _build_bar() -> void:
 	_title_label.add_theme_constant_override("line_spacing", 0)
 	_title_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.add_child(_title_label)
-	_open_yt = SoundUI.small_dark_button("share", "Open on YouTube")
-	_open_yt.pressed.connect(func():
-		var id := str(music.get("id", ""))
-		OS.shell_open("https://www.youtube.com/%s%s" % ["playlist?list=" if music.get("kind") == "playlist" else "watch?v=", id]))
-	row.add_child(_open_yt)
 	_next = SoundUI.small_dark_button("next", "Next song")
 	_next.pressed.connect(skip)
 	row.add_child(_next)
@@ -295,14 +291,8 @@ func _attach() -> void:
 func _update_bar() -> void:
 	if _title_label == null:
 		return
-	var yt: bool = music.get("kind") != "pack"
-	var name_text := str(music.get("name", "")) if music.get("name") else ("YouTube playlist" if music.get("kind") == "playlist" else "YouTube video" if yt else "Room music")
-	_title_label.text = problem if problem != "" and not yt else (title if title != "" else name_text)
-	if yt and not music.is_empty():
-		_title_label.text = "%s · %s" % [name_text, problem]
+	_title_label.text = problem if problem != "" else title if title != "" else str(music.get("name", "")) if music.get("name") else "Room music"
 	_title_label.tooltip_text = _title_label.text
-	_next.visible = not yt
-	_open_yt.visible = yt
 	_place()
 
 

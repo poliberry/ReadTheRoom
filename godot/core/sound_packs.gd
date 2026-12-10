@@ -84,13 +84,22 @@ static func config() -> Dictionary:
 
 
 ## GET /sound-packs: "public" (official and public ones) or "mine"; kind "music", "board" or "".
+## Leaves out the packs this app can't play (see plays_here), so no list here shows them.
 static func list(scope: String, kind := "", q := "") -> Api.Result:
 	var path := "/sound-packs?scope=%s%s&q=%s" % [scope, "&kind=" + kind if kind != "" else "", q.uri_encode()]
 	var r: Api.Result = await Api.get_json(path, scope == "mine")
 	if r.ok and not r.data is Array:
 		r.ok = false
 		r.error = "Request failed"
+	if r.ok:
+		r.data = r.data.filter(func(p): return plays_here(p))
 	return r
+
+
+## False for a pack this app can't play: a music pack the web made from a YouTube link (the
+## server sends its "youtube" field).
+static func plays_here(p: Dictionary) -> bool:
+	return p.get("youtube") == null
 
 
 ## The official packs, then the player's own, then everyone else's, without repeats, keeping only
@@ -108,8 +117,7 @@ static func choices(kind: String) -> Api.Result:
 	var out := []
 	var ordered: Array = pub.data.filter(func(p): return p.get("isOfficial")) + mine + pub.data.filter(func(p): return not p.get("isOfficial"))
 	for p in ordered:
-		var has_sound: bool = int(p.get("fileCount", 0)) > 0 or (kind == "music" and p.get("youtube") is Dictionary)
-		if has_sound and not seen.has(p.id):
+		if int(p.get("fileCount", 0)) > 0 and not seen.has(p.id):
 			seen[p.id] = true
 			out.append(p)
 	pub.data = out
@@ -120,12 +128,12 @@ static func get_pack(id: String) -> Api.Result:
 	return await Api.get_json("/sound-packs/" + id.uri_encode())
 
 
-## body: {kind, name, description, isPublic, youtube?}
+## body: {kind, name, description, isPublic}
 static func create(body: Dictionary) -> Api.Result:
 	return await Api.post("/sound-packs", body)
 
 
-## patch: {name?, description?, isPublic?, youtube?}
+## patch: {name?, description?, isPublic?}
 static func update(id: String, patch: Dictionary) -> Api.Result:
 	return await Api.request("PATCH", "/sound-packs/" + id.uri_encode(), patch)
 
@@ -414,10 +422,8 @@ static func format_size(b: int) -> String:
 	return "%d KB" % maxi(1, roundi(b / 1024.0)) if b < 1024 * 1024 else "%.1f MB" % (b / 1024.0 / 1024.0)
 
 
-## "3 clips", "1 track", or the YouTube kind.
+## "3 clips", "1 track".
 static func count_text(p: Dictionary) -> String:
-	if p.get("youtube") is Dictionary:
-		return "YouTube playlist" if p.youtube.get("kind") == "playlist" else "YouTube video"
 	var n := int(p.get("fileCount", 0))
 	return "%d %s%s" % [n, "track" if p.get("kind") == "music" else "clip", "" if n == 1 else "s"]
 
