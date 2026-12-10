@@ -17,6 +17,8 @@ var _backdrop: MenuBackdrop  ## the 3D table behind the menus; out of the scene 
 
 func _ready() -> void:
 	theme = UI.theme()
+	# deferred: code usually sets a node's font and size just after adding it
+	get_tree().node_added.connect(func(n: Node): UI.fix_text_metrics.call_deferred(n))
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_backdrop = MenuBackdrop.new()
 	add_child(_backdrop)

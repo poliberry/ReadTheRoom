@@ -187,11 +187,18 @@ func image(url: String, done: Callable) -> void:
 
 ## PNG / JPEG / WebP bytes to a texture (null if none of them parse).
 func decode_image(bytes: PackedByteArray) -> Texture2D:
-	if bytes.is_empty():
+	# sniff the format rather than trying each loader (each failure logs an engine error)
+	if bytes.size() < 12:
 		return null
 	var img := Image.new()
-	for loader in [img.load_png_from_buffer, img.load_jpg_from_buffer, img.load_webp_from_buffer]:
-		if loader.call(bytes) == OK:
-			img.generate_mipmaps()
-			return ImageTexture.create_from_image(img)
-	return null
+	var err := ERR_FILE_UNRECOGNIZED
+	if bytes[0] == 0x89 and bytes[1] == 0x50:
+		err = img.load_png_from_buffer(bytes)
+	elif bytes[0] == 0xFF and bytes[1] == 0xD8:
+		err = img.load_jpg_from_buffer(bytes)
+	elif bytes.slice(0, 4).get_string_from_ascii() == "RIFF" and bytes.slice(8, 12).get_string_from_ascii() == "WEBP":
+		err = img.load_webp_from_buffer(bytes)
+	if err != OK:
+		return null
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)

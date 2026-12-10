@@ -92,7 +92,9 @@ func _layout() -> void:
 	_scroll.custom_minimum_size.y = minf(content_h, max_h - 56)
 	_panel.reset_size()
 	_panel.size.x = w
-	_panel.position = ((vp - _panel.size) / 2).round()
+	# centre on the height it's about to have (the container's own size updates a frame later)
+	var h := _scroll.custom_minimum_size.y + 56
+	_panel.position = Vector2(roundf((vp.x - w) / 2), roundf((vp.y - h) / 2))
 
 
 func _process(_d: float) -> void:

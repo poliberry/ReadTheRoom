@@ -84,15 +84,19 @@ static func icon(name: String) -> Texture2D:
 # ---------------------------------------------------------------- styles
 
 
-static func box(bg: Color, radius := 14, border := 0, border_color := INK, lift := 0) -> StyleBoxFlat:
+static func box(bg: Color, radius := 14, border := 0, border_color := INK, lift := 0, shift := 0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.set_corner_radius_all(radius)
 	s.set_border_width_all(border)
 	s.border_color = border_color
-	# the web version's hard "lift" shadow: a solid ink band under the bottom edge
-	if lift:
+	# The web's hard "lift" (box-shadow: 0 4px 0 ink) sits OUTSIDE the box: drawn as a thick bottom
+	# border in the expand margin, so it takes no layout space and content centres on the face.
+	# shift moves the face down (hover -2, pressed +3, like the web's translateY).
+	if lift or shift:
 		s.border_width_bottom = border + lift
+		s.expand_margin_bottom = lift + shift
+		s.expand_margin_top = -shift
 	s.anti_aliasing = true
 	s.corner_detail = 10
 	return s
@@ -192,18 +196,23 @@ static func button(text: String, kind := "card", size := "md", icon_name := "") 
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var colors := {"card": [CARD, INK], "primary": [ACCENT, CARD], "dark": [INK, PAPER], "mustard": [MUSTARD, INK], "ok": [OK, CARD]}
 	var c: Array = colors.get(kind, colors.card)
-	var sizes := {"sm": [12, 12, 7, 10, 3], "md": [15, 20, 11, 12, 4], "lg": [19, 26, 15, 14, 4], "xl": [22, 30, 18, 16, 5]}
+	var sizes := {"sm": [12, 12, 7, 10], "md": [15, 20, 11, 12], "lg": [19, 26, 15, 14], "xl": [22, 30, 18, 16]}
 	var z: Array = sizes.get(size, sizes.md)
 	var radius: int = z[3]
-	var lift: int = z[4]
-	var normal := pad(box(c[0], radius, 2, INK, lift), z[1], z[2])
-	var hover := pad(box(c[0].lightened(0.06), radius, 2, INK, lift + 1), z[1], z[2])
-	hover.content_margin_top = z[2] - 1
-	hover.content_margin_bottom = z[2] + 1
-	var pressed := pad(box(c[0].darkened(0.06), radius, 2, INK, 1), z[1], z[2])
-	pressed.content_margin_top = z[2] + 2
-	pressed.content_margin_bottom = z[2] - 2
-	var disabled := pad(box(c[0].lerp(Color(0.6, 0.6, 0.6), 0.5), radius, 2, Color(INK, 0.5), lift), z[1], z[2])
+	# the web's .btn: a 4px lift; hover rises 2px onto a 6px lift, pressed sinks 3px onto 1px.
+	# Content margins move with the face so the label stays centred on it.
+	var face := func(bg: Color, lift: int, shift: int, edge := INK) -> StyleBox:
+		var sb := pad(box(bg, radius, 2, edge, lift, shift), z[1], z[2])
+		sb.content_margin_top = z[2] + shift
+		sb.content_margin_bottom = z[2] - shift
+		return sb
+	var normal: StyleBox = face.call(c[0], 4, 0)
+	var hover: StyleBox = face.call(c[0], 6, -2)
+	var pressed: StyleBox = face.call(c[0], 1, 3)
+	# disabled: the web's opacity 0.55 with the colour washed out (saturate 0.2)
+	var washed: Color = c[0].lerp(Color(c[0].get_luminance(), c[0].get_luminance(), c[0].get_luminance()), 0.8)
+	var disabled: StyleBox = face.call(Color(washed, 0.55), 4, 0, Color(INK, 0.55))
+	(disabled as StyleBoxFlat).bg_color = washed.lerp(PAPER, 0.45)
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", hover)
 	b.add_theme_stylebox_override("pressed", pressed)
@@ -213,7 +222,7 @@ static func button(text: String, kind := "card", size := "md", icon_name := "") 
 	b.add_theme_font_size_override("font_size", z[0])
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(state, c[1])
-	b.add_theme_color_override("font_disabled_color", Color(c[1], 0.6))
+	b.add_theme_color_override("font_disabled_color", Color(c[1], 0.55))
 	if icon_name:
 		# The icon sits beside the label and the pair stays centred, like the web's inline icons.
 		# Godot would pin a Button icon to the edge, so it is drawn here instead.
@@ -242,6 +251,69 @@ static func button(text: String, kind := "card", size := "md", icon_name := "") 
 			var col: Color = c[1] if not b.disabled else Color(c[1], 0.6)
 			b.draw_texture_rect(tex, Rect2(ix, cy - iw / 2.0, iw, iw), false, col))
 	return b
+
+
+## Chrome rounds a font's ascent and descent to whole pixels; Godot rounds both up, which leaves
+## small caps text sitting up to a pixel high in its pill or button. This wraps every Label's and
+## Button's font in a variation that trims the extra pixel, so text centres like the web's.
+## (Hooked to node_added by main; the wrapper follows UI-font changes through its base font.)
+static var _metric_fixes := {}
+static var _metric_sources := {}  ## copy -> the variation it copies (to follow UI-font changes)
+static var _metric_watch := false
+
+
+static func fix_text_metrics(n: Variant) -> void:
+	if not is_instance_valid(n) or not (n is Label or n is Button) or not n.is_inside_tree():
+		return
+	var c := n as Control
+	var f := c.get_theme_font("font")
+	var size := c.get_theme_font_size("font_size")
+	if f == null or size <= 0 or f.has_meta("metric_fix"):
+		return
+	var key := "%d/%d" % [f.get_instance_id(), size]
+	if not _metric_fixes.has(key):
+		var up := roundi(f.get_ascent(1000) * size / 1000.0) - int(f.get_ascent(size))
+		var down := roundi(f.get_descent(1000) * size / 1000.0) - int(f.get_descent(size))
+		if up == 0 and down == 0:
+			_metric_fixes[key] = null
+		else:
+			# a copy, not a wrapper: a variation of a variation loses its weight, width and spacing
+			var v: FontVariation
+			if f is FontVariation:
+				v = f.duplicate()
+				_metric_sources[v] = f
+				if not _metric_watch:
+					_metric_watch = true
+					Look.bus().ui_font_changed.connect(func():
+						for copy in _metric_sources:
+							copy.base_font = _metric_sources[copy].base_font
+							copy.variation_opentype = _metric_sources[copy].variation_opentype)
+			else:
+				v = FontVariation.new()
+				v.base_font = f
+			v.spacing_top += up
+			v.spacing_bottom += down
+			v.set_meta("metric_fix", true)
+			_metric_fixes[key] = v
+	if _metric_fixes[key]:
+		c.add_theme_font_override("font", _metric_fixes[key])
+
+
+## Moves a button's child (laid out by hand, not by content margins) with the face as it rises on
+## hover and sinks when pressed, like the web's translateY on .btn.
+static func ride_face(b: BaseButton, child: Control) -> void:
+	var base := [child.offset_top, child.offset_bottom]
+	b.draw.connect(func():
+		var d := 0.0
+		if not b.disabled:
+			match b.get_draw_mode():
+				BaseButton.DRAW_HOVER:
+					d = -2.0
+				BaseButton.DRAW_PRESSED, BaseButton.DRAW_HOVER_PRESSED:
+					d = 3.0
+		if child.offset_top != base[0] + d:
+			child.offset_top = base[0] + d
+			child.offset_bottom = base[1] + d)
 
 
 ## A square icon button on the felt (.icon-btn). On paper, pass on_paper = true.
@@ -299,8 +371,28 @@ static func avatar(p: Dictionary, size := 40) -> Control:
 	c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	c.add_theme_stylebox_override("panel", box(avatar_color(p.get("avatar", 0)), size / 2, 2, INK))
-	var photo := Api.photo_url(p.get("photo"))
-	if photo != "" and not p.get("isBot", false):
+	if p.get("isBot", false):
+		var ic := TextureRect.new()
+		ic.texture = icon("bot")
+		ic.modulate = INK
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+		var m := size * 0.19  # the web's svg is 62% of the circle
+		ic.offset_left = m
+		ic.offset_top = m
+		ic.offset_right = -m
+		ic.offset_bottom = -m
+		c.add_child(ic)
+		return c
+	# the web's .avatar: ink initials, 900 weight, 80% width, 0.42 of the size
+	var l := label(initials(str(p.get("name", "?"))).to_upper(), int(size * 0.42), 900, INK, 80)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.add_child(l)
+	var photo: String = Api.photo_url(p.get("photo"))
+	if photo != "":
 		var pic := TextureRect.new()
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
@@ -311,31 +403,11 @@ static func avatar(p: Dictionary, size := 40) -> Control:
 		pic.offset_bottom = -2
 		pic.material = _round_material()
 		c.add_child(pic)
+		# (may call back at once when the photo is cached, so the initials exist by now)
 		Api.image(photo, func(tex: Texture2D):
 			if is_instance_valid(pic) and tex:
 				pic.texture = tex
-				for ch in c.get_children():
-					if ch is Label:
-						ch.visible = false)
-	if p.get("isBot", false):
-		var ic := TextureRect.new()
-		ic.texture = icon("bot")
-		ic.modulate = INK
-		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
-		var m := size * 0.2
-		ic.offset_left = m
-		ic.offset_top = m
-		ic.offset_right = -m
-		ic.offset_bottom = -m
-		c.add_child(ic)
-	else:
-		var l := label(initials(str(p.get("name", "?"))), int(size * 0.36), 850, INK if int(p.get("avatar", 0)) in [1, 11] else CARD, 85)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		l.set_anchors_preset(Control.PRESET_FULL_RECT)
-		c.add_child(l)
+				l.visible = false)
 	return c
 
 
