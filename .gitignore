@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# scratch git worktrees used by Claude Code helpers
+.claude/worktrees/
