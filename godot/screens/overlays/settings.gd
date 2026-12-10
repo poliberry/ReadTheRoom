@@ -74,7 +74,7 @@ func _audio() -> void:
 		_volume("Master volume", "volume"),
 		_volume("Music", "musicVolume"),
 		Kit.row("Music style", "Shuffle picks a different one each game", _seg("musicStyle", [["chill", "Chill"], ["pop", "Pop"], ["edm", "EDM"], ["shuffle", "Shuffle"]])),
-		Kit.row("Room YouTube music", "In private rooms, play the YouTube playlist the host picked instead", _switch("roomMusic")),
+		Kit.row("Room music", "In private rooms, play the music pack the host picked instead", _switch("roomMusic")),
 		_volume("Effects", "sfxVolume"),
 		Kit.row("Menu sounds", "Clicks and blips when you use buttons and menus", _switch("uiSounds")),
 		Kit.row("Mute all sound", "", _switch("muted")),

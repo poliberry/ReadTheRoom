@@ -212,20 +212,16 @@ func _new_pack() -> void:
 	Nav.show_modal(m)
 
 
-## The web's <NewSoundPack>: kind, where the tracks come from, name, description, public.
+## The web's <NewSoundPack>, for packs of files: kind, name, description, public.
 class NewSoundPack extends "res://screens/overlays/overlay_modal.gd":
 	signal created(pack: Dictionary)
 
 	var kind := "music"
-	var source := "files"
 	var can_upload: Variant = null
 	var _kind_hint: Label
-	var _source_row: Control
-	var _no_uploads: Control
+	var _no_uploads: Label
 	var _name: LineEdit
 	var _desc: LineEdit
-	var _yt_field: Control
-	var _yt: LineEdit
 	var _public: Switch
 	var _err: Label
 	var _go: Button
@@ -241,23 +237,13 @@ class NewSoundPack extends "res://screens/overlays/overlay_modal.gd":
 		var kind_row := UI.setting_row("Kind", "Plays as the music in private rooms you host", kinds)
 		_kind_hint = kind_row.get_child(0).get_child(1)
 		body.add_child(kind_row)
-		var sources := Seg.new([["files", "My files"], ["youtube", "YouTube"]], "files")
-		sources.changed.connect(func(v: String):
-			source = v
-			_update())
-		_source_row = UI.setting_row("Tracks from", "", sources)
-		body.add_child(_source_row)
-		_no_uploads = SoundUI.note("Uploads aren't set up on this server yet, so soundboard packs can't take clips.")
+		_no_uploads = SoundUI.note("")
 		body.add_child(_no_uploads)
 		_name = PackUI.paper_input("Road trip bangers", "", 60)
 		_name.text_changed.connect(func(_t): _update())
 		body.add_child(UI.field("Name", _name))
 		_desc = PackUI.paper_input("What's in it?", "", 240)
 		body.add_child(UI.field("Description", _desc))
-		_yt = PackUI.paper_input("youtube.com/playlist?list=…", "", 300)
-		_yt.text_changed.connect(func(_t): _update())
-		_yt_field = UI.field("YouTube playlist or video link", _yt)
-		body.add_child(_yt_field)
 		_public = Switch.new(false)
 		body.add_child(UI.setting_row("Public", "Anyone can find and use it. Only share sounds you have the right to share", _public))
 		_err = SoundUI.note("", true)
@@ -282,18 +268,14 @@ class NewSoundPack extends "res://screens/overlays/overlay_modal.gd":
 		if is_inside_tree():
 			_update()
 
-	func _youtube() -> bool:
-		return kind == "music" and (source == "youtube" or can_upload == false)
-
 	func _update() -> void:
 		_kind_hint.text = "Plays as the music in private rooms you host" if kind == "music" else "Clips anyone at the table can play for Card Points"
-		_source_row.visible = kind == "music" and can_upload != false
-		_no_uploads.visible = kind == "board" and can_upload == false
+		_no_uploads.text = "Uploads aren't set up on this server yet, so %s." % ["music packs can't take tracks" if kind == "music" else "soundboard packs can't take clips"]
+		_no_uploads.visible = can_upload == false
 		_name.placeholder_text = "Road trip bangers" if kind == "music" else "Office classics"
-		_yt_field.visible = _youtube()
 		_err.visible = _err.text != ""
-		_go.text = ("Creating…" if _busy else "Create" if _youtube() else "Create and add sounds").to_upper()
-		_go.disabled = _busy or _name.text.strip_edges() == "" or (_youtube() and _yt.text.strip_edges() == "")
+		_go.text = ("Creating…" if _busy else "Create" if can_upload == false else "Create and add sounds").to_upper()
+		_go.disabled = _busy or _name.text.strip_edges() == ""
 
 	func _create() -> void:
 		if _go.disabled:
@@ -301,10 +283,7 @@ class NewSoundPack extends "res://screens/overlays/overlay_modal.gd":
 		_busy = true
 		_err.text = ""
 		_update()
-		var body_data := {"kind": kind, "name": _name.text, "description": _desc.text, "isPublic": _public.on}
-		if _youtube():
-			body_data.youtube = _yt.text
-		var r := await SoundPacks.create(body_data)
+		var r := await SoundPacks.create({"kind": kind, "name": _name.text, "description": _desc.text, "isPublic": _public.on})
 		if not is_inside_tree():
 			return
 		_busy = false
