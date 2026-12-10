@@ -1,0 +1,1458 @@
+{
+  "id": "base",
+  "name": "Read The Room: Base Pack",
+  "description": "The original deck: awkward, crude, absurd, and absolutely not safe for your in-laws.",
+  "prompts": [
+    {
+      "text": "My therapist says _ is a valid coping mechanism.",
+      "pick": 1
+    },
+    {
+      "text": "The wedding was going great until the best man brought up _.",
+      "pick": 1
+    },
+    {
+      "text": "Nothing ruins a first date faster than _.",
+      "pick": 1
+    },
+    {
+      "text": "I didn't choose _. It chose me.",
+      "pick": 1
+    },
+    {
+      "text": "New from the makers of every dating app: a dating app for _.",
+      "pick": 1
+    },
+    {
+      "text": "Grandpa's last words were \"Never trust _.\"",
+      "pick": 1
+    },
+    {
+      "text": "The HOA just sent a strongly worded letter about _.",
+      "pick": 1
+    },
+    {
+      "text": "What's really in the gas station hot dog?",
+      "pick": 1
+    },
+    {
+      "text": "Tonight, on a very special episode of a true crime docuseries: _.",
+      "pick": 1
+    },
+    {
+      "text": "My love language is _.",
+      "pick": 1
+    },
+    {
+      "text": "I'm not saying it was aliens, but it was definitely _.",
+      "pick": 1
+    },
+    {
+      "text": "Scientists have finally discovered a cure for hangovers: _.",
+      "pick": 1
+    },
+    {
+      "text": "Step one: _. Step two: _. Step three: witness protection.",
+      "pick": 2
+    },
+    {
+      "text": "What did I find wedged between the couch cushions?",
+      "pick": 1
+    },
+    {
+      "text": "Somehow the group chat has been arguing about _ for three straight days.",
+      "pick": 1
+    },
+    {
+      "text": "My rideshare driver would not stop talking about _.",
+      "pick": 1
+    },
+    {
+      "text": "Mom, I need you to sit down. I'm in love with _.",
+      "pick": 1
+    },
+    {
+      "text": "Coming this summer to theaters: a gritty reboot of _.",
+      "pick": 1
+    },
+    {
+      "text": "What's the real reason I got banned from the waterpark?",
+      "pick": 1
+    },
+    {
+      "text": "The fortune cookie said \"Beware of _.\"",
+      "pick": 1
+    },
+    {
+      "text": "Honestly, the best part of my divorce was _.",
+      "pick": 1
+    },
+    {
+      "text": "The self-checkout machine flagged me for _.",
+      "pick": 1
+    },
+    {
+      "text": "Hot take: _ is just _ for people with money.",
+      "pick": 2
+    },
+    {
+      "text": "My spirit animal is _.",
+      "pick": 1
+    },
+    {
+      "text": "You haven't truly lived until you've experienced _ at 3 a.m.",
+      "pick": 1
+    },
+    {
+      "text": "What would I lose in a house fire and secretly be relieved about?",
+      "pick": 1
+    },
+    {
+      "text": "In my defense, _ seemed like a good idea at the time.",
+      "pick": 1
+    },
+    {
+      "text": "The airline lost my luggage, but they gave me _ as compensation.",
+      "pick": 1
+    },
+    {
+      "text": "My professional headline: \"Passionate about _.\"",
+      "pick": 1
+    },
+    {
+      "text": "The true meaning of the holidays is _.",
+      "pick": 1
+    },
+    {
+      "text": "Doctors hate this one weird trick: _.",
+      "pick": 1
+    },
+    {
+      "text": "_ is my Roman Empire.",
+      "pick": 1
+    },
+    {
+      "text": "Welcome to the support group for people recovering from _.",
+      "pick": 1
+    },
+    {
+      "text": "Of course I'm a good kisser. I learned from _.",
+      "pick": 1
+    },
+    {
+      "text": "Sorry I'm late. I got stuck in _.",
+      "pick": 1
+    },
+    {
+      "text": "Every family has that one cousin who's really into _.",
+      "pick": 1
+    },
+    {
+      "text": "What should never, ever be said during sex?",
+      "pick": 1
+    },
+    {
+      "text": "Tonight's mystery casserole is mostly _.",
+      "pick": 1
+    },
+    {
+      "text": "I knew it was over when I found _ in his glovebox.",
+      "pick": 1
+    },
+    {
+      "text": "My dating profile says I love hiking, but what I really love is _.",
+      "pick": 1
+    },
+    {
+      "text": "Breaking news: Florida man arrested for _.",
+      "pick": 1
+    },
+    {
+      "text": "What's our safe word?",
+      "pick": 1
+    },
+    {
+      "text": "My ex and I still share custody of _.",
+      "pick": 1
+    },
+    {
+      "text": "The new smartphone's killer feature is _.",
+      "pick": 1
+    },
+    {
+      "text": "My yoga instructor keeps telling me to breathe into _.",
+      "pick": 1
+    },
+    {
+      "text": "If you think _ is bad, wait until you meet _.",
+      "pick": 2
+    },
+    {
+      "text": "Introducing the newest Olympic sport: _.",
+      "pick": 1
+    },
+    {
+      "text": "The museum's newest exhibit: 400 Years of _.",
+      "pick": 1
+    },
+    {
+      "text": "The influencer posted a tearful apology video for _.",
+      "pick": 1
+    },
+    {
+      "text": "What did the bartender cut me off for?",
+      "pick": 1
+    },
+    {
+      "text": "I've been banned from three different all-you-can-eat buffets for _.",
+      "pick": 1
+    },
+    {
+      "text": "My parents' marriage is held together by _ and _.",
+      "pick": 2
+    },
+    {
+      "text": "After the high school reunion, all anyone could talk about was _.",
+      "pick": 1
+    },
+    {
+      "text": "What's that stain on the ceiling?",
+      "pick": 1
+    },
+    {
+      "text": "The sequel nobody asked for: _ 2: Return of _.",
+      "pick": 2
+    },
+    {
+      "text": "Heaven turned out to be just _, forever.",
+      "pick": 1
+    },
+    {
+      "text": "My horoscope says this week I should avoid _.",
+      "pick": 1
+    },
+    {
+      "text": "What really killed the dinosaurs?",
+      "pick": 1
+    },
+    {
+      "text": "Ladies and gentlemen, please welcome to the stage: _!",
+      "pick": 1
+    },
+    {
+      "text": "My bucket list is just _, over and over again.",
+      "pick": 1
+    },
+    {
+      "text": "The detective found _ at the scene of the crime.",
+      "pick": 1
+    },
+    {
+      "text": "Mom's book club is actually just _ with wine.",
+      "pick": 1
+    },
+    {
+      "text": "My intrusive thoughts are 90% _.",
+      "pick": 1
+    },
+    {
+      "text": "What's the one thing you should never bring to a baby shower?",
+      "pick": 1
+    },
+    {
+      "text": "My blood alcohol content is currently mostly _.",
+      "pick": 1
+    },
+    {
+      "text": "What fell out of my pocket during the job interview?",
+      "pick": 1
+    },
+    {
+      "text": "Behold! The ancient prophecy foretold of _.",
+      "pick": 1
+    },
+    {
+      "text": "The first rule of my book club: nobody talks about _.",
+      "pick": 1
+    },
+    {
+      "text": "Here lies Gary. Taken from us too soon by _.",
+      "pick": 1
+    },
+    {
+      "text": "Dear diary, today I discovered _.",
+      "pick": 1
+    },
+    {
+      "text": "This month's top bedroom tip from a magazine at the dentist's office: _.",
+      "pick": 1
+    },
+    {
+      "text": "_ is the reason I have trust issues.",
+      "pick": 1
+    },
+    {
+      "text": "I won the lottery and immediately blew it all on _.",
+      "pick": 1
+    },
+    {
+      "text": "What am I giving up for Lent this year?",
+      "pick": 1
+    },
+    {
+      "text": "My plus-one to the wedding is _.",
+      "pick": 1
+    },
+    {
+      "text": "What's the secret ingredient in Grandma's meatballs?",
+      "pick": 1
+    },
+    {
+      "text": "The cult's recruitment pamphlet promises _.",
+      "pick": 1
+    },
+    {
+      "text": "_ walks into a bar with _. The bartender says, \"Not you two again.\"",
+      "pick": 2
+    },
+    {
+      "text": "What gets me through the work week?",
+      "pick": 1
+    },
+    {
+      "text": "I would rather relive _ than sit through _ ever again.",
+      "pick": 2
+    },
+    {
+      "text": "On the eighth day, God looked around and invented _.",
+      "pick": 1
+    },
+    {
+      "text": "The hottest new diet: nothing but _.",
+      "pick": 1
+    },
+    {
+      "text": "What will future archaeologists assume was sacred to us?",
+      "pick": 1
+    },
+    {
+      "text": "My TED-style talk is titled \"_: A Love Story.\"",
+      "pick": 1
+    },
+    {
+      "text": "What's keeping the neighbors up at night?",
+      "pick": 1
+    },
+    {
+      "text": "The jury deliberated for six hours over _.",
+      "pick": 1
+    },
+    {
+      "text": "Dating app bio: \"Looking for someone who isn't afraid of _.\"",
+      "pick": 1
+    },
+    {
+      "text": "The genie granted my wish, but there was a catch: _.",
+      "pick": 1
+    },
+    {
+      "text": "At mixology class I learned to make a cocktail out of _ and _.",
+      "pick": 2
+    },
+    {
+      "text": "The real reason Santa stopped visiting our house was _.",
+      "pick": 1
+    },
+    {
+      "text": "After years of searching, I finally discovered my kink: _.",
+      "pick": 1
+    },
+    {
+      "text": "Is it cheating if it's with _?",
+      "pick": 1
+    },
+    {
+      "text": "Deep inside every one of us lies _.",
+      "pick": 1
+    },
+    {
+      "text": "The camping trip was completely ruined by _.",
+      "pick": 1
+    },
+    {
+      "text": "The haunted house's scariest room features _.",
+      "pick": 1
+    },
+    {
+      "text": "On my deathbed, I'll regret never trying _.",
+      "pick": 1
+    },
+    {
+      "text": "The bachelorette party theme is _.",
+      "pick": 1
+    },
+    {
+      "text": "Sir, this is a drive-thru. Please stop talking about _.",
+      "pick": 1
+    },
+    {
+      "text": "My psychic says I'll die surrounded by _.",
+      "pick": 1
+    },
+    {
+      "text": "Pitch me a reality show: _ meets _.",
+      "pick": 2
+    },
+    {
+      "text": "This scented candle is called \"_.\"",
+      "pick": 1
+    },
+    {
+      "text": "What is the dog silently judging me for?",
+      "pick": 1
+    },
+    {
+      "text": "Nothing says \"I love you\" quite like _.",
+      "pick": 1
+    },
+    {
+      "text": "Everything was fine until somebody put _ in the hot tub.",
+      "pick": 1
+    },
+    {
+      "text": "My last two brain cells are fighting over _ and _.",
+      "pick": 2
+    },
+    {
+      "text": "It's not a phase, Mom. It's _.",
+      "pick": 1
+    },
+    {
+      "text": "The royal family's newest scandal involves _.",
+      "pick": 1
+    },
+    {
+      "text": "What's the dirtiest thing that has ever happened in a furniture showroom?",
+      "pick": 1
+    },
+    {
+      "text": "I'm writing a self-help book called \"Fixing Your Life With _.\"",
+      "pick": 1
+    },
+    {
+      "text": "Just once, I'd like to get through Thanksgiving without _.",
+      "pick": 1
+    },
+    {
+      "text": "Pitch a buddy-cop movie starring these two.",
+      "pick": 2
+    },
+    {
+      "text": "These two are now your emergency contacts.",
+      "pick": 2
+    },
+    {
+      "text": "Combine these two. That's dinner tonight.",
+      "pick": 2
+    },
+    {
+      "text": "_ + _ = a guaranteed trip to urgent care.",
+      "pick": 2
+    },
+    {
+      "text": "My memoir: \"_, _, and Other Mistakes.\"",
+      "pick": 2
+    },
+    {
+      "text": "_ is the new _.",
+      "pick": 2
+    },
+    {
+      "text": "First comes love, then comes _, then comes _ in a baby carriage.",
+      "pick": 2
+    },
+    {
+      "text": "What's in the back of that unmarked ice cream truck?",
+      "pick": 1
+    },
+    {
+      "text": "Somewhere in Ohio, a man is quietly building a shrine to _.",
+      "pick": 1
+    },
+    {
+      "text": "Officer, I can explain _.",
+      "pick": 1
+    },
+    {
+      "text": "The church potluck went sideways when someone brought _.",
+      "pick": 1
+    },
+    {
+      "text": "Today's forecast: cloudy, with a 90% chance of _.",
+      "pick": 1
+    },
+    {
+      "text": "What's the most reliable way to get out of jury duty?",
+      "pick": 1
+    },
+    {
+      "text": "The gender reveal party accidentally revealed _.",
+      "pick": 1
+    },
+    {
+      "text": "Never have I ever: _.",
+      "pick": 1
+    },
+    {
+      "text": "My adults-only subscription page is just pictures of _.",
+      "pick": 1
+    },
+    {
+      "text": "The orgy was going great until someone brought up _.",
+      "pick": 1
+    },
+    {
+      "text": "I'm the one who puts the \"fun\" in _.",
+      "pick": 1
+    },
+    {
+      "text": "What did I accidentally say into the hot mic?",
+      "pick": 1
+    },
+    {
+      "text": "My last relationship was basically a three-year hostage situation with _.",
+      "pick": 1
+    },
+    {
+      "text": "Why is there a lawyer at my door?",
+      "pick": 1
+    },
+    {
+      "text": "Real talk: _ got me through my twenties.",
+      "pick": 1
+    },
+    {
+      "text": "The wizard offered me eternal life in exchange for _.",
+      "pick": 1
+    },
+    {
+      "text": "What does my neighbor do in his garage at 4 a.m.?",
+      "pick": 1
+    },
+    {
+      "text": "I'm not crying. It's just _ in my eye.",
+      "pick": 1
+    },
+    {
+      "text": "I came for _, but I stayed for _.",
+      "pick": 2
+    },
+    {
+      "text": "Breaking news: _ has officially filed for divorce from _.",
+      "pick": 2
+    },
+    {
+      "text": "Tonight's main event: _ versus _, no holds barred.",
+      "pick": 2
+    },
+    {
+      "text": "Write the world's worst wedding vows using these two.",
+      "pick": 2
+    },
+    {
+      "text": "My dirty little secret is _.",
+      "pick": 1
+    },
+    {
+      "text": "What's the real reason I was in the shower for 45 minutes?",
+      "pick": 1
+    },
+    {
+      "text": "Gross! Who left _ in the hotel ice machine?",
+      "pick": 1
+    },
+    {
+      "text": "What am I hiding in my sock drawer?",
+      "pick": 1
+    },
+    {
+      "text": "Mom, please stop telling people about _.",
+      "pick": 1
+    },
+    {
+      "text": "The cruise ship's adults-only deck features _.",
+      "pick": 1
+    },
+    {
+      "text": "My doctor took one look and sighed, \"Oh no, not _ again.\"",
+      "pick": 1
+    },
+    {
+      "text": "Uncle Ron got kicked out of the nudist colony for _.",
+      "pick": 1
+    },
+    {
+      "text": "What made the marriage counselor quit?",
+      "pick": 1
+    },
+    {
+      "text": "The smell in my apartment is 40% feet and 60% _.",
+      "pick": 1
+    },
+    {
+      "text": "The neighborhood watch has reported several sightings of _.",
+      "pick": 1
+    },
+    {
+      "text": "What's the most disgusting thing in the hotel minibar?",
+      "pick": 1
+    },
+    {
+      "text": "I can't believe I got a boner from _.",
+      "pick": 1
+    },
+    {
+      "text": "Live from the hot tub, it's _!",
+      "pick": 1
+    },
+    {
+      "text": "That's not a birthmark, that's _.",
+      "pick": 1
+    },
+    {
+      "text": "Now appearing at the adults-only circus: _!",
+      "pick": 1
+    },
+    {
+      "text": "My cheap tattoo was supposed to be a rose, but it looks like _.",
+      "pick": 1
+    },
+    {
+      "text": "Tonight on late-night public-access TV: _.",
+      "pick": 1
+    },
+    {
+      "text": "What's in the gym's lost and found that nobody will ever claim?",
+      "pick": 1
+    },
+    {
+      "text": "I got kicked off the plane for _.",
+      "pick": 1
+    },
+    {
+      "text": "Excuse me, sir, that's not a pool noodle. That's _.",
+      "pick": 1
+    },
+    {
+      "text": "My doctor says I'm in great shape, except for _.",
+      "pick": 1
+    },
+    {
+      "text": "The retirement home's bingo grand prize: _.",
+      "pick": 1
+    },
+    {
+      "text": "Nobody warned me marriage would involve so much _.",
+      "pick": 1
+    },
+    {
+      "text": "The three stages of a bachelor party: drinking, crying, and _.",
+      "pick": 1
+    },
+    {
+      "text": "Grandma's dying wish was to finally experience _.",
+      "pick": 1
+    },
+    {
+      "text": "The X-ray technician gasped when she saw _.",
+      "pick": 1
+    },
+    {
+      "text": "Spa day! First a seaweed wrap, then _.",
+      "pick": 1
+    },
+    {
+      "text": "The real reason the public pool is closed today: _.",
+      "pick": 1
+    },
+    {
+      "text": "Why is the hotel housekeeper crying?",
+      "pick": 1
+    },
+    {
+      "text": "The sexiest thing about me is definitely _.",
+      "pick": 1
+    },
+    {
+      "text": "This year's resolution: more sex, less _.",
+      "pick": 1
+    },
+    {
+      "text": "What did airport security pull out of my carry-on?",
+      "pick": 1
+    },
+    {
+      "text": "Things you should never do in a hot yoga class: _.",
+      "pick": 1
+    },
+    {
+      "text": "What's that lump in my pants?",
+      "pick": 1
+    },
+    {
+      "text": "My genie wishes: _, _, and unlimited lube.",
+      "pick": 2
+    },
+    {
+      "text": "Nothing says romance like _ followed by _.",
+      "pick": 2
+    },
+    {
+      "text": "My tombstone: \"Here lies someone who loved _ and feared _.\"",
+      "pick": 2
+    },
+    {
+      "text": "I'm not proud of _, but I'm even less proud of _.",
+      "pick": 2
+    },
+    {
+      "text": "The health inspector shut down the strip club over _ and _.",
+      "pick": 2
+    }
+  ],
+  "responses": [
+    "A suspiciously moist sandwich.",
+    "My dad's LinkedIn posts.",
+    "A fart that lasts a full minute.",
+    "An unexplained rash.",
+    "Sweatpants with a hole in the crotch.",
+    "A toe that has seen things.",
+    "Belly button lint.",
+    "Back sweat.",
+    "The cheese I left in the car.",
+    "A lukewarm bidet.",
+    "Shower beer.",
+    "Accidentally sexting Grandma.",
+    "Moaning during a massage.",
+    "A bikini wax gone horribly wrong.",
+    "Morning breath.",
+    "An unsolicited foot pic.",
+    "Swamp ass.",
+    "Crop-dusting a funeral.",
+    "A colonoscopy with a live studio audience.",
+    "Nipple chafing.",
+    "A boner at the worst possible moment.",
+    "Sexy pirates.",
+    "Dirty talk in Pig Latin.",
+    "A sex swing installed by a contractor named Doug.",
+    "Handcuffs with no key.",
+    "A safe word nobody can pronounce.",
+    "Edible underwear that expired in 2009.",
+    "The walk of shame.",
+    "A one-night stand that won't leave.",
+    "Sexting with autocorrect on.",
+    "A body pillow named Steve.",
+    "Getting naked at the wrong party.",
+    "An extremely confident Speedo.",
+    "Thong tan lines.",
+    "Lingerie made of beef jerky.",
+    "A sex toy shaped like Ohio.",
+    "A threesome with my accountant and her regrets.",
+    "Butt stuff.",
+    "The sex noises from the apartment upstairs.",
+    "A tasteful nude oil painting of Dad.",
+    "Kissing with way too much tongue.",
+    "A hickey in a place I have to explain.",
+    "Getting frisky in a dressing room.",
+    "Mommy issues.",
+    "Daddy issues.",
+    "A back so hairy it needs a groomer.",
+    "Toenail clippings in the carpet.",
+    "A burp that tastes like yesterday.",
+    "Cleaning out a CPAP machine.",
+    "Peeing in the pool and owning it.",
+    "A sneeze-fart combo.",
+    "Earwax with a personality.",
+    "Diarrhea on a road trip.",
+    "A gas station bathroom with no lock.",
+    "The last square of toilet paper.",
+    "Spray tan streaks.",
+    "A pube on the soap.",
+    "A booty call who brought a sleeping bag.",
+    "Getting caught in the act by a robot vacuum.",
+    "Bodily fluids of unknown origin.",
+    "Replying-all with a nude.",
+    "Waving back at someone who wasn't waving at me.",
+    "Saying \"you too\" when the waiter says \"enjoy your meal.\"",
+    "Forgetting someone's name mid-hug.",
+    "Overhearing my own nickname.",
+    "My aunt's unfiltered comment section.",
+    "The silence after a bad joke.",
+    "Accidentally liking my ex's photo from 2014.",
+    "Making eye contact through the bathroom stall gap.",
+    "A handshake that becomes a hug that becomes a mistake.",
+    "Calling my teacher \"Mom.\"",
+    "Laughing uncontrollably at a funeral.",
+    "Congratulating a woman who isn't pregnant.",
+    "Splitting the check down to the penny.",
+    "Being left on read.",
+    "Three dots that never become a message.",
+    "Forgetting to mute on a video call.",
+    "A voicemail from an unknown number.",
+    "A small-talk emergency.",
+    "Running into my therapist at a bar.",
+    "My roommate's sourdough starter, Brenda.",
+    "Sharing a hotel bed with a coworker.",
+    "Bumping into my ex at the STD clinic.",
+    "Explaining crypto at Thanksgiving.",
+    "Walking in on my parents.",
+    "My parents' bedroom playlist.",
+    "The family group chat.",
+    "My uncle's conspiracy theories.",
+    "A gender reveal that started a wildfire.",
+    "A wedding toast that runs 40 minutes.",
+    "A cash bar at a wedding.",
+    "Being the only one who showed up in costume.",
+    "Holding the door for someone way too far away.",
+    "Pretending to text so I don't have to talk to anyone.",
+    "Hiding in the bathroom at my own party.",
+    "Hugging someone who went for a handshake.",
+    "A raccoon with a law degree.",
+    "Seventeen pigeons in a trench coat.",
+    "An emotional support iguana.",
+    "A haunted slow cooker.",
+    "A Victorian ghost who just wants the Wi-Fi password.",
+    "A sentient lasagna.",
+    "A goose with a personal vendetta.",
+    "A unicorn with crippling debt.",
+    "Wizard tax fraud.",
+    "A pirate ship crewed entirely by golden retrievers.",
+    "A possum in a tuxedo.",
+    "Medieval dentistry.",
+    "A llama that knows too much.",
+    "Squirrels with nunchucks.",
+    "Ninety-nine pounds of cottage cheese.",
+    "A swimming pool full of lime Jell-O.",
+    "A blimp shaped like my mother-in-law.",
+    "An unlicensed hot air balloon.",
+    "Santa's elves going on strike.",
+    "A cursed snow globe.",
+    "A bear that learned how to open car doors.",
+    "A seagull that stole my identity.",
+    "A vampire with a gluten intolerance.",
+    "A mermaid with strong opinions about tuna.",
+    "Bigfoot's tasteful boudoir photos.",
+    "The Loch Ness Monster's dating profile.",
+    "A mime having a nervous breakdown.",
+    "A clown car full of divorce lawyers.",
+    "An interpretive dance about taxes.",
+    "An opera about flat-pack furniture.",
+    "A support group for retired mall Santas.",
+    "A horse wearing pants.",
+    "A hamster with a gambling problem.",
+    "Garden gnomes with a dark secret.",
+    "The world's largest ball of human hair.",
+    "A trebuchet.",
+    "A wizard who only knows one spell, and it's \"moist.\"",
+    "A cowboy who's terrified of horses.",
+    "A dolphin who's done hard time.",
+    "Haunted dentures.",
+    "A volcano with stage fright.",
+    "Sixty feet of bubble wrap.",
+    "An inflatable tube man having an existential crisis.",
+    "Mutant zucchini from the neighbor's garden.",
+    "An angry swan.",
+    "A bee in a tiny cowboy hat.",
+    "A crab that just wants a hug.",
+    "An octopus with eight different opinions.",
+    "A hedge maze with no exit.",
+    "A dragon hoarding expired coupons.",
+    "A ventriloquist dummy doing stand-up.",
+    "A trampoline in a china shop.",
+    "An escape room with no clues.",
+    "A moose in the hot tub.",
+    "A sloth on espresso.",
+    "Gas station sushi.",
+    "A bucket of ranch dressing.",
+    "Cold pizza and colder regrets.",
+    "A charcuterie board made of crimes.",
+    "Spray cheese straight into the mouth.",
+    "A seven-layer dip with a mysterious eighth layer.",
+    "The free sample guy at the grocery store.",
+    "Hot dog water.",
+    "An entire rotisserie chicken eaten in the parking lot.",
+    "Boxed wine on a Tuesday.",
+    "A gallon of chocolate milk and poor decisions.",
+    "A kale smoothie that tastes like a lawn.",
+    "A butter sculpture of the governor.",
+    "Mom's infamous tuna casserole.",
+    "A hot sauce called \"Regret.\"",
+    "A deep-fried stick of butter.",
+    "A single, perfect nacho.",
+    "Lukewarm gas station coffee.",
+    "Funnel cake for breakfast.",
+    "Mystery meat on a stick.",
+    "Fermented shark.",
+    "Shame tacos at 2 a.m.",
+    "Unsupervised fondue.",
+    "Bottomless mimosas.",
+    "Shots of something blue.",
+    "Cinnamon whiskey and bad decisions.",
+    "Drinking pickle juice straight from the jar.",
+    "A sheet cake with my face on it.",
+    "A true crime podcast hosted by two wine moms.",
+    "Crypto bros.",
+    "An NFT of a sad monkey.",
+    "A contour so heavy it needs a permit.",
+    "Influencers in Bali.",
+    "An unboxing video with 40 million views.",
+    "A reality show villain.",
+    "A rose ceremony.",
+    "A viral dance at a funeral.",
+    "Getting ratioed.",
+    "A year-end playlist recap that's all breakup songs.",
+    "A ring light.",
+    "A boy band reunion tour.",
+    "A celebrity skincare line.",
+    "Main character energy.",
+    "The \"Are you still watching?\" screen.",
+    "Doomscrolling until sunrise.",
+    "Billionaires going to space.",
+    "A tech CEO's shirtless sauna podcast.",
+    "A life coach who's 23.",
+    "Essential oils.",
+    "A pyramid scheme that sells leggings.",
+    "Astrology bros.",
+    "An exercise bike used as a coat rack.",
+    "Cold plunges.",
+    "Manifesting.",
+    "A silent retreat.",
+    "A vision board.",
+    "Microdosing.",
+    "A juice cleanse.",
+    "Goat yoga.",
+    "A candle that smells like a celebrity's crotch.",
+    "A wine glass the size of a fishbowl.",
+    "Grandma's racy romance novels.",
+    "Grandpa's war stories that keep changing.",
+    "A dad joke so bad it should be illegal.",
+    "Dad's grill.",
+    "My cousin's MLM.",
+    "Still sitting at the kids' table at thirty-five.",
+    "My parents' new open marriage.",
+    "A minivan with a mysterious smell.",
+    "A garage full of Dad's \"projects.\"",
+    "Mom finding my vibrator.",
+    "Inheriting a timeshare.",
+    "Grandma's forwarded memes.",
+    "My brother's failed ska band.",
+    "A family reunion T-shirt.",
+    "A will that leaves everything to the cat.",
+    "An inheritance of 400 porcelain dolls.",
+    "Dad's sock-and-sandal combo.",
+    "The family dog's anxiety medication.",
+    "My sister's ex who still comes to Christmas.",
+    "Baby pictures at my wedding.",
+    "A hand-me-down mattress.",
+    "A Thanksgiving fistfight.",
+    "My mother-in-law's passive aggression.",
+    "Crippling student debt.",
+    "A 401(k) worth eleven dollars.",
+    "A credit score lower than my body temperature.",
+    "Splitting rent with five strangers.",
+    "Sharing a streaming password with an ex.",
+    "A landlord named Chad.",
+    "A check engine light I've ignored since 2019.",
+    "Doing my taxes drunk.",
+    "An IRS audit.",
+    "An $18 cocktail with a sprig of rosemary in it.",
+    "Overdraft fees.",
+    "Buying a boat on credit.",
+    "A tiny house with a big problem.",
+    "An emergency fund consisting of one gift card.",
+    "Selling feet pics to pay rent.",
+    "A side hustle that's mostly crime.",
+    "Couch surfing at thirty.",
+    "A \"vintage\" futon.",
+    "Adult braces.",
+    "Back pain from sleeping wrong.",
+    "A midlife crisis convertible.",
+    "Hair plugs.",
+    "A Botox party.",
+    "Needing reading glasses to find my reading glasses.",
+    "Knees that can predict the weather.",
+    "Going to bed at 8:45 p.m.",
+    "Senior citizen speed dating.",
+    "Grandpa's new girlfriend, Destiny.",
+    "Faking my own death.",
+    "A shallow grave in the backyard.",
+    "Witness protection.",
+    "An alibi with holes in it.",
+    "Tax evasion.",
+    "Arson, but make it cute.",
+    "Insurance fraud.",
+    "Something in the trunk that won't stop thumping.",
+    "A restraining order.",
+    "My second ankle monitor.",
+    "Light felonies.",
+    "Stealing from the self-checkout.",
+    "Prison tattoos.",
+    "A mugshot that went viral.",
+    "A burner phone.",
+    "Laundering money through a car wash.",
+    "A fight club in the church basement.",
+    "An exorcism on a budget.",
+    "Selling a kidney online.",
+    "Summoning a demon by accident.",
+    "A spirit board that only spells curse words.",
+    "A coffin with a cupholder.",
+    "Being buried with my phone.",
+    "Death by vending machine.",
+    "A funeral with an open bar.",
+    "Scattering ashes on a very windy day.",
+    "A will written on a napkin.",
+    "Plotting revenge against a goose.",
+    "A Ponzi scheme.",
+    "A cult with really great merch.",
+    "A cult leader with a ponytail.",
+    "A doomsday bunker full of beans.",
+    "Being haunted by my ex.",
+    "A ghost who's really bad at haunting.",
+    "A hostage negotiation at a yard sale.",
+    "Fighting a mall cop.",
+    "A bar fight over fantasy football.",
+    "Getting arrested at a theme park.",
+    "Public urination.",
+    "Streaking at a graduation.",
+    "Mooning a cop car.",
+    "Skinny-dipping in a public fountain.",
+    "Blacking out at a wine tasting.",
+    "Throwing up in a stranger's purse.",
+    "Tequila.",
+    "The fourth margarita.",
+    "A hangover with its own zip code.",
+    "Waking up in a different state.",
+    "A tattoo of my ex's name.",
+    "A lower back tattoo of a dolphin.",
+    "Drunk-dialing my old principal.",
+    "Karaoke at 2 a.m.",
+    "A pub crawl that ended in the ER.",
+    "A bachelor party in Vegas.",
+    "A strip club buffet.",
+    "A stripper named Lasagna.",
+    "A male stripper dressed as a fireman.",
+    "Dollar bills in the strangest places.",
+    "A loyalty card for the adult toy store.",
+    "A sex dungeon with really good lighting.",
+    "A tantric workshop at the community center.",
+    "Swingers who won't stop talking about it.",
+    "A nude beach full of retirees.",
+    "A clothing-optional cruise.",
+    "Couples therapy.",
+    "Marriage counseling at a pancake house.",
+    "An open relationship with my vape.",
+    "A vape that tastes like birthday cake.",
+    "Edibles at the family reunion.",
+    "Accidentally getting high at a PTA meeting.",
+    "A bong made from a pineapple.",
+    "Mushrooms and a nature documentary.",
+    "Wine o'clock.",
+    "Day drinking.",
+    "A beer bong at a baby shower.",
+    "Glitter that will never, ever leave.",
+    "A dramatic slow clap.",
+    "The Wi-Fi password.",
+    "A participation trophy.",
+    "Cargo shorts.",
+    "Rubber clogs with socks.",
+    "A fanny pack full of secrets.",
+    "A man bun.",
+    "Frosted tips.",
+    "A mullet with confidence.",
+    "Cologne applied with a fire hose.",
+    "Velcro shoes.",
+    "A tiny hat.",
+    "A popped collar.",
+    "A push-up bra full of snacks.",
+    "Light-up sneakers.",
+    "A guy who brings his guitar to parties.",
+    "A man who calls himself an \"alpha.\"",
+    "A woman who just finished a marathon and needs you to know.",
+    "Somebody's vacation slideshow.",
+    "A timeshare presentation.",
+    "A two-hour church service with no air conditioning.",
+    "A brunch that turned into an intervention.",
+    "A surprise party for someone who hates surprises.",
+    "Paying for a gym membership I've used twice.",
+    "The guy at the gym who grunts.",
+    "Leg day.",
+    "A protein shake that tastes like chalk and sadness.",
+    "A personal trainer named Thor.",
+    "A marathon I signed up for while drunk.",
+    "CrossFit people.",
+    "A man explaining my own job to me.",
+    "A tour guide who's clearly making it up.",
+    "A haunted Airbnb with a five-star rating.",
+    "The cleaning fee.",
+    "A hotel room with a mystery hair.",
+    "The continental breakfast.",
+    "A cruise ship norovirus outbreak.",
+    "A layover in a city I can't pronounce.",
+    "TSA finding my sex toy.",
+    "The middle seat.",
+    "The guy who claps when the plane lands.",
+    "A screaming baby in seat 14B.",
+    "A road trip with no bathroom stops.",
+    "Gas station sunglasses.",
+    "A souvenir shot glass collection.",
+    "A dog that eats socks.",
+    "A cat that knocks everything off the table.",
+    "An emotional support peacock.",
+    "A parrot that learned all my passwords.",
+    "A chihuahua with a Napoleon complex.",
+    "A ferret in my pants.",
+    "Bed bugs.",
+    "A raccoon living in the attic.",
+    "A cockroach that survived the nuke.",
+    "The neighbor's rooster.",
+    "Horny ducks.",
+    "Two dogs who just met.",
+    "A pregnant goldfish.",
+    "A hamster funeral.",
+    "Mansplaining.",
+    "Unsolicited life advice.",
+    "A guy named Kyle who's had four energy drinks.",
+    "My ex's new partner, who is annoyingly nice.",
+    "My high school bully, who's now a life coach.",
+    "The popular girl from high school, now selling essential oils.",
+    "A class reunion with name tags.",
+    "Peaking in high school.",
+    "A varsity jacket at forty.",
+    "A participation medal for adulthood.",
+    "Going viral for the wrong reason.",
+    "Being recognized from my worst moment online.",
+    "A comment section war.",
+    "An argument with a bot.",
+    "A screenshot I can never take back.",
+    "A sext sent to the family group chat.",
+    "My search history being read aloud at my funeral.",
+    "A phone with 1% battery.",
+    "A charger that only works at a certain angle.",
+    "Autocorrect turning \"duck\" into something worse.",
+    "A printer that senses fear.",
+    "A smart fridge that judges my choices.",
+    "A home assistant that's always listening.",
+    "A robot vacuum that drags dog poop everywhere.",
+    "A self-driving car with road rage.",
+    "A dating app algorithm that hates me.",
+    "A sex robot with a dead battery.",
+    "An AI girlfriend who left me.",
+    "A chatbot that's more emotionally available than my husband.",
+    "An existential crisis in the cereal aisle.",
+    "Turning thirty and crying in a Target parking lot.",
+    "A quarter-life crisis.",
+    "Moving back in with my parents.",
+    "My childhood bedroom, unchanged since 2006.",
+    "Emo poetry from eighth grade.",
+    "My first kiss with braces.",
+    "Prom night regrets.",
+    "A purity ring I lost in a hot tub.",
+    "A dorm room that smells like feet and ramen.",
+    "Ramen for the fourth night in a row.",
+    "Beer pong champions of 2011.",
+    "Frat boys in boat shoes.",
+    "Sorority girls screaming at a brunch.",
+    "A college degree I've never used.",
+    "Student loan payments until death.",
+    "A thesis about mayonnaise.",
+    "A professor who's clearly hungover.",
+    "A substitute teacher who's given up.",
+    "A spelling bee for adults.",
+    "A clown having a midlife crisis.",
+    "A bounce house full of drunk adults.",
+    "A piñata full of regret.",
+    "A ball pit at an adult daycare.",
+    "A wedding where the groom cries more than the bride.",
+    "An open bar and an open wound.",
+    "The father of the bride's breakdance routine.",
+    "A flash mob proposal.",
+    "A proposal at a ballpark that ended in a no.",
+    "An engagement ring inside a cake.",
+    "The garter toss.",
+    "A bridezilla.",
+    "A bridesmaid dress that looks like a shower curtain.",
+    "Elopement in a drive-thru chapel.",
+    "A prenup written in crayon.",
+    "The honeymoon suite at a highway motel.",
+    "A seven-year itch.",
+    "A sexless marriage and a really nice kitchen.",
+    "Separate bedrooms.",
+    "Divorce cake.",
+    "A custody battle over a ficus.",
+    "Alimony payments to a parrot.",
+    "A lawyer who advertises on bus benches.",
+    "Small claims court.",
+    "A courtroom sketch artist who's really trying.",
+    "Jury duty.",
+    "A judge who's clearly on edibles.",
+    "A courtroom outburst.",
+    "Pleading the Fifth.",
+    "An infomercial for a knife that cuts shoes.",
+    "A blender that could kill a man.",
+    "A late-night psychic hotline.",
+    "A 1-900 number.",
+    "A motivational speaker who lives in a van.",
+    "Sleeping in my car.",
+    "Old people who are better at sex than me.",
+    "Grandma's Botox.",
+    "Grandpa's dating app profile.",
+    "A walker with racing stripes.",
+    "A golf cart DUI.",
+    "A retirement community's swinger scene.",
+    "Bingo night that ends in a fistfight.",
+    "A church bake sale that's mostly edibles.",
+    "A hymn sung way off-key.",
+    "Vacation Bible School flashbacks.",
+    "A nun with a gambling problem.",
+    "Satan's LinkedIn.",
+    "An evil twin.",
+    "A doppelgänger who's doing better than me.",
+    "A clone with better skin.",
+    "My inner child, who needs a nap.",
+    "My outer adult, who also needs a nap.",
+    "A nap that accidentally lasts until Tuesday.",
+    "Insomnia and a laptop.",
+    "A sleep paralysis demon who wants to talk.",
+    "Lucid dreaming about my dentist.",
+    "A sex dream about my boss.",
+    "A recurring nightmare about algebra.",
+    "Showing up to the final exam naked.",
+    "A dentist who talks while his hands are in my mouth.",
+    "A gynecologist with cold hands.",
+    "A prostate exam from a guy with huge fingers.",
+    "Googling my symptoms at 2 a.m.",
+    "A hypochondriac with a stethoscope.",
+    "A urine sample in a juice bottle.",
+    "A doctor who's younger than my shoes.",
+    "A pharmacist who knows too much.",
+    "Viagra mixed up with vitamins.",
+    "Four-hour erections.",
+    "A pregnancy scare.",
+    "A vasectomy party.",
+    "Hemorrhoid cream.",
+    "A heating pad and a bottle of wine.",
+    "Period sex.",
+    "Sweaty thighs on a leather couch.",
+    "A crotch-level water stain.",
+    "Pants that rip during a squat.",
+    "A wedgie of biblical proportions.",
+    "Mooning a wedding photographer.",
+    "Wardrobe malfunctions.",
+    "Wearing a jumpsuit during a bathroom emergency.",
+    "Accidentally flashing the neighbors.",
+    "Curtains that don't quite close.",
+    "A peeping Tom with low standards.",
+    "A neighbor who mows at 6 a.m.",
+    "Kids who play drums next door.",
+    "The HOA president.",
+    "A yard full of plastic flamingos.",
+    "A lawn gnome army.",
+    "Christmas lights in July.",
+    "Inflatable holiday decorations that deflated in shame.",
+    "A Christmas sweater that lights up.",
+    "Elf on the shelf surveillance.",
+    "A fruitcake that's older than me.",
+    "Easter egg hunts that never found that last egg.",
+    "A Halloween costume that offended everyone.",
+    "A sexy Halloween costume of a mailbox.",
+    "Fireworks in the hands of an uncle.",
+    "Fourth of July injuries.",
+    "New Year's resolutions dead by January 3rd.",
+    "A New Year's kiss with a stranger's dog.",
+    "Valentine's Day alone with a rotisserie chicken.",
+    "St. Patrick's Day vomit.",
+    "Spring break regrets.",
+    "A sunburn shaped like a bikini.",
+    "Sand in places sand should never be.",
+    "Sunscreen I forgot to apply to my butt.",
+    "Jellyfish stings and a friend willing to help.",
+    "A hot tub that's more soup than water.",
+    "A public pool with a suspicious Band-Aid.",
+    "A lifeguard who can't swim.",
+    "A water park wedgie.",
+    "Getting stuck in a waterslide.",
+    "A Ferris wheel make-out session.",
+    "Carnival food poisoning.",
+    "A carnie with no teeth and many secrets.",
+    "A yard sale toaster that whispers.",
+    "A thrift store wedding dress.",
+    "A secondhand couch with a history.",
+    "A mattress found on the curb.",
+    "Moving day with no friends.",
+    "A storage unit full of secrets.",
+    "A storage auction gone wrong.",
+    "A garage sale for my ex's stuff.",
+    "Burning love letters in the backyard.",
+    "A bonfire of bad decisions.",
+    "A nudist with a fanny pack.",
+    "A naked guy at the gym who wants to chat.",
+    "Ball sweat on a leather seat.",
+    "A crotch shot in the family photo.",
+    "Butt cleavage at the hardware store.",
+    "Plumber's crack.",
+    "A nip slip during the national anthem.",
+    "A wet fart in a quiet room.",
+    "A mystery pube in my salad.",
+    "A Speedo with a hole in it.",
+    "A man in a thong at the water park.",
+    "A grandpa in a thong at the beach.",
+    "Masturbating in a hotel bathtub.",
+    "A hotel comforter under a black light.",
+    "A naked selfie on the office printer.",
+    "A tampon string hanging out of my swimsuit.",
+    "A used condom in the ice machine.",
+    "A condom stuck to my shoe.",
+    "A condom water balloon.",
+    "Hairy nipples.",
+    "A gigantic wedgie in a wedding photo.",
+    "A visible erection in sweatpants.",
+    "Gray sweatpants season.",
+    "A boob that keeps escaping.",
+    "A belly flop that sounded like a slap.",
+    "A naked man running out of a hotel room.",
+    "A stripper who's also a ventriloquist.",
+    "A strip club on Thanksgiving.",
+    "Lap dance whiplash.",
+    "A G-string made of dental floss.",
+    "A man who smells his own fingers.",
+    "Sniffing my own armpit in public.",
+    "Picking a wedgie in front of my boss.",
+    "Scratching my balls during a toast.",
+    "Adjusting myself on camera.",
+    "Picking my nose and eating it.",
+    "A booger on the ceiling.",
+    "Ear hair braids.",
+    "Nose hair long enough to floss with.",
+    "A unibrow with ambition.",
+    "A bidet that hits like a fire hose.",
+    "A colonic at the mall.",
+    "A suppository mix-up.",
+    "A rectal thermometer.",
+    "A butthole bleaching appointment.",
+    "A poop that broke the toilet seat.",
+    "A turd in the pool.",
+    "A floater.",
+    "An adult diaper at a music festival.",
+    "Peeing in a bottle on a road trip.",
+    "Pee shivers.",
+    "Yellow snow.",
+    "Splashing the toilet seat.",
+    "A urinal conversation with my father-in-law.",
+    "Eye contact at the urinal.",
+    "A wet willy.",
+    "A purple nurple.",
+    "A titty twister.",
+    "Wet nipples in a white T-shirt.",
+    "A wet T-shirt contest at a funeral.",
+    "Fishnet stockings on a hairy man.",
+    "A lingerie football league.",
+    "Naked mud wrestling.",
+    "Jell-O wrestling.",
+    "Oil wrestling at a county fair.",
+    "A greased-up bodybuilder at the DMV.",
+    "A naked cartwheel.",
+    "Naked roller skating.",
+    "Naked hot yoga with a sweaty stranger.",
+    "Mooning a drone.",
+    "Flashing the security camera.",
+    "A strategically placed fig leaf.",
+    "A sock over my junk.",
+    "A codpiece.",
+    "My junk caught in a zipper.",
+    "Getting kicked in the nuts.",
+    "A testicle that's slightly bigger.",
+    "A wandering testicle.",
+    "A scrotum that hangs to the knees.",
+    "Saggy boobs in a tube top.",
+    "A bra full of birdseed.",
+    "Nipples that could cut glass.",
+    "Clammy thighs.",
+    "Chub rub.",
+    "Swamp crotch.",
+    "Jock itch.",
+    "A toenail fungus collection.",
+    "A pimple that pops onto the mirror.",
+    "A boil on my butt.",
+    "An ingrown hair in a very bad place.",
+    "Popping a zit on my date.",
+    "A blizzard of dandruff.",
+    "A sweaty handshake.",
+    "A wet sloppy kiss from a great-aunt.",
+    "Spit in my coffee.",
+    "A loogie on a windshield.",
+    "A snot rocket.",
+    "A sneeze in my mouth.",
+    "Licking a public handrail.",
+    "Used underwear on a resale website.",
+    "Sitting in a warm seat on the subway.",
+    "A naked old man in a hot tub.",
+    "A hairy back massage.",
+    "My massage therapist's elbow in my butt cheek.",
+    "A full-body oil rub from a guy named Sven.",
+    "Cottage cheese thighs.",
+    "A wobbly butt in leggings.",
+    "See-through yoga pants.",
+    "A naked mannequin in my passenger seat.",
+    "A blow-up doll as a carpool partner.",
+    "A blow-up doll with a slow leak.",
+    "A crotch-shaped birthday cake.",
+    "Penis-shaped pasta.",
+    "Penis straws.",
+    "A boob-shaped Jell-O mold.",
+    "A butt-shaped mug.",
+    "A nude calendar of retired firemen.",
+    "Shirtless firefighters washing a car.",
+    "A gentlemen's club with a salad bar.",
+    "A hand job in a movie theater.",
+    "Getting to second base at a museum.",
+    "Third base on a Ferris wheel.",
+    "A make-out session with a lot of spit.",
+    "Dental dams.",
+    "A pap smear.",
+    "A testicle exam.",
+    "A full-body cavity search.",
+    "A rash from a hotel hot tub.",
+    "Dry-humping a beanbag.",
+    "Getting horny at a funeral.",
+    "A horny grandpa at bingo.",
+    "A naughty mail carrier costume.",
+    "A man in a leopard-print thong.",
+    "A woman with a thong and a fanny pack.",
+    "A man who sunbathes nude on his roof.",
+    "Naked gardening.",
+    "Naked vacuuming.",
+    "Naked grilling.",
+    "Bacon grease on bare skin.",
+    "Sunburned nipples.",
+    "A sunburned butt.",
+    "Tanning my taint.",
+    "My ass crack on a webcam.",
+    "A yoga pose that reveals everything.",
+    "Ripped pants during a wedding dance.",
+    "Going commando in a skirt on a windy day.",
+    "A sneeze that turned into a pee.",
+    "A laugh that turned into a pee.",
+    "A cough that turned into a shart.",
+    "Peeing a little during a trampoline workout.",
+    "Diaper rash at forty.",
+    "A butt rash from a public toilet seat.",
+    "Nude modeling for a pottery class.",
+    "A life drawing class where I'm the life.",
+    "A boudoir photo shoot gone viral.",
+    "Thigh-high boots on a mall cop.",
+    "A garter belt on a hairy leg.",
+    "A hairy man in a bikini.",
+    "Pit stains.",
+    "A butt print on a plastic chair."
+  ]
+}
