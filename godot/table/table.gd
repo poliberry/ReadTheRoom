@@ -2,6 +2,8 @@ class_name Table3D
 extends Node3D
 ## The 3D card table: walnut table with navy baize, warm lamp light, the two decks, and every
 ## card in play. Call show_state() whenever the game changes; cards then glide to their places.
+## The baize, rail, table body and floor follow the table theme (Look.table_theme()), the decks
+## the card theme; both change live.
 
 signal card_clicked(spec: Dictionary)
 
@@ -32,7 +34,16 @@ void fragment() {
 }
 """
 
+## The navy theme as the felt shader's defaults have it (kept exactly, so navy looks as before).
+const NAVY_FELT := [Color(0.165, 0.235, 0.322), Color(0.114, 0.169, 0.235), Color(0.078, 0.118, 0.165)]
+const NAVY_LINE := Color(0.953, 0.929, 0.886, 0.09)
+
 var camera: Camera3D
+var _env: Environment
+var _floor_mat: StandardMaterial3D
+var _body_mat: StandardMaterial3D
+var _rail_mat: StandardMaterial3D
+var _felt_mat: ShaderMaterial
 var _cards := {}  ## key -> Card3D
 var _specs := {}  ## key -> spec, for clicks
 var _prompt_deck: Node3D
@@ -51,11 +62,37 @@ func _ready() -> void:
 	_build_lights()
 	_prompt_deck = _deck("prompt", TableLayout.PROMPT_DECK)
 	_response_deck = _deck("response", TableLayout.RESPONSE_DECK)
+	_apply_table_look()
+	Look.bus().changed.connect(_on_look_changed)
+
+
+func _on_look_changed() -> void:
+	_apply_table_look()
+	for deck in [_prompt_deck, _response_deck]:
+		_style_deck(deck)
+
+
+## Colours the baize, rail, table body, floor and background in the table theme.
+func _apply_table_look() -> void:
+	var t := Look.table_theme()
+	var navy := Look.table_theme_id() == "navy"
+	var felt: Array = NAVY_FELT if navy else t.felt
+	_felt_mat.set_shader_parameter("c0", felt[0])
+	_felt_mat.set_shader_parameter("c1", felt[1])
+	_felt_mat.set_shader_parameter("c2", felt[2])
+	# the shader draws the line a touch stronger than the web's alpha (0.09 for navy's 0.07)
+	var line: Color = t.line
+	_felt_mat.set_shader_parameter("line_color", NAVY_LINE if navy else Color(line, line.a * 0.09 / 0.07))
+	_rail_mat.albedo_color = t.rim
+	_body_mat.albedo_color = t.body
+	_floor_mat.albedo_color = t.floor
+	_env.background_color = t.bg
 
 
 func _build_world() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
+	_env = e
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color("#0b1017")
 	# The web lights the room with a flat ambient (0.5) plus a hemisphere light (warm from above,
@@ -91,7 +128,8 @@ func _build_world() -> void:
 	fm.size = Vector2(80, 80)
 	floor.mesh = fm
 	floor.position.y = -1.2
-	floor.material_override = _mat(Color("#0b1017"), 1.0)
+	_floor_mat = _mat(Color("#0b1017"), 1.0)
+	floor.material_override = _floor_mat
 	add_child(floor)
 
 	var body := MeshInstance3D.new()
@@ -103,7 +141,8 @@ func _build_world() -> void:
 	cyl.rings = 1
 	body.mesh = cyl
 	body.position.y = -0.28
-	body.material_override = _mat(Color("#3b2418"), 0.55)
+	_body_mat = _mat(Color("#3b2418"), 0.55)
+	body.material_override = _body_mat
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(body)
 
@@ -125,6 +164,7 @@ func _build_world() -> void:
 	noise.noise = fn
 	sm.set_shader_parameter("grain", noise)
 	felt.material_override = sm
+	_felt_mat = sm
 	felt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # it is the bottom surface: shadowing itself only makes acne
 	add_child(felt)
 	var rail := MeshInstance3D.new()
@@ -135,7 +175,8 @@ func _build_world() -> void:
 	torus.ring_segments = 48
 	rail.mesh = torus
 	rail.position.y = 0.03
-	rail.material_override = _mat(Color("#5a3422"), 0.38)
+	_rail_mat = _mat(Color("#5a3422"), 0.38)
+	rail.material_override = _rail_mat
 	add_child(rail)
 
 
@@ -193,18 +234,18 @@ func _deck(kind: String, pos: Vector3) -> Node3D:
 	var stack := Node3D.new()
 	stack.name = "Stack"
 	stack.rotation.x = -PI / 2  # the block's +Z (its top face) points up
-	var mat := _mat(Card3D.THEME[kind].edge, 0.8)
-	var meshes := CardMesh.block(Card3D.W, Card3D.H, 1.0)
 	var sides := MeshInstance3D.new()
-	sides.mesh = meshes[0]
-	sides.material_override = _stack_sides(Card3D.THEME[kind].edge)
+	sides.name = "Sides"
+	sides.material_override = _stack_sides(Color.WHITE)
 	stack.add_child(sides)
 	var top_face := MeshInstance3D.new()
-	top_face.mesh = meshes[1]
-	top_face.material_override = mat
+	top_face.name = "TopFace"
+	top_face.material_override = _mat(Color.WHITE, 0.8)
 	top_face.position.z = 0.5
 	stack.add_child(top_face)
 	n.add_child(stack)
+	n.set_meta("kind", kind)
+	_style_deck(n)
 	add_child(n)
 	var top := Card3D.new(kind)
 	top.name = "Top"
@@ -232,6 +273,18 @@ void fragment() {
 	ROUGHNESS = 0.8;
 }
 """
+
+
+## A deck's block in the card theme: its edge colour and corner radius.
+func _style_deck(deck: Node3D) -> void:
+	var edge: Color = Look.card_theme()[deck.get_meta("kind")].edge
+	var meshes := CardMesh.block(Card3D.W, Card3D.H, 1.0, Look.corner())
+	var sides: MeshInstance3D = deck.get_node("Stack/Sides")
+	sides.mesh = meshes[0]
+	(sides.material_override as ShaderMaterial).set_shader_parameter("edge", edge)
+	var top_face: MeshInstance3D = deck.get_node("Stack/TopFace")
+	top_face.mesh = meshes[1]
+	(top_face.material_override as StandardMaterial3D).albedo_color = edge
 
 
 func _stack_sides(color: Color) -> ShaderMaterial:
