@@ -102,7 +102,7 @@ static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: 
 			var r := hash01("%d-%d" % [round_n, s])
 			var angle := s * 2.2 + r
 			var rad := 0.25 + (s % 3) * 0.28
-			return world_flat(Vector3(PILE_CENTER.x + cos(angle) * rad + j * 0.18, PILE_CENTER.y + s * 0.006 + j * 0.003, PILE_CENTER.z + sin(angle) * rad * 0.7 + j * 0.05), (r - 0.5) * 1.4 + j * 0.15, false, 1.05)
+			return world_flat(Vector3(PILE_CENTER.x + cos(angle) * rad + j * 0.18, PILE_CENTER.y + s * 0.006 + j * 0.013, PILE_CENTER.z + sin(angle) * rad * 0.7 + j * 0.05), (r - 0.5) * 1.4 + j * 0.15, false, 1.05)
 		var mine_piles := maxi(1, roundi(my_submitted.size() / float(pick))) if my_submitted.size() else 0
 		for j in my_submitted.size():
 			var c: Dictionary = my_submitted[j]

@@ -97,23 +97,31 @@ func _gameplay() -> void:
 	])
 
 
-## The web's SystemTab, as the desktop app shows it. This build can't update itself or talk to
-## Discord yet, so those controls are shown switched off and disabled (as the web does when the
-## desktop app lacks them).
+## The web's SystemTab, as the desktop app shows it. This build can't update itself yet, so those
+## controls are shown switched off and disabled.
 func _system() -> void:
 	var version := str(ProjectSettings.get_setting("application/config/version"))
 	var check := Kit.icon_first(UI.button("Check now", "card", "sm", "refresh"))
 	check.disabled = true
 	var auto := _switch("autoUpdate")
 	auto.disabled = true
-	var discord := Switch.new(false)
-	discord.disabled = true
-	var join := Switch.new(false)
-	join.disabled = true
+	# Discord: live when this build has a Discord client id (Discord.available()), as on the web
+	var has_discord: bool = Discord.available()
+	var presence_on: bool = has_discord and bool(Prefs.get_value("discordPresence"))
+	var discord := Switch.new(presence_on)
+	discord.disabled = not has_discord
+	var join := Switch.new(presence_on and bool(Prefs.get_value("discordJoin")))
+	join.disabled = not presence_on
+	discord.changed.connect(func(on: bool):
+		Prefs.set_value("discordPresence", on)
+		join.disabled = not on
+		join.on = on and bool(Prefs.get_value("discordJoin"))
+		join.queue_redraw())
+	join.changed.connect(func(on: bool): Prefs.set_value("discordJoin", on))
 	_add([
 		Kit.row("Version " + version, "This build doesn't update itself. Grab new versions from the releases page.", check),
 		Kit.row("Download updates automatically", "You'll still choose when to restart", auto),
-		Kit.row("Discord status", "Not in this version of the desktop app yet", discord),
+		Kit.row("Discord status", "Show what you're playing on your Discord profile" if has_discord else "Not in this build", discord),
 		Kit.row("Discord join button", "Friends can join your online game from your Discord profile", join),
 	])
 

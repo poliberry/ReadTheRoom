@@ -7,7 +7,7 @@ signal changed(on: bool)
 var on := false:
 	set(v):
 		on = v
-		button_pressed = v
+		set_pressed_no_signal(v)  # setting it from code doesn't count as a click
 		_animate()
 var _knob := 0.0  # 0 = off, 1 = on (animated)
 
@@ -49,5 +49,4 @@ func _draw() -> void:
 	draw_circle(c, 10, UI.INK.lerp(UI.CARD, clampf(_knob, 0, 1)), true, -1, true)
 	if has_focus() and get_viewport().gui_get_focus_owner() == self:
 		draw_style_box(UI._focus_ring(), r)
-	if disabled:
-		modulate.a = 0.5
+	modulate.a = 0.5 if disabled else 1.0

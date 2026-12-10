@@ -4,31 +4,9 @@ extends Node3D
 ## the base pack in a loose cluster on the right, under the room lamp, with a slow camera drift.
 ## Main keeps one and takes it out of the scene during games.
 
-const FELT := """
-shader_type spatial;
-render_mode diffuse_lambert;  // keep the lamp's soft sheen: it lifts and greys the felt, as on the web
-uniform vec3 c0 : source_color = vec3(0.165, 0.235, 0.322);
-uniform vec3 c1 : source_color = vec3(0.114, 0.169, 0.235);
-uniform vec3 c2 : source_color = vec3(0.078, 0.118, 0.165);
-uniform vec4 line_color : source_color = vec4(0.953, 0.929, 0.886, 0.09);
-uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
-void fragment() {
-	vec2 p = UV * 2.0 - 1.0;
-	float r = length(p);
-	vec3 col = r < 0.65 ? mix(c0, c1, r / 0.65) : mix(c1, c2, clamp((r - 0.65) / 0.35, 0.0, 1.0));
-	col += (texture(grain, UV * 13.0).r - 0.5) * 0.011;  // the web: ±5/255 of sRGB noise
-	float ring = abs(r - 0.645);
-	float aa = fwidth(r);
-	float line = 1.0 - smoothstep(0.0028 - aa, 0.0028 + aa, ring);
-	float t = atan(p.y, p.x) / 6.2831853 * 58.0;
-	float dash = smoothstep(0.42 - fwidth(t), 0.42 + fwidth(t), fract(t)) * (1.0 - smoothstep(0.98 - fwidth(t), 0.98, fract(t)));
-	col = mix(col, line_color.rgb, line_color.a * line * dash * 2.0);
-	ALBEDO = col;
-	ROUGHNESS = 0.96;
-}
-"""
 
 var camera: Camera3D
+var _felt_mat: ShaderMaterial
 var _t := 0.0
 
 
@@ -36,7 +14,8 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.fov = 42
 	add_child(camera)
-	add_child(RoomLight.environment(Color("#0b1017")))
+	var env := RoomLight.environment(Look.table_theme().bg)
+	add_child(env)
 	RoomLight.add_lights(self)
 
 	var felt := MeshInstance3D.new()
@@ -44,20 +23,11 @@ func _ready() -> void:
 	plane.size = Vector2(26, 26)
 	felt.mesh = plane
 	felt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var sm := ShaderMaterial.new()
-	sm.shader = Shader.new()
-	sm.shader.code = FELT
-	var noise := NoiseTexture2D.new()
-	noise.width = 512
-	noise.height = 512
-	noise.seamless = true
-	noise.generate_mipmaps = true
-	var fn := FastNoiseLite.new()
-	fn.noise_type = FastNoiseLite.TYPE_VALUE
-	fn.frequency = 0.5
-	noise.noise = fn
-	sm.set_shader_parameter("grain", noise)
-	felt.material_override = sm
+	_felt_mat = Table3D.felt_material(13.0)  # the table's felt shader, in the table theme
+	Look.bus().changed.connect(func():
+		Table3D.style_felt(_felt_mat)
+		env.environment.background_color = Look.table_theme().bg)
+	felt.material_override = _felt_mat
 	add_child(felt)
 	_scatter()
 	_drift(0.0)

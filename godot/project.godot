@@ -20,6 +20,7 @@ Prefs="*res://core/prefs.gd"
 Room="*res://core/room.gd"
 Nav="*res://core/nav.gd"
 Sfx="*res://core/sfx.gd"
+Discord="*res://core/discord.gd"
 
 [display]
 
@@ -45,3 +46,7 @@ anti_aliasing/quality/msaa_3d=2
 lights_and_shadows/positional_shadow/atlas_16_bits=false
 lights_and_shadows/positional_shadow/soft_shadow_filter_quality=3
 textures/vram_compression/import_etc2_astc=true
+
+[rtr]
+
+discord/client_id=""

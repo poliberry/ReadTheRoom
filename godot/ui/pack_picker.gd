@@ -109,6 +109,7 @@ func _points_button() -> Button:
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	holder.add_child(badge)
 	b.add_child(holder)
+	UI.ride_face(b, holder)
 	var sb: StyleBox = b.get_theme_stylebox("normal")
 	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		var s: StyleBox = b.get_theme_stylebox(st).duplicate()

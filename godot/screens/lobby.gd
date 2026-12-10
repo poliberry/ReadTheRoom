@@ -70,13 +70,14 @@ func _top_bar() -> Control:
 	code.add_theme_font_size_override("font_size", 30)
 	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		code.add_theme_color_override(st, UI.INK)
-	var styles := {"normal": UI.box(UI.CARD, 12, 2, UI.INK, 4), "hover": UI.box(UI.CARD.lightened(0.04), 12, 2, UI.INK, 5), "pressed": UI.box(UI.CARD.darkened(0.05), 12, 2, UI.INK, 1)}
+	var styles := {"normal": UI.box(UI.CARD, 12, 2, UI.INK, 4), "hover": UI.box(UI.CARD.lightened(0.04), 12, 2, UI.INK, 6, -2), "pressed": UI.box(UI.CARD.darkened(0.05), 12, 2, UI.INK, 1, 3)}
+	var shifts := {"normal": 0, "hover": -2, "pressed": 3}
 	for st in styles:
 		var sb: StyleBoxFlat = styles[st]
 		sb.content_margin_left = 16
 		sb.content_margin_right = 76
-		sb.content_margin_top = 4
-		sb.content_margin_bottom = 6
+		sb.content_margin_top = 5 + shifts[st]
+		sb.content_margin_bottom = 5 - shifts[st]
 		code.add_theme_stylebox_override(st, sb)
 	code.add_theme_stylebox_override("focus", UI._focus_ring())
 	var copy_tag := _icon_tag("copy", "Copy", UI.INK, UI.PAPER)
@@ -90,8 +91,9 @@ func _top_bar() -> Control:
 	copy_tag.anchor_bottom = 0.5
 	copy_tag.offset_left = -10 - tw.x
 	copy_tag.offset_right = -10
-	copy_tag.offset_top = -tw.y / 2 - 1
-	copy_tag.offset_bottom = tw.y / 2 - 1
+	copy_tag.offset_top = -tw.y / 2
+	copy_tag.offset_bottom = tw.y / 2
+	UI.ride_face(code, copy_tag)
 	code.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	code.pressed.connect(func():
 		DisplayServer.clipboard_set(Room.code)

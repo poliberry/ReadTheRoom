@@ -89,14 +89,13 @@ func _menu_button(icon_name: String, title: String, sub: String, primary: bool, 
 	var bg := UI.ACCENT if primary else UI.CARD
 	var fg := UI.CARD if primary else UI.INK
 	b.add_theme_stylebox_override("normal", UI.box(bg, 14, 2, UI.INK, 4))
-	b.add_theme_stylebox_override("hover", UI.box(bg.lightened(0.05), 14, 2, UI.INK, 6))
-	b.add_theme_stylebox_override("pressed", UI.box(bg.darkened(0.06), 14, 2, UI.INK, 1))
+	b.add_theme_stylebox_override("hover", UI.box(bg.lightened(0.05), 14, 2, UI.INK, 6, -2))
+	b.add_theme_stylebox_override("pressed", UI.box(bg.darkened(0.06), 14, 2, UI.INK, 1, 3))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	var row := UI.hbox(16)
 	row.set_anchors_preset(Control.PRESET_FULL_RECT)
 	row.offset_left = 12
 	row.offset_right = -18
-	row.offset_bottom = -4
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tile := PanelContainer.new()
 	tile.custom_minimum_size = Vector2(52, 52)
@@ -151,6 +150,7 @@ func _play_bots() -> void:
 		var err: String = await Room.create(false, {"packIds": ["base"]})
 		if err:
 			return err
+		Discord.bots_room_id = Room.room_id  # Discord shows it as "Vs bots", with no join button
 		for i in 3:
 			await Room.add_bot()
 		return "")

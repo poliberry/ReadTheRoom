@@ -11,24 +11,28 @@ signal card_clicked(spec: Dictionary)
 ## stays smooth at any distance), and the printed dashed play-area circle, anti-aliased.
 const FELT_SHADER := """
 shader_type spatial;
-render_mode diffuse_lambert, specular_disabled;
+render_mode diffuse_lambert;  // keep the lamp's soft sheen: it lifts and greys the felt, as on the web
 uniform vec3 c0 : source_color = vec3(0.165, 0.235, 0.322);
 uniform vec3 c1 : source_color = vec3(0.114, 0.169, 0.235);
 uniform vec3 c2 : source_color = vec3(0.078, 0.118, 0.165);
-uniform vec4 line_color : source_color = vec4(0.953, 0.929, 0.886, 0.09);
+uniform vec4 line_color = vec4(0.953, 0.929, 0.886, 0.07);  // sRGB, alpha as the web's
+uniform float grain_scale = 6.0;
 uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
+vec3 to_srgb(vec3 c) { return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+vec3 to_linear(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float r = length(p);
-	vec3 col = r < 0.65 ? mix(c0, c1, r / 0.65) : mix(c1, c2, (r - 0.65) / 0.35);
-	col += (texture(grain, UV * 6.0).r - 0.5) * 0.05;
-	// the printed dashed circle: widths in screen-space so it stays crisp and never shimmers
+	vec3 col = r < 0.65 ? mix(c0, c1, r / 0.65) : mix(c1, c2, clamp((r - 0.65) / 0.35, 0.0, 1.0));
+	col += (texture(grain, UV * grain_scale).r - 0.5) * 0.011;  // the web: ±5/255 of sRGB noise
+	// the printed dashed circle (5px on the web's 1024px felt), widths in screen space so it stays crisp
 	float ring = abs(r - 0.645);
 	float aa = fwidth(r);
-	float line = 1.0 - smoothstep(0.0028 - aa, 0.0028 + aa, ring);
+	float line = 1.0 - smoothstep(0.0049 - aa, 0.0049 + aa, ring);
 	float t = atan(p.y, p.x) / 6.2831853 * 58.0;
 	float dash = smoothstep(0.42 - fwidth(t), 0.42 + fwidth(t), fract(t)) * (1.0 - smoothstep(0.98 - fwidth(t), 0.98, fract(t)));
-	col = mix(col, line_color.rgb, line_color.a * line * dash * 2.0);
+	// blended in sRGB, as the web's canvas does (a linear blend would be several times brighter)
+	col = to_linear(mix(to_srgb(max(col, 0.0)), line_color.rgb, line_color.a * line * dash));
 	ALBEDO = col;
 	ROUGHNESS = 0.96;
 }
@@ -36,7 +40,7 @@ void fragment() {
 
 ## The navy theme as the felt shader's defaults have it (kept exactly, so navy looks as before).
 const NAVY_FELT := [Color(0.165, 0.235, 0.322), Color(0.114, 0.169, 0.235), Color(0.078, 0.118, 0.165)]
-const NAVY_LINE := Color(0.953, 0.929, 0.886, 0.09)
+const NAVY_LINE := Color(0.953, 0.929, 0.886, 0.07)
 
 var camera: Camera3D
 var _env: Environment
@@ -72,17 +76,47 @@ func _on_look_changed() -> void:
 		_style_deck(deck)
 
 
-## Colours the baize, rail, table body, floor and background in the table theme.
-func _apply_table_look() -> void:
+static var _felt_shader: Shader
+static var _grain: NoiseTexture2D
+
+
+## A felt material (FELT_SHADER, in the table theme); grain_scale = noise repeats across the mesh's UVs.
+static func felt_material(grain_scale: float) -> ShaderMaterial:
+	if not _felt_shader:
+		_felt_shader = Shader.new()
+		_felt_shader.code = FELT_SHADER
+		_grain = NoiseTexture2D.new()
+		_grain.width = 512
+		_grain.height = 512
+		_grain.seamless = true
+		_grain.generate_mipmaps = true
+		var fn := FastNoiseLite.new()
+		fn.noise_type = FastNoiseLite.TYPE_VALUE
+		fn.frequency = 0.5
+		_grain.noise = fn
+	var sm := ShaderMaterial.new()
+	sm.shader = _felt_shader
+	sm.set_shader_parameter("grain", _grain)
+	sm.set_shader_parameter("grain_scale", grain_scale)
+	style_felt(sm)
+	return sm
+
+
+## Colours a felt material (FELT_SHADER) in the table theme; the menu backdrop uses it too.
+static func style_felt(mat: ShaderMaterial) -> void:
 	var t := Look.table_theme()
 	var navy := Look.table_theme_id() == "navy"
 	var felt: Array = NAVY_FELT if navy else t.felt
-	_felt_mat.set_shader_parameter("c0", felt[0])
-	_felt_mat.set_shader_parameter("c1", felt[1])
-	_felt_mat.set_shader_parameter("c2", felt[2])
-	# the shader draws the line a touch stronger than the web's alpha (0.09 for navy's 0.07)
-	var line: Color = t.line
-	_felt_mat.set_shader_parameter("line_color", NAVY_LINE if navy else Color(line, line.a * 0.09 / 0.07))
+	mat.set_shader_parameter("c0", felt[0])
+	mat.set_shader_parameter("c1", felt[1])
+	mat.set_shader_parameter("c2", felt[2])
+	mat.set_shader_parameter("line_color", NAVY_LINE if navy else t.line)
+
+
+## Colours the baize, rail, table body, floor and background in the table theme.
+func _apply_table_look() -> void:
+	var t := Look.table_theme()
+	style_felt(_felt_mat)
 	_rail_mat.albedo_color = t.rim
 	_body_mat.albedo_color = t.body
 	_floor_mat.albedo_color = t.floor
@@ -90,37 +124,8 @@ func _apply_table_look() -> void:
 
 
 func _build_world() -> void:
-	var env := WorldEnvironment.new()
-	var e := Environment.new()
-	_env = e
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("#0b1017")
-	# The web lights the room with a flat ambient (0.5) plus a hemisphere light (warm from above,
-	# dark from below, 0.55). A gradient sky that only lights things, never shows, does both.
-	var grad := Gradient.new()
-	grad.set_color(0, Color("#fff2df"))
-	grad.set_color(1, Color("#0b1017"))
-	var sky_tex := GradientTexture2D.new()
-	sky_tex.gradient = grad
-	sky_tex.fill_from = Vector2(0, 0.4)
-	sky_tex.fill_to = Vector2(0, 0.6)
-	sky_tex.width = 8
-	sky_tex.height = 64
-	var sky_mat := PanoramaSkyMaterial.new()
-	sky_mat.panorama = sky_tex
-	e.sky = Sky.new()
-	e.sky.sky_material = sky_mat
-	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_color = Color("#fff4e6")
-	e.ambient_light_sky_contribution = 0.5
-	e.ambient_light_energy = 1.05 / PI
-	e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
-	e.tonemap_mode = Environment.TONE_MAPPER_ACES  # three.js's default, which the web build uses
-	# three.js's ACES: colour × 1/0.6, no white point. Godot's applies × 1.8 and rescales so `white` maps to
-	# pure white; a far-off white and 0.6 × 1.8 exposure give the same curve, so highlights roll off softly.
-	e.tonemap_exposure = 1.0 / (0.6 * 1.8)
-	e.tonemap_white = 16.0
-	env.environment = e
+	var env := RoomLight.environment(Color("#0b1017"))
+	_env = env.environment
 	add_child(env)
 
 	var floor := MeshInstance3D.new()
@@ -149,20 +154,7 @@ func _build_world() -> void:
 	var felt := MeshInstance3D.new()
 	felt.mesh = _disc(6.15, 256)
 	felt.position.y = 0.005
-	var sm := ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = FELT_SHADER
-	sm.shader = sh
-	var noise := NoiseTexture2D.new()
-	noise.width = 512
-	noise.height = 512
-	noise.seamless = true
-	noise.generate_mipmaps = true
-	var fn := FastNoiseLite.new()
-	fn.noise_type = FastNoiseLite.TYPE_VALUE
-	fn.frequency = 0.5
-	noise.noise = fn
-	sm.set_shader_parameter("grain", noise)
+	var sm := felt_material(6.0)
 	felt.material_override = sm
 	_felt_mat = sm
 	felt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # it is the bottom surface: shadowing itself only makes acne
@@ -195,27 +187,7 @@ func _disc(radius: float, segments: int) -> ArrayMesh:
 
 
 func _build_lights() -> void:
-	var spot := SpotLight3D.new()
-	spot.position = Vector3(0, 12, 2.5)
-	spot.look_at_from_position(spot.position, Vector3(0, 0, 0.4))
-	spot.spot_angle = rad_to_deg(0.72)
-	spot.spot_attenuation = 2.0  # inverse square, like the web's decay 2
-	spot.spot_angle_attenuation = 1.5  # the web's penumbra 0.75: a soft-edged pool of light
-	spot.spot_range = 40
-	# Light units: the web's values divided by π (three.js lights are π dimmer than Godot's).
-	spot.light_energy = 300.0 / PI
-	spot.light_color = Color("#ffe7c7")
-	spot.shadow_enabled = Prefs.get_value("quality") != "low"
-	spot.shadow_blur = 2.0
-	spot.shadow_bias = 0.06
-	spot.shadow_normal_bias = 1.5
-	add_child(spot)
-	var dir := DirectionalLight3D.new()
-	dir.position = Vector3(0, 5, 10)
-	dir.look_at_from_position(dir.position, Vector3.ZERO)
-	dir.light_energy = 0.85 / PI
-	dir.light_color = Color("#fff8ee")
-	add_child(dir)
+	RoomLight.add_lights(self)
 
 
 func _mat(color: Color, rough: float) -> StandardMaterial3D:
