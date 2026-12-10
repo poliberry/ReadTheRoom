@@ -15,6 +15,21 @@ xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --rendering-driver ope
 
 The exit code is 0 when the round finished.
 
+## Sync check
+
+`sync_test.gd` checks that your own moves (playing a card, the judge picking a prompt) don't
+flicker back while the server confirms them, and that polls bringing nothing new don't redraw.
+It goes through `slow_proxy.mjs`, which delays the local test server so a poll answers in the
+middle of a move:
+
+```bash
+node godot/tools/slow_proxy.mjs &
+RTR_API_URL=http://localhost:8802 \
+RTR_TEST_USER=12121212-1212-4121-8121-000000000001 RTR_TEST_NAME="Test Player" \
+RTR_AUTOTEST=res://tools/sync_test.gd \
+xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot
+```
+
 ## Environment variables
 
 | Variable | Use |

@@ -26,6 +26,11 @@ var paused := false
 var _last_request := 0
 var _last_tick := 0
 var _busy := false
+## While one of our own actions is in flight its result is already on screen (see _optimistic):
+## a snapshot no newer than the one we acted on would briefly undo it, so it's ignored, and newer
+## ones (someone else's move) get our move put back on top until the server confirms it.
+var _pending_base := -1
+var _pending_predict := Callable()
 
 
 func in_room() -> bool:
@@ -112,6 +117,8 @@ func _enter(r: Api.Result) -> String:
 
 func _reset() -> void:
 	room_id = ""
+	_pending_base = -1
+	_pending_predict = Callable()
 	code = ""
 	view = {}
 	hand = []
@@ -136,19 +143,34 @@ func kick(player_id: String) -> void:
 
 
 func submit(card_ids: Array) -> void:
-	# show the move straight away; the server's answer replaces it
-	var played := hand.filter(func(c): return card_ids.has(c.id))
-	hand = hand.filter(func(c): return not card_ids.has(c.id))
-	submitted = played
-	for p in view.get("players", []):
-		if p.id == Auth.my_id():
-			p.submitted = true
-	updated.emit()
-	await run("submit", {"cardIds": card_ids})
+	await _optimistic("submit", {"cardIds": card_ids}, func(st: Dictionary) -> bool:
+		var played := []
+		for id in card_ids:
+			var i := (st.hand as Array).find_custom(func(c): return c.id == id)
+			if i < 0:
+				return false  # not in the hand (any more): the server has it
+			played.append(st.hand[i])
+		st.hand = (st.hand as Array).filter(func(c): return not card_ids.has(c.id))
+		st.submitted = played
+		for p in st.view.get("players", []):
+			if p.id == Auth.my_id():
+				p.submitted = true
+		return true)
 
 
+## The judge picks this round's prompt from the choices.
 func choose_prompt(index: int) -> void:
-	await run("prompt", {"index": index})
+	await _optimistic("prompt", {"index": index}, func(st: Dictionary) -> bool:
+		var v: Dictionary = st.view
+		var choices: Array = v.get("promptChoices", []) if v.get("promptChoices") is Array else []
+		if v.get("phase") != "choosing" or v.get("czarId") != Auth.my_id() or index < 0 or index >= choices.size():
+			return false
+		v.prompt = choices[index]
+		v.promptChoices = []
+		v.phase = "submitting"
+		v.deadline = null  # the server sets the round timer
+		v.lastEvent = {"type": "promptChosen", "round": v.get("round")}
+		return true)
 
 
 func judge(index: int) -> void:
@@ -166,13 +188,18 @@ func chat(text: String) -> void:
 ## Votes for a rematch at game over, or takes the vote back. Once every person still here has
 ## voted, the next game starts.
 func rematch() -> void:
-	var votes = view.get("rematch")
-	if votes is Array:
-		# show the vote straight away; the server's answer replaces it
-		var me_id := Auth.my_id()
-		view.rematch = votes.filter(func(id): return id != me_id) if votes.has(me_id) else votes + [me_id]
-		updated.emit()
-	await run("rematch")
+	var me_id := Auth.my_id()
+	var want := [null]  # fixed on the first run, so a re-run can't toggle it back
+	await _optimistic("rematch", {}, func(st: Dictionary) -> bool:
+		var votes = st.view.get("rematch")
+		if not (votes is Array):
+			return false
+		if want[0] == null:
+			want[0] = not votes.has(me_id)
+		if votes.has(me_id) == want[0]:
+			return false  # already there
+		st.view.rematch = votes + [me_id] if want[0] else votes.filter(func(id): return id != me_id)
+		return true)
 
 
 func i_voted_rematch() -> bool:
@@ -181,36 +208,49 @@ func i_voted_rematch() -> bool:
 
 ## Puts a reaction (one of the web's REACTIONS) on a played card, or takes it off (same emoji again, or null).
 func react(index: int, emoji: Variant) -> void:
-	var subs: Array = view.get("submissions", [])
-	if index >= 0 and index < subs.size() and subs[index].get("reactions") is Dictionary:
+	var me_id := Auth.my_id()
+	var want := [false, null]  # [decided, emoji]: fixed on the first run
+	await _optimistic("react", {"index": index, "emoji": emoji}, func(st: Dictionary) -> bool:
+		var subs: Array = st.view.get("submissions", [])
+		if index < 0 or index >= subs.size() or not (subs[index].get("reactions") is Dictionary):
+			return false
 		var r: Dictionary = subs[index].reactions
-		var me_id := Auth.my_id()
 		var had: Variant = null
 		for e in r.keys():
 			if (r[e] as Array).has(me_id):
 				had = e
+		if not want[0]:
+			want[0] = true
+			want[1] = emoji if emoji != null and emoji != had else null
+		if had == want[1]:
+			return false  # already there
+		for e in r.keys():
 			r[e] = (r[e] as Array).filter(func(id): return id != me_id)
 			if (r[e] as Array).is_empty():
 				r.erase(e)
-		if emoji != null and emoji != had:
-			r[emoji] = (r.get(emoji, []) as Array) + [me_id]
-		updated.emit()
-	await run("react", {"index": index, "emoji": emoji})
+		if want[1] != null:
+			r[want[1]] = (r.get(want[1], []) as Array) + [me_id]
+		return true)
 
 
 ## This round's favourite (one per player): +1 Card Point for whoever played it. Again to take it back.
 func favourite(index: int) -> void:
-	var subs: Array = view.get("submissions", [])
-	if index >= 0 and index < subs.size() and subs[index].get("favouritedBy") is Array:
-		var me_id := Auth.my_id()
-		var want := not (subs[index].favouritedBy as Array).has(me_id)
+	var me_id := Auth.my_id()
+	var want := [null]  # fixed on the first run
+	await _optimistic("favourite", {"index": index}, func(st: Dictionary) -> bool:
+		var subs: Array = st.view.get("submissions", [])
+		if index < 0 or index >= subs.size() or not (subs[index].get("favouritedBy") is Array):
+			return false
+		if want[0] == null:
+			want[0] = not (subs[index].favouritedBy as Array).has(me_id)
+		if (subs[index].favouritedBy as Array).has(me_id) == want[0]:
+			return false  # already there
 		for s in subs:
 			if s.get("favouritedBy") is Array:
 				s.favouritedBy = (s.favouritedBy as Array).filter(func(id): return id != me_id)
-		if want:
-			subs[index].favouritedBy.append(me_id)
-		updated.emit()
-	await run("favourite", {"index": index})
+		if want[0]:
+			subs[index].favouritedBy = (subs[index].favouritedBy as Array) + [me_id]
+		return true)
 
 
 ## Reports a player-written card (reason: free text, up to 200 characters).
@@ -248,12 +288,51 @@ func clear_room_music() -> bool:
 	return await run("music", {"input": ""})
 
 
+## Shows an action's result at once, then confirms it with the server. `predict` edits a copy of
+## {view, hand, submitted} and returns false when it can't apply (or the state already has it:
+## it runs again on every newer snapshot until ours is confirmed, so it must spot that). If the
+## server refuses, the state from before comes back.
+func _optimistic(action: String, body: Variant, predict: Callable) -> bool:
+	if view.is_empty() or _pending_base >= 0:
+		return await run(action, body)
+	var before := {"view": view, "hand": hand, "submitted": submitted}
+	var next := _copy_state(view, hand, submitted)
+	if not predict.call(next):
+		return await run(action, body)  # couldn't predict: just wait for the server
+	var id := room_id
+	_pending_base = int(view.get("version", -1))
+	_pending_predict = predict
+	view = next.view
+	hand = next.hand
+	submitted = next.submitted
+	updated.emit()
+	var ok := await run(action, body)
+	if id != room_id:
+		return ok
+	_pending_base = -1
+	_pending_predict = Callable()
+	# only roll back if nothing newer has arrived in the meantime
+	if not ok and int(view.get("version", -1)) == int(before.view.get("version", -1)):
+		view = before.view
+		hand = before.hand
+		submitted = before.submitted
+		updated.emit()
+	return ok
+
+
+static func _copy_state(v: Dictionary, h: Array, s: Array) -> Dictionary:
+	return {"view": v.duplicate(true), "hand": h.duplicate(), "submitted": s.duplicate()}
+
+
 ## Any room action; the reply is the new snapshot.
 func run(action: String, body: Variant = {}) -> bool:
 	if not in_room():
 		return false
+	var id := room_id
 	_last_request = Time.get_ticks_msec()
-	var r := await Api.post("/rooms/%s/%s" % [room_id, action], body)
+	var r := await Api.post("/rooms/%s/%s" % [id, action], body)
+	if id != room_id:
+		return false  # left (or moved rooms) meanwhile
 	if r.ok:
 		_online()
 		_apply(r.data)
@@ -314,12 +393,24 @@ func _apply(snap: Dictionary) -> void:
 	var next: Dictionary = snap.get("view", {})
 	if next.is_empty():
 		return
+	var version := int(next.get("version", 0))
 	var cur_version := int(view.get("version", -1))
-	if int(next.get("version", 0)) < cur_version:
+	if version < cur_version:
 		return  # stale
-	view = next
-	hand = snap.get("hand", [])
-	submitted = snap.get("submitted", [])
+	if _pending_base >= 0 and version <= _pending_base:
+		return  # from before our move, which is already showing
+	# heartbeats and polls usually bring what we already have: nothing to redraw
+	if version == cur_version and _pending_base < 0:
+		return
+	var st := {"view": next, "hand": snap.get("hand", []), "submitted": snap.get("submitted", [])}
+	if _pending_predict.is_valid():
+		# someone else's move landed before ours was confirmed: keep showing ours on top of it
+		var mine := _copy_state(st.view, st.hand, st.submitted)
+		if _pending_predict.call(mine):
+			st = mine
+	view = st.view
+	hand = st.hand
+	submitted = st.submitted
 	updated.emit()
 
 
