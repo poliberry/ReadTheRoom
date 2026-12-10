@@ -1,0 +1,254 @@
+class_name Card3D
+extends Node3D
+## One playing card on the table. It glides toward a target pose (set by the table each frame),
+## so moves between hand, pile and judging grid animate on their own.
+##
+## The face is +Z in local space, 1 wide and 1.4 tall (CARD_W x CARD_H), like the web version.
+
+signal hovered(card: Card3D, on: bool)
+signal clicked(card: Card3D)
+
+const W := 1.0
+const H := 1.4
+const THICK := 0.012
+## One web-version card pixel, in world units (cards are 500 px wide there).
+const PX := W / 500.0
+const PAD := 44.0
+const TEXT_TOP := 48.0
+const FOOTER_SPACE := 190.0
+
+const THEME := {
+	"prompt": {"bg": Color("#e8472b"), "fg": Color("#fbf8f1"), "edge": Color("#b8361f"), "footer": Color(0.984, 0.973, 0.945, 0.85)},
+	"response": {"bg": Color("#fbf8f1"), "fg": Color("#16130f"), "edge": Color("#e4dccb"), "footer": Color(0.086, 0.075, 0.059, 0.55)},
+}
+const BACK := {"prompt": Color("#e8472b"), "response": Color("#16130f")}
+
+var key := ""
+var kind := "response"
+var interactive := false:
+	set(v):
+		interactive = v
+		if _area:
+			_area.input_ray_pickable = v
+var hover_lift := false
+var target := Transform3D.IDENTITY
+var target_scale := 1.0
+var glow := Color(0, 0, 0, 0):
+	set(v):
+		glow = v
+		_update_glow()
+var dim := false:
+	set(v):
+		dim = v
+		if _face_mat:
+			_face_mat.albedo_color = THEME[kind].bg.darkened(0.35 if v else 0.0)
+
+var _text := ""
+var _pack := ""
+var _pick := 1
+var _order := 0
+var _hover := false
+var _scale := 1.0
+var _face_mat: StandardMaterial3D
+var _glow_mesh: MeshInstance3D
+var _glow_mat: StandardMaterial3D
+var _label: Label3D
+var _footer: Label3D
+var _badge: Label3D
+var _area: Area3D
+var _body: Node3D  ## everything that scales
+
+
+func _init(card_kind := "response") -> void:
+	kind = card_kind
+
+
+func _ready() -> void:
+	_body = Node3D.new()
+	add_child(_body)
+	var colors: Dictionary = THEME[kind]
+
+	# rounded rim (the card's thickness) and both faces
+	var slab := MeshInstance3D.new()
+	slab.mesh = CardMesh.rim(W, H, THICK)
+	var edge_mat := StandardMaterial3D.new()
+	edge_mat.albedo_color = colors.edge
+	edge_mat.roughness = 0.8
+	edge_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	slab.material_override = edge_mat
+	_body.add_child(slab)
+
+	_face_mat = StandardMaterial3D.new()
+	_face_mat.albedo_color = colors.bg
+	_face_mat.roughness = 0.55  # same as the web: a soft sheen where the lamp catches the card
+	var face := MeshInstance3D.new()
+	face.mesh = CardMesh.face(W, H)
+	face.material_override = _face_mat
+	face.position.z = THICK / 2
+	_body.add_child(face)
+
+	var back_mat := StandardMaterial3D.new()
+	back_mat.albedo_color = BACK[kind]
+	back_mat.roughness = 0.55
+	var back := MeshInstance3D.new()
+	back.mesh = CardMesh.face(W, H)
+	back.material_override = back_mat
+	back.position.z = -THICK / 2
+	back.rotation.y = PI
+	_body.add_child(back)
+	_body.add_child(_back_logo())
+
+	# selection / winner glow: a slightly larger card behind this one
+	_glow_mat = StandardMaterial3D.new()
+	_glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_glow_mesh = MeshInstance3D.new()
+	_glow_mesh.mesh = CardMesh.face(W + 0.1, H + 0.1, CardMesh.CORNER + 0.05)
+	_glow_mesh.material_override = _glow_mat
+	_glow_mesh.position.z = -THICK / 2 - 0.002
+	_body.add_child(_glow_mesh)
+	_update_glow()
+
+	# text is laid out in the web version's card pixels: the card is 500 x 700 px
+	_label = _text3d(colors.fg, 780, 100, PX)
+	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_label.position = Vector3(-W / 2 + PAD * PX, H / 2 - 48 * PX, THICK / 2 + 0.002)
+	_body.add_child(_label)
+
+	_footer = _text3d(colors.footer, 850, 100, PX)
+	_footer.font_size = 21
+	_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_footer.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_footer.position = Vector3(-W / 2 + PAD * PX, -H / 2 + 40 * PX, THICK / 2 + 0.002)
+	_body.add_child(_footer)
+
+	_badge = _text3d(colors.fg, 900, 100, PX)
+	_badge.font_size = 26
+	_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_badge.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_badge.position = Vector3(W / 2 - PAD * PX, -H / 2 + 40 * PX, THICK / 2 + 0.002)
+	_body.add_child(_badge)
+
+	_area = Area3D.new()
+	var shape := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(W, H, 0.05)
+	shape.shape = bs
+	_area.add_child(shape)
+	_area.input_ray_pickable = interactive
+	_area.mouse_entered.connect(func(): _set_hover(true))
+	_area.mouse_exited.connect(func(): _set_hover(false))
+	_area.input_event.connect(_on_input)
+	_body.add_child(_area)
+	_refresh_text()
+
+
+func _text3d(color: Color, weight: int, width: int, pixel: float) -> Label3D:
+	var l := Label3D.new()
+	l.font = Fonts3D.font(weight, width)
+	l.modulate = color
+	l.outline_size = 0
+	l.pixel_size = pixel
+	l.double_sided = false
+	l.shaded = false
+	l.alpha_cut = Label3D.ALPHA_CUT_DISABLED
+	l.render_priority = 1
+	return l
+
+
+## The "READ THE ROOM" mark on the back.
+func _back_logo() -> Node3D:
+	var n := Node3D.new()
+	n.rotation.y = PI
+	n.position.z = -THICK / 2 - 0.003
+	var ink := Color("#fbf8f1")
+	var read := _text3d(ink, 900, 100, PX)
+	read.text = "READ"
+	read.font_size = 132
+	read.position = Vector3(0, 0.17, 0)
+	var the := _text3d(ink, 900, 100, PX)
+	the.text = "THE"
+	the.font_size = 44
+	the.modulate = Color("#e8472b") if kind == "response" else Color("#16130f")
+	the.position = Vector3(0, 0.0, 0)
+	var room := _text3d(ink, 900, 100, PX)
+	room.text = "ROOM"
+	room.font_size = 132
+	room.position = Vector3(0, -0.17, 0)
+	for l in [read, the, room]:
+		n.add_child(l)
+	n.rotation.z = deg_to_rad(-28)
+	return n
+
+
+## Sets what the card says. pick > 1 shows "PICK n" on prompt cards; pack names the card's pack.
+func set_content(text: String, pack := "", pick := 1, narrow := false, order := 0) -> void:
+	_text = text
+	_pack = pack
+	_pick = pick
+	_order = order
+	if _label:
+		_refresh_text(narrow)
+
+
+func _refresh_text(narrow := false) -> void:
+	var t := _text
+	if kind == "prompt":
+		t = t.replace("_", "\u2009__________")
+	_label.text = t
+	# like the web version: start big and shrink until the text fits above the footer.
+	# In a fanned hand only the left part of a card shows, so wrap narrower there.
+	var max_w := 500 * 0.58 - PAD if narrow else 500 - PAD * 2
+	var max_h := 700 - FOOTER_SPACE
+	var size := 44 if narrow else 50
+	var f: Font = _label.font
+	while size > 24:
+		var dim := f.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, max_w, size)
+		if dim.y * 1.08 <= max_h:
+			break
+		size -= 2
+	_label.font_size = size
+	_label.width = max_w
+	_label.line_spacing = size * 0.1
+	_footer.text = ("\u25a0 " + _pack.to_upper()) if _pack and _text else ""
+	_footer.width = max_w
+	_footer.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_badge.text = ("PICK %d" % _pick) if kind == "prompt" and _pick > 1 and _text else (str(_order) if _order else "")
+
+
+func _update_glow() -> void:
+	if not _glow_mesh:
+		return
+	_glow_mesh.visible = glow.a > 0
+	_glow_mat.albedo_color = glow
+
+
+func _set_hover(on: bool) -> void:
+	_hover = on and interactive
+	hovered.emit(self, _hover)
+
+
+func _on_input(_cam: Node, event: InputEvent, _pos: Vector3, _normal: Vector3, _idx: int) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and interactive:
+		clicked.emit(self)
+
+
+## Snap straight to a pose (new cards appear at their spawn point).
+func place(t: Transform3D, s: float) -> void:
+	global_transform = t
+	_scale = s
+	_body.scale = Vector3.ONE * s
+
+
+func _process(delta: float) -> void:
+	var goal := target
+	if _hover and hover_lift:
+		goal.origin += goal.basis.y.normalized() * 0.25 * target_scale + goal.basis.z.normalized() * 0.08
+	var k := 1.0 - exp(-delta * 11.0)
+	var cur := global_transform
+	var q := Quaternion(cur.basis.orthonormalized()).slerp(Quaternion(goal.basis.orthonormalized()), k)
+	global_transform = Transform3D(Basis(q), cur.origin.lerp(goal.origin, k))
+	_scale = lerpf(_scale, target_scale, k)
+	_body.scale = Vector3.ONE * _scale
