@@ -75,10 +75,6 @@ func _mine() -> bool:
 	return Auth.signed_in() and pack.get("ownerId") != null and pack.get("ownerId") == Auth.my_id()
 
 
-func _is_youtube() -> bool:
-	return pack.get("youtube") is Dictionary
-
-
 # ---------------------------------------------------------------- building
 
 
@@ -97,10 +93,7 @@ func _build() -> void:
 		var d := UI.label(str(pack.description), 16, 600, UI.MUTED)
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_content.add_child(UI.margin(d, 0, -6, 0, 14))
-	if _is_youtube():
-		_content.add_child(_youtube_tile())
-	else:
-		_content.add_child(_files_section(mine))
+	_content.add_child(_files_section(mine))
 	_foot = UI.hbox(10)
 	_content.add_child(UI.margin(_foot, 0, 18, 0, 0))
 	_build_foot()
@@ -137,33 +130,6 @@ func _edit_fields() -> Control:
 	sw.changed.connect(func(v: bool): _save({"isPublic": v}))
 	col.add_child(UI.setting_row("Public", "Anyone can find and use it. Only share sounds you have the right to share", sw))
 	return UI.margin(col, 0, 0, 0, 14)
-
-
-func _youtube_tile() -> Control:
-	var yt: Dictionary = pack.youtube
-	var url := "https://www.youtube.com/%s%s" % ["playlist?list=" if yt.get("kind") == "playlist" else "watch?v=", yt.get("id")]
-	var p := Kit.tile(14)
-	var row := UI.hbox(12)
-	row.add_child(Kit.icon("music", 22, UI.INK))
-	var t := RichTextLabel.new()
-	t.bbcode_enabled = true
-	t.fit_content = true
-	t.scroll_active = false
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	t.add_theme_font_override("normal_font", UI.font(600))
-	t.add_theme_font_override("bold_font", UI.font(700))
-	t.add_theme_font_size_override("normal_font_size", 16)
-	t.add_theme_font_size_override("bold_font_size", 16)
-	t.add_theme_color_override("default_color", UI.MUTED)
-	t.text = "[b][color=#16130f]Plays a YouTube %s.[/color][/b] Hosts pick it under Room music in a private room's lobby." % yt.get("kind", "playlist")
-	row.add_child(t)
-	var open := SoundUI.sm_button("Open on YouTube")
-	open.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	open.pressed.connect(func(): OS.shell_open(url))
-	row.add_child(open)
-	p.add_child(row)
-	return p
 
 
 func _files_section(mine: bool) -> Control:
