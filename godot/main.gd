@@ -103,7 +103,10 @@ func _route() -> void:
 		return
 	_page_args = Nav.args
 	if _screen:
-		_screen.queue_free()
+		if _screen_kind == "loading":
+			_fade_out(_screen)
+		else:
+			_screen.queue_free()
 	_screen_kind = want
 	match want:
 		"auth":
@@ -114,6 +117,8 @@ func _route() -> void:
 			_screen = LobbyScreen.new()
 		"game":
 			_screen = GameScreen.new()
+		"loading":
+			_screen = _make_loading()
 		_:
 			_screen = _make_page(Nav.page) if want.begins_with("page:") else Control.new()
 	_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -139,6 +144,22 @@ var _page_args := {}
 
 func _page_args_changed() -> bool:
 	return _page_args != Nav.args
+
+
+## The web's loading screen (App.tsx): the wordmark and a spinner on the felt, while the saved
+## sign-in is checked. The boot splash (boot_splash.png) draws the same wordmark in the same place,
+## so the window shows it from the moment it opens.
+func _make_loading() -> Control:
+	return LoadingScreen.new()
+
+
+## Fades the loading screen into the screen that replaces it, then drops it.
+func _fade_out(c: Control) -> void:
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.z_index = 1  # over the new screen, which is added after it
+	var t := c.create_tween()
+	t.tween_property(c, "modulate:a", 0.0, 0.3)
+	t.tween_callback(c.queue_free)
 
 
 ## A menu page (Nav.PAGES), or a placeholder while that page isn't built yet.
