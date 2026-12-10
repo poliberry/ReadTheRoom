@@ -17,8 +17,7 @@ var _visibility_row: Control
 var _visibility: Seg
 var _conn: PanelContainer
 var _audience_count: Label
-var _packs_slot: VBoxContainer
-var _custom_cards: Label
+var _picker: Control
 var _shown := ""  # what the players grid shows, so it only rebuilds on change
 
 
@@ -44,7 +43,7 @@ func _ready() -> void:
 	Room.updated.connect(_refresh)
 	Room.failed.connect(func(msg): UI.toast_main(self, msg, true))
 	_refresh()
-	_deal_in([players, _rules.get_parent(), _packs_slot.get_parent()])
+	_deal_in([players, _rules.get_parent(), _picker])
 
 
 # ---------------------------------------------------------------- top bar
@@ -340,25 +339,10 @@ func _side_column() -> Control:
 	_visibility_row = _row("Visibility", "", _visibility)
 	# Room music (the web's RoomMusicSetting) joins the sound packs work.
 
-	var packs := UI.paper(24)
-	packs.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_packs_slot = UI.vbox(12)
-	packs.add_child(_packs_slot)
-	col.add_child(packs)
-	var phead := UI.hbox(10)
-	var pt := UI.vbox(2)
-	pt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pt.add_child(UI.eyebrow("Cards"))
-	pt.add_child(UI.label("PACKS", 22, 850, UI.INK, 80))
-	phead.add_child(pt)
-	_packs_slot.add_child(phead)
-	var cards_row := PanelContainer.new()
-	cards_row.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.CARD, 14, 2, Color(UI.INK, 0.14)), 12, 8))
-	_custom_cards = UI.label("", 13, 750, UI.INK)
-	cards_row.add_child(_custom_cards)
-	_packs_slot.add_child(cards_row)
-	if ResourceLoader.exists("res://ui/pack_picker.gd"):
-		_packs_slot.add_child(load("res://ui/pack_picker.gd").new())
+	# the Packs paper: totals, custom cards + Write a card, the room's/your/public packs
+	_picker = PackPicker.new()
+	_picker.write_card.connect(_write_card)
+	col.add_child(_picker)
 	return sc
 
 
@@ -419,8 +403,6 @@ func _refresh() -> void:
 	_nsfw_row.visible = Room.is_public
 	_visibility_row.visible = host
 	_visibility.select("public" if Room.is_public else "private")
-	var custom: Array = v.get("customCards", [])
-	_custom_cards.text = "%d custom card%s in this room" % [custom.size(), "" if custom.size() == 1 else "s"] if custom.size() else "No custom cards yet"
 
 
 # ---------------------------------------------------------------- bits
@@ -553,3 +535,11 @@ class Thinking:
 			var p := fmod(_t / 1.2 - i * 0.125, 1.0)
 			var lift := -3.0 * maxf(0.0, sin(p * TAU)) if p < 0.5 else 0.0
 			draw_circle(Vector2(2 + i * 7, size.y / 2 + lift), 2, color, true, -1, true)
+
+
+## "Write a card" (spend Card Points on a custom card): the WriteCard dialog when it exists.
+func _write_card() -> void:
+	if ResourceLoader.exists("res://ui/write_card.gd"):
+		Nav.show_modal(load("res://ui/write_card.gd").new())
+	else:
+		UI.toast_main(self, "Writing cards is coming soon.")
