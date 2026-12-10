@@ -5,9 +5,10 @@ import { bootstrapAuth, useAuth } from "./lib/auth";
 import { applyStoredSettings } from "./lib/settings";
 import { clearLinkCodes, errorMessage, useUI } from "./lib/ui";
 import { enterOnlineRoom } from "./game/online";
-import { initUpdates } from "./lib/updater";
+import { initMove } from "./lib/move";
 import { initDiscord } from "./lib/discord";
 import { UpdateNotice } from "./ui/UpdateNotice";
+import { MoveScreen } from "./ui/MoveScreen";
 import { setMusic, setMusicMood, type Track } from "./ui/music";
 import { RoomMusicPlayer, useRoomMusicActive } from "./ui/RoomMusic";
 import { sfx } from "./ui/sound";
@@ -77,7 +78,7 @@ export default function App() {
   useEffect(() => {
     applyStoredSettings();
     bootstrapAuth();
-    initUpdates();
+    initMove(); // the old desktop app's last release: move to the new one (starts the updater otherwise)
     initDiscord();
     const idle = window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1500));
     idle(() => {
@@ -159,6 +160,7 @@ export default function App() {
       <Overlays />
       <NopeOverlay />
       <RoomMusicPlayer />
+      <MoveScreen />
       {toast && (
         <div className="toast" key={toast} onClick={() => useUI.setState({ toast: null })}>
           <span className="bar" />

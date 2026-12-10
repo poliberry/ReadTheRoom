@@ -4,6 +4,8 @@
 
 #[cfg(desktop)]
 mod discord;
+#[cfg(desktop)]
+mod migrate;
 mod fonts;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -21,7 +23,9 @@ pub fn run() {
             discord::discord_set,
             discord::discord_clear,
             discord::discord_take_join,
-            fonts::system_fonts
+            fonts::system_fonts,
+            migrate::migrate_check,
+            migrate::migrate_run
         ]);
 
     builder

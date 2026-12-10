@@ -19,6 +19,7 @@ var _refreshing := false
 
 
 func _ready() -> void:
+	TauriImport.run()
 	Api.token_provider = _token
 	var cfg := ConfigFile.new()
 	if cfg.load(SESSION_FILE) == OK:

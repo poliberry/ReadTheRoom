@@ -17,6 +17,8 @@ config/macos_native_icon="res://app_icons/icon.icns"
 ; one-time move to this one writes into
 config/use_custom_user_dir=true
 config/custom_user_dir_name="ReadTheRoom"
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.07058824, 0.101960786, 0.14117648, 1)
 
 [autoload]
 

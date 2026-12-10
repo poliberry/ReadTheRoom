@@ -90,23 +90,23 @@ The Neon Function (`server/loader/index.mjs`) is a small loader that runs the la
 
 ## Building installers
 
-```bash
-npm run tauri build
-```
+The desktop game is the Godot app in `godot/`. Every push to `main` that touches `godot/` runs `.github/workflows/godot.yml`, which exports:
 
-CI does this for every platform. Every push to `main` runs `.github/workflows/desktop.yml`, which builds:
+- **Windows**: `ReadTheRoom-<version>-windows-x86_64.exe`
+- **macOS**: `ReadTheRoom-<version>-macos-universal.zip`
+- **Linux**: `ReadTheRoom-<version>-linux.x86_64`
 
-- **Windows**: `.msi` and NSIS `.exe`
-- **macOS**: `.dmg` for Apple Silicon and Intel
-- **Linux**: `.AppImage` and `.deb`
+and publishes them as a GitHub release tagged `v<version>-stable`, where the version is `config/version` in `godot/project.godot`. The `-stable` suffix tells these releases apart from the old app's plain `vX.Y.Z` ones. There's no tag to push: bump the version to cut a new release. A push without a bump rebuilds the current release.
 
-and publishes them as a GitHub release named after the version in `src-tauri/tauri.conf.json`. There's no tag to push. Bump the version to cut a new release. A push without a bump rebuilds the installers on the current release. Pushes that only touch docs, screenshots or `server/` don't trigger a build.
+The old desktop app (Tauri, `src-tauri/`) is retired. Its workflow, `.github/workflows/desktop.yml`, only runs when `src-tauri/` changes. Its last release, v0.7.5, moves players to the Godot app: on launch it downloads the newest `-stable` build for that computer, checks its signature, and puts it where the old app is installed. Shortcuts keep working, and the player's sign-in and settings come along (`src-tauri/src/migrate.rs`, `godot/core/tauri_import.gd`). If anything fails, the player can try again, download the new app by hand, or keep playing in the old one.
+
+Release order for the move: publish the Godot `-stable` release first, then the v0.7.5 Tauri release. Old installs update to v0.7.5 through their usual updater, and v0.7.5 then moves them across. Each Godot release also carries a copy of the newest Tauri `latest.json`, so installs that are still on an old version reach v0.7.5 later.
 
 ### Auto-updates
 
-The desktop app checks GitHub for a newer release when it starts and every few hours. It downloads the update in the background and shows a "Restart now" prompt in the menus; it never restarts by itself. Bump the version in `src-tauri/tauri.conf.json` (and `package.json` / `Cargo.toml`) to ship an update.
+The Godot app checks GitHub for a newer `-stable` release when it starts and every few hours. With auto-update on, it downloads the build in the background, checks its SHA-256 against the release's `godot.json`, and shows a "Restart now" card in the menus; it never restarts by itself. Bump `config/version` in `godot/project.godot` to ship an update.
 
-Updates are signed. One-time setup, on your own machine:
+Builds are signed with the same key the old app's updater trusts, and the move from the old app checks that signature. One-time setup, on your own machine:
 
 ```bash
 npx tauri signer generate -w ~/.tauri/readtheroom.key
