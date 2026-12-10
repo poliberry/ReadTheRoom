@@ -17,11 +17,14 @@ const PAD := 44.0
 const TEXT_TOP := 48.0
 const FOOTER_SPACE := 190.0
 
+## The classic theme's colours (the current theme is Look.card_theme()).
 const THEME := {
 	"prompt": {"bg": Color("#e8472b"), "fg": Color("#fbf8f1"), "edge": Color("#b8361f"), "footer": Color(0.984, 0.973, 0.945, 0.85)},
 	"response": {"bg": Color("#fbf8f1"), "fg": Color("#16130f"), "edge": Color("#e4dccb"), "footer": Color(0.086, 0.075, 0.059, 0.55)},
 }
 const BACK := {"prompt": Color("#e8472b"), "response": Color("#16130f")}
+## The layout's "selected" red, which follows the card theme's glow colour (as on the web).
+const SELECT_RED := Color("#e8472b")
 
 var key := ""
 var kind := "response"
@@ -41,12 +44,13 @@ var dim := false:
 	set(v):
 		dim = v
 		if _face_mat:
-			_face_mat.albedo_color = THEME[kind].bg.darkened(0.35 if v else 0.0)
+			_face_mat.albedo_color = _colors().bg.darkened(0.35 if v else 0.0)
 
 var _text := ""
 var _pack := ""
 var _pick := 1
 var _order := 0
+var _narrow := false
 var _hover := false
 var _scale := 1.0
 var _face_mat: StandardMaterial3D
@@ -55,6 +59,7 @@ var _glow_mat: StandardMaterial3D
 var _label: Label3D
 var _footer: Label3D
 var _badge: Label3D
+var _style := "classic"
 var _area: Area3D
 var _body: Node3D  ## everything that scales
 
@@ -64,13 +69,36 @@ func _init(card_kind := "response") -> void:
 
 
 func _ready() -> void:
+	_build()
+	Look.bus().changed.connect(_rebuild)
+
+
+## This card's face colours in the current theme.
+func _colors() -> Dictionary:
+	return Look.card_theme()[kind]
+
+
+## The look changed: rebuild the card in place (keeping its pose and size).
+func _rebuild() -> void:
+	if _body:
+		remove_child(_body)
+		_body.queue_free()
+	_hover = false
+	_build()
+	_body.scale = Vector3.ONE * _scale
+
+
+func _build() -> void:
 	_body = Node3D.new()
 	add_child(_body)
-	var colors: Dictionary = THEME[kind]
+	var colors := _colors()
+	var theme := Look.card_theme()
+	var corner := Look.corner()
+	_style = Look.card_style()
 
 	# rounded rim (the card's thickness) and both faces
 	var slab := MeshInstance3D.new()
-	slab.mesh = CardMesh.rim(W, H, THICK)
+	slab.mesh = CardMesh.rim(W, H, THICK, corner)
 	var edge_mat := StandardMaterial3D.new()
 	edge_mat.albedo_color = colors.edge
 	edge_mat.roughness = 0.8
@@ -79,19 +107,19 @@ func _ready() -> void:
 	_body.add_child(slab)
 
 	_face_mat = StandardMaterial3D.new()
-	_face_mat.albedo_color = colors.bg
+	_face_mat.albedo_color = colors.bg.darkened(0.35 if dim else 0.0)
 	_face_mat.roughness = 0.55  # same as the web: a soft sheen where the lamp catches the card
 	var face := MeshInstance3D.new()
-	face.mesh = CardMesh.face(W, H)
+	face.mesh = CardMesh.face(W, H, corner)
 	face.material_override = _face_mat
 	face.position.z = THICK / 2
 	_body.add_child(face)
 
 	var back_mat := StandardMaterial3D.new()
-	back_mat.albedo_color = BACK[kind]
+	back_mat.albedo_color = theme.backPrompt if kind == "prompt" else theme.backResponse
 	back_mat.roughness = 0.55
 	var back := MeshInstance3D.new()
-	back.mesh = CardMesh.face(W, H)
+	back.mesh = CardMesh.face(W, H, corner)
 	back.material_override = back_mat
 	back.position.z = -THICK / 2
 	back.rotation.y = PI
@@ -103,32 +131,52 @@ func _ready() -> void:
 	_glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_glow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_glow_mesh = MeshInstance3D.new()
-	_glow_mesh.mesh = CardMesh.face(W + 0.1, H + 0.1, CardMesh.CORNER + 0.05)
+	_glow_mesh.mesh = CardMesh.face(W + 0.1, H + 0.1, corner + 0.05)
 	_glow_mesh.material_override = _glow_mat
 	_glow_mesh.position.z = -THICK / 2 - 0.002
 	_body.add_child(_glow_mesh)
 	_update_glow()
 
-	# text is laid out in the web version's card pixels: the card is 500 x 700 px
+	# text is laid out in the web version's card pixels: the card is 500 x 700 px. The layout
+	# (Look.CARD_STYLES) moves the text: framed cards get a printed border and more padding,
+	# centred cards big middle text, minimal cards just the words.
+	var pad := PAD
+	var top := TEXT_TOP
+	var lift := 0.0
+	if _style == "framed":
+		pad = 62.0
+		top = 62.0
+		lift = 10.0
+		var frame := _flat(CardMesh.frame(444 * PX, 644 * PX, (18 if corner > 0.03 else 2) * PX, 4 * PX), Color(colors.fg, 0.5), 0.0)
+		frame.position.z = THICK / 2 + 0.001
+		_body.add_child(frame)
 	_label = _text3d(colors.fg, 780, 100, PX)
+	_label.font = Fonts3D.card_font(Look.card_font_id())
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_label.position = Vector3(-W / 2 + PAD * PX, H / 2 - 48 * PX, THICK / 2 + 0.002)
+	_label.position = Vector3(-W / 2 + pad * PX, H / 2 - top * PX, THICK / 2 + 0.002)
 	_body.add_child(_label)
 
 	_footer = _text3d(colors.footer, 850, 100, PX)
 	_footer.font_size = 21
 	_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_footer.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	_footer.position = Vector3(-W / 2 + PAD * PX, -H / 2 + 40 * PX, THICK / 2 + 0.002)
+	_footer.position = Vector3(-W / 2 + pad * PX, -H / 2 + (40 + lift) * PX, THICK / 2 + 0.002)
+	if _style == "minimal":
+		# no brand mark: just the pack, small
+		_footer.font = Fonts3D.font(700)
+		_footer.font_size = 19
+		_footer.modulate = Color(colors.footer, colors.footer.a * 0.8)
+		_footer.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		_footer.position.y = H / 2 - 656 * PX
 	_body.add_child(_footer)
 
 	_badge = _text3d(colors.fg, 900, 100, PX)
 	_badge.font_size = 26
 	_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_badge.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	_badge.position = Vector3(W / 2 - PAD * PX, -H / 2 + 40 * PX, THICK / 2 + 0.002)
+	_badge.position = Vector3(W / 2 - pad * PX, -H / 2 + (40 + lift) * PX, THICK / 2 + 0.002)
 	_body.add_child(_badge)
 
 	_area = Area3D.new()
@@ -142,7 +190,7 @@ func _ready() -> void:
 	_area.mouse_exited.connect(func(): _set_hover(false))
 	_area.input_event.connect(_on_input)
 	_body.add_child(_area)
-	_refresh_text()
+	_refresh_text(_narrow)
 
 
 func _text3d(color: Color, weight: int, width: int, pixel: float) -> Label3D:
@@ -165,10 +213,15 @@ func _back_logo() -> Node3D:
 	n.rotation.y = PI
 	n.position.z = -THICK / 2
 	var prompt := kind == "prompt"
-	var ink := Color("#fbf8f1")
-	var accent := Color("#e8472b")
+	var t := Look.card_theme()
+	var ink: Color = t.backInk
+	var accent: Color = t.backAccent
+	var bg: Color = t.backPrompt if prompt else t.backResponse
+	var stamp_color: Color = t.backResponse if prompt else accent
+	if stamp_color == bg:
+		stamp_color = accent
 
-	var frame := _flat(CardMesh.frame(448 * PX, 648 * PX, 22 * PX, 4 * PX), Color(ink, 0.55 if prompt else 0.22), 0.001)
+	var frame := _flat(CardMesh.frame(448 * PX, 648 * PX, (22 if Look.corner() > 0.03 else 2) * PX, 4 * PX), Color(ink, 0.55 if prompt else 0.22), 0.001)
 	n.add_child(frame)
 	var pip_color := Color(ink, 0.8) if prompt else accent
 	for at in [Vector2(-191, 291), Vector2(191, -291)]:
@@ -193,7 +246,7 @@ func _back_logo() -> Node3D:
 	the.font_size = 44
 	the.position = Vector3(0, -0.012, 0.003)
 	var stamp_w: float = (font.get_string_size("THE", HORIZONTAL_ALIGNMENT_LEFT, -1, 44).x + 26) * PX
-	var stamp := _flat(CardMesh.face(stamp_w, 52 * PX, 8 * PX), Color("#16130f") if prompt else accent, 0.002)
+	var stamp := _flat(CardMesh.face(stamp_w, 52 * PX, 8 * PX), stamp_color, 0.002)
 	stamp.position.y = -0.012
 	for node in [stamp, read, the, room]:
 		mark.add_child(node)
@@ -221,6 +274,7 @@ func set_content(text: String, pack := "", pick := 1, narrow := false, order := 
 	_pack = pack
 	_pick = pick
 	_order = order
+	_narrow = narrow
 	if _label:
 		_refresh_text(narrow)
 
@@ -232,29 +286,51 @@ func _refresh_text(narrow := false) -> void:
 	_label.text = t
 	# like the web version: start big and shrink until the text fits above the footer.
 	# In a fanned hand only the left part of a card shows, so wrap narrower there.
-	var max_w := 500 * 0.58 - PAD if narrow else 500 - PAD * 2
-	var max_h := 700 - FOOTER_SPACE
-	var size := 44 if narrow else 50
+	var pad := 62.0 if _style == "framed" else PAD
+	var centered := _style == "centered" and not narrow
+	var scale := float(Look.card_font().scale)
+	var max_w := 500 * 0.58 - pad if narrow else 500 - pad * 2
+	var max_h := 700 - (90.0 if _style == "minimal" else FOOTER_SPACE)
+	var size := roundi((44 if narrow else (58 if centered else 50)) * scale)
+	var min_size := roundi(24 * scale)
 	var f: Font = _label.font
-	while size > 24:
+	while size > min_size:
 		var dim := f.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, max_w, size)
 		if dim.y * 1.08 <= max_h:
 			break
 		size -= 2
 	_label.font_size = size
 	_label.width = max_w
-	_label.line_spacing = size * 0.1
-	_footer.text = ("\u25a0 " + _pack.to_upper()) if _pack and _text else ""
+	_label.line_spacing = size * (0.0 if scale > 1.1 else 0.1)
+	if centered:
+		# in the middle of the space above the footer
+		_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_label.position.x = 0
+		_label.position.y = H / 2 - (700 - 70) / 2.0 * PX
+	if _style == "minimal":
+		_footer.text = _pack_label(_pack).to_upper() if _pack and _text else ""
+	elif _style == "classic":
+		# (kept as it was so the default look stays pixel-identical)
+		_footer.text = ("\u25a0 " + _pack.to_upper()) if _pack and _text else ""
+	else:
+		_footer.text = ("\u25a0 " + _pack_label(_pack).to_upper()) if _pack and _text else ""
 	_footer.width = max_w
 	_footer.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_badge.text = ("PICK %d" % _pick) if kind == "prompt" and _pick > 1 and _text else (str(_order) if _order else "")
+
+
+## The game's own packs drop the "Read The Room:" prefix.
+static func _pack_label(pack: String) -> String:
+	var re := RegEx.create_from_string("(?i)^read the room\\s*[:\\-\u2013\u2014]\\s*")
+	return re.sub(pack, "").strip_edges()
 
 
 func _update_glow() -> void:
 	if not _glow_mesh:
 		return
 	_glow_mesh.visible = glow.a > 0
-	_glow_mat.albedo_color = glow
+	_glow_mat.albedo_color = Look.card_theme().glow if glow == SELECT_RED else glow
 
 
 func _set_hover(on: bool) -> void:
