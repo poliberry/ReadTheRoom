@@ -222,6 +222,20 @@ func buy(item: String, text := "") -> void:
 
 
 ## Any room action; the reply is the new snapshot.
+## Plays a soundboard clip at the table (a Freesound clip by id, or one from a sound pack).
+func sound(id: int, clip := false) -> bool:
+	return await run("sound", {"clip": id} if clip else {"id": id})
+
+
+## The host's room music: a YouTube link ("" clears it), or a music pack.
+func room_music(input: String) -> bool:
+	return await run("music", {"input": input})
+
+
+func room_music_pack(pack_id: String) -> bool:
+	return await run("music", {"pack": pack_id})
+
+
 func run(action: String, body: Variant = {}) -> bool:
 	if not in_room():
 		return false

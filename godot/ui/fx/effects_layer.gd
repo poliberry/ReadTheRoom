@@ -29,7 +29,6 @@ var _seen := -1
 var _banners: VBoxContainer
 var _parts: Array = []  ## particles of the visuals playing now
 var _t := 0.0
-var _clips: Array = []  ## soundboard clips playing now
 
 
 func _ready() -> void:
@@ -136,26 +135,8 @@ func _banner(icon: String, who: String, what: String, credit := "") -> void:
 
 
 func _play_clip(url: String) -> void:
-	var muted: bool = Prefs.get_value("muted")
-	if url == "" or muted or float(Prefs.get_value("volume")) * float(Prefs.get_value("sfxVolume")) <= 0:
-		return
-	# keep at most three going at once
-	_clips = _clips.filter(func(p): return is_instance_valid(p))
-	while _clips.size() > 2:
-		var old: AudioStreamPlayer = _clips.pop_front()
-		old.stop()
-		old.queue_free()
-	var bytes: PackedByteArray = await Api.fetch_bytes(url)
-	if bytes.is_empty() or not is_inside_tree():
-		return
-	var mp3 := AudioStreamMP3.new()
-	mp3.data = bytes
-	var p := Sfx.play_stream(mp3)
-	_clips.append(p)
-	# uploaded clips are checked when they go up, but cut anything long off anyway
-	get_tree().create_timer(CLIP_MAX_S).timeout.connect(func():
-		if is_instance_valid(p):
-			p.queue_free())
+	# shared with the soundboard: a cache, Ogg/WAV as well as MP3, at most three at once
+	SoundPacks.play_clip(url, CLIP_MAX_S)
 
 
 # ---------------------------------------------------------------- visuals

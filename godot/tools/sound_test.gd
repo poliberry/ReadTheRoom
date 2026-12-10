@@ -268,10 +268,10 @@ func _room() -> void:
 	_check(not sb.is_open, "soundboard closes after playing")
 	_check(int(Room.me().get("cardPoints", 0)) == before - SoundPacks.SOUNDBOARD_COST, "Card Points %d -> %d" % [before, int(Room.me().get("cardPoints", 0))])
 	# the clip comes back through the view; the effects layer plays it (once)
-	var fx: Control = game._effects
-	await _until(func(): return fx._clips.any(func(c): return is_instance_valid(c) and c.playing) or SoundPacks.table_clips().size() > 0, 10)
-	var clips: Array = fx._clips.filter(func(c): return is_instance_valid(c) and c.playing) + SoundPacks.table_clips()
+	await _until(func(): return SoundPacks.table_clips().size() > 0, 10)
+	var clips: Array = SoundPacks.table_clips()
 	_check(clips.size() == 1, "the clip plays once at the table (%d players)" % clips.size())
+	await _until(func(): return _peak("SFX") > -40.0, 2)  # the first mix lands a few frames in
 	_check(_peak("SFX") > -40.0, "SFX bus has signal for the table clip (peak %.1f dB)" % _peak("SFX"))
 	await _wait(0.4)
 	await shot("14-sb-played")
