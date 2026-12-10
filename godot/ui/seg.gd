@@ -45,7 +45,7 @@ func select(v: String, user := false) -> void:
 	value = v
 	_style()
 	if user:
-		Sfx.play("tick")
+		Sfx.play("tab")  # the web plays the tab sound on segmented controls
 		changed.emit(v)
 
 
