@@ -20,6 +20,9 @@ const SLAB := Color(14 / 255.0, 19 / 255.0, 26 / 255.0, 0.78)
 
 const AVATAR_COLORS := ["#e8472b", "#e9b23a", "#2f8f83", "#5b86d6", "#9a6ad0", "#e07aa5", "#7aa846", "#d07a3a", "#4fb3cf", "#b84a55", "#8a96a6", "#f0d264"]
 
+## Icons drawn after a button's label (the web puts these on the right); all others go before it.
+const ICONS_AFTER := ["play", "chevron", "next"]
+
 static var _base: FontFile
 static var _fonts := {}
 static var _icons := {}
@@ -189,13 +192,32 @@ static func button(text: String, kind := "card", size := "md", icon_name := "") 
 		b.add_theme_color_override(state, c[1])
 	b.add_theme_color_override("font_disabled_color", Color(c[1], 0.6))
 	if icon_name:
-		b.icon = icon(icon_name)
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		b.expand_icon = false
-		b.add_theme_constant_override("icon_max_width", z[0] + 4)
-		b.add_theme_constant_override("h_separation", 10)
-		for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
-			b.add_theme_color_override(state, c[1])
+		# The icon sits beside the label and the pair stays centred, like the web's inline icons.
+		# Godot would pin a Button icon to the edge, so it is drawn here instead.
+		var tex := icon(icon_name)
+		var iw: int = z[0] + 4
+		var gap := 10
+		var right := icon_name in ICONS_AFTER
+		for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			var sb: StyleBox = b.get_theme_stylebox(st)
+			if right:
+				sb.content_margin_right += iw + gap
+			else:
+				sb.content_margin_left += iw + gap
+		b.set_meta("icon_name", icon_name)
+		b.draw.connect(func():
+			var f: Font = b.get_theme_font("font")
+			var fs := b.get_theme_font_size("font_size")
+			var mode := {Button.DRAW_NORMAL: "normal", Button.DRAW_HOVER: "hover", Button.DRAW_PRESSED: "pressed", Button.DRAW_HOVER_PRESSED: "hover_pressed", Button.DRAW_DISABLED: "disabled"}
+			var sb: StyleBox = b.get_theme_stylebox(mode.get(b.get_draw_mode(), "normal"))
+			var tw := f.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var area_l := sb.content_margin_left
+			var area_r := b.size.x - sb.content_margin_right
+			var tx := area_l + (area_r - area_l - tw) / 2.0
+			var ix := tx + tw + gap if right else tx - gap - iw
+			var cy := sb.content_margin_top + (b.size.y - sb.content_margin_top - sb.content_margin_bottom) / 2.0
+			var col: Color = c[1] if not b.disabled else Color(c[1], 0.6)
+			b.draw_texture_rect(tex, Rect2(ix, cy - iw / 2.0, iw, iw), false, col))
 	return b
 
 
@@ -363,6 +385,7 @@ static func setting_row(title: String, hint: String, control: Control) -> HBoxCo
 	var row := hbox(16)
 	var text := vbox(2)
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	text.add_child(label(title, 15, 800, INK))
 	if hint != "":
 		var h := label(hint, 13, 600, MUTED)
