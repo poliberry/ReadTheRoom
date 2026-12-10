@@ -1,0 +1,334 @@
+class_name UI
+## The game's look, shared by every screen: colours, fonts and ready-styled widgets.
+## Values match the web version's src/styles.css so the two look alike.
+
+const INK := Color("#16130f")
+const INK_2 := Color("#26211b")
+const INK_3 := Color("#3a332b")
+const PAPER := Color("#f3ede2")
+const CARD := Color("#fbf8f1")
+const MUTED := Color("#7c7468")
+const MUTED_2 := Color("#a59d90")
+const ACCENT := Color("#e8472b")
+const ACCENT_2 := Color("#c93a20")
+const MUSTARD := Color("#e9b23a")
+const TEAL := Color("#2f8f83")
+const FELT := Color("#1b2735")
+const FELT_2 := Color("#121a24")
+const OK := Color("#3f9b5c")
+const SLAB := Color(14 / 255.0, 19 / 255.0, 26 / 255.0, 0.78)
+
+const AVATAR_COLORS := ["#e8472b", "#e9b23a", "#2f8f83", "#5b86d6", "#9a6ad0", "#e07aa5", "#7aa846", "#d07a3a", "#4fb3cf", "#b84a55", "#8a96a6", "#f0d264"]
+
+static var _base: FontFile
+static var _fonts := {}
+static var _icons := {}
+static var _theme: Theme
+
+
+static func base_font() -> FontFile:
+	if _base == null:
+		_base = load("res://fonts/archivo.woff2")
+		_base.fallbacks = [load("res://fonts/archivo-ext.woff2")]
+	return _base
+
+
+## Archivo at a weight (100-900) and width (62-125, % of normal).
+static func font(weight := 500, width := 100, spacing := 0) -> FontVariation:
+	var key := "%d/%d/%d" % [weight, width, spacing]
+	if not _fonts.has(key):
+		var f := FontVariation.new()
+		f.base_font = base_font()
+		var ts := TextServerManager.get_primary_interface()
+		f.variation_opentype = {ts.name_to_tag("wght"): weight, ts.name_to_tag("wdth"): width}
+		f.spacing_glyph = spacing
+		_fonts[key] = f
+	return _fonts[key]
+
+
+static func avatar_color(i: Variant) -> Color:
+	return Color(AVATAR_COLORS[int(i) % AVATAR_COLORS.size()])
+
+
+static func icon(name: String) -> Texture2D:
+	if not _icons.has(name):
+		_icons[name] = load("res://icons/%s.svg" % name)
+	return _icons[name]
+
+
+# ---------------------------------------------------------------- styles
+
+
+static func box(bg: Color, radius := 14, border := 0, border_color := INK, lift := 0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.set_corner_radius_all(radius)
+	s.set_border_width_all(border)
+	s.border_color = border_color
+	# the web version's hard "lift" shadow: a solid ink band under the bottom edge
+	if lift:
+		s.border_width_bottom = border + lift
+	s.anti_aliasing = true
+	s.corner_detail = 10
+	return s
+
+
+static func pad(s: StyleBox, h: float, v: float) -> StyleBox:
+	s.content_margin_left = h
+	s.content_margin_right = h
+	s.content_margin_top = v
+	s.content_margin_bottom = v
+	return s
+
+
+static func theme() -> Theme:
+	if _theme:
+		return _theme
+	var t := Theme.new()
+	t.default_font = font(500)
+	t.default_font_size = 15
+	t.set_color("font_color", "Label", PAPER)
+	t.set_constant("line_spacing", "Label", 0)
+
+	var field := pad(box(Color(1, 1, 1, 0.6), 12, 2, Color(INK, 0.18)), 14, 10)
+	var field_focus := pad(box(Color.WHITE, 12, 2, INK), 14, 10)
+	for type in ["LineEdit", "TextEdit"]:
+		t.set_stylebox("normal", type, field)
+		t.set_stylebox("focus", type, field_focus)
+		t.set_stylebox("read_only", type, field)
+		t.set_color("font_color", type, INK)
+		t.set_color("font_placeholder_color", type, MUTED_2)
+		t.set_color("caret_color", type, INK)
+		t.set_color("selection_color", type, Color(MUSTARD, 0.5))
+		t.set_font("font", type, font(600))
+		t.set_font_size("font_size", type, 16)
+
+	var empty := StyleBoxEmpty.new()
+	t.set_stylebox("panel", "PanelContainer", empty)
+	t.set_stylebox("focus", "Button", _focus_ring())
+	t.set_stylebox("panel", "TooltipPanel", pad(box(INK, 8), 10, 6))
+	t.set_color("font_color", "TooltipLabel", PAPER)
+
+	var bar := box(Color(INK, 0.25), 6)
+	var grab := box(Color(INK, 0.35), 6)
+	for type in ["VScrollBar", "HScrollBar"]:
+		t.set_stylebox("scroll", type, pad(StyleBoxEmpty.new(), 3, 3))
+		t.set_stylebox("grabber", type, grab)
+		t.set_stylebox("grabber_highlight", type, bar)
+		t.set_stylebox("grabber_pressed", type, bar)
+	_theme = t
+	return t
+
+
+static func _focus_ring() -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.draw_center = false
+	s.set_border_width_all(3)
+	s.border_color = MUSTARD
+	s.set_corner_radius_all(14)
+	s.set_expand_margin_all(3)
+	return s
+
+
+# ---------------------------------------------------------------- widgets
+
+
+static func label(text: String, size := 15, weight := 500, color := PAPER, width := 100) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", font(weight, width))
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	return l
+
+
+## Big condensed uppercase headline (.display / .h1 / .h2 on the web).
+static func heading(text: String, size := 34, color := PAPER, width := 75) -> Label:
+	var l := label(text.to_upper(), size, 850, color, width)
+	return l
+
+
+## Small spaced-out caps label above a heading (.eyebrow).
+static func eyebrow(text: String, color := MUTED) -> Label:
+	var l := Label.new()
+	l.text = text.to_upper()
+	l.add_theme_font_override("font", font(800, 100, 2))
+	l.add_theme_font_size_override("font_size", 12)
+	l.add_theme_color_override("font_color", color)
+	return l
+
+
+## A chunky ink-bordered button (.btn). kind: card, primary, dark, mustard, ok. size: sm, md, lg, xl.
+static func button(text: String, kind := "card", size := "md", icon_name := "") -> Button:
+	var b := Button.new()
+	b.text = text.to_upper()
+	b.focus_mode = Control.FOCUS_ALL
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var colors := {"card": [CARD, INK], "primary": [ACCENT, CARD], "dark": [INK, PAPER], "mustard": [MUSTARD, INK], "ok": [OK, CARD]}
+	var c: Array = colors.get(kind, colors.card)
+	var sizes := {"sm": [12, 12, 7, 10, 3], "md": [15, 20, 11, 12, 4], "lg": [19, 26, 15, 14, 4], "xl": [22, 30, 18, 16, 5]}
+	var z: Array = sizes.get(size, sizes.md)
+	var radius: int = z[3]
+	var lift: int = z[4]
+	var normal := pad(box(c[0], radius, 2, INK, lift), z[1], z[2])
+	var hover := pad(box(c[0].lightened(0.06), radius, 2, INK, lift + 1), z[1], z[2])
+	hover.content_margin_top = z[2] - 1
+	hover.content_margin_bottom = z[2] + 1
+	var pressed := pad(box(c[0].darkened(0.06), radius, 2, INK, 1), z[1], z[2])
+	pressed.content_margin_top = z[2] + 2
+	pressed.content_margin_bottom = z[2] - 2
+	var disabled := pad(box(c[0].lerp(Color(0.6, 0.6, 0.6), 0.5), radius, 2, Color(INK, 0.5), lift), z[1], z[2])
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", pressed)
+	b.add_theme_stylebox_override("hover_pressed", pressed)
+	b.add_theme_stylebox_override("disabled", disabled)
+	b.add_theme_font_override("font", font(800, 85, 1))
+	b.add_theme_font_size_override("font_size", z[0])
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(state, c[1])
+	b.add_theme_color_override("font_disabled_color", Color(c[1], 0.6))
+	if icon_name:
+		b.icon = icon(icon_name)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		b.expand_icon = false
+		b.add_theme_constant_override("icon_max_width", z[0] + 4)
+		b.add_theme_constant_override("h_separation", 10)
+		for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
+			b.add_theme_color_override(state, c[1])
+	return b
+
+
+## A square icon button on the felt (.icon-btn). On paper, pass on_paper = true.
+static func icon_button(icon_name: String, tip := "", on_paper := false, size := 44) -> Button:
+	var b := Button.new()
+	b.icon = icon(icon_name)
+	b.tooltip_text = tip
+	b.custom_minimum_size = Vector2(size, size)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.expand_icon = true
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var bg := Color(0, 0, 0, 0) if on_paper else Color(14 / 255.0, 19 / 255.0, 26 / 255.0, 0.7)
+	var edge := Color(INK, 0.18) if on_paper else Color(PAPER, 0.16)
+	var fg := INK if on_paper else PAPER
+	var inset := size * 0.27
+	b.add_theme_stylebox_override("normal", pad(box(bg, 12, 2, edge), inset, inset))
+	b.add_theme_stylebox_override("hover", pad(box(Color(bg, 0.92) if not on_paper else Color(INK, 0.06), 12, 2, Color(edge, 0.4 if not on_paper else 0.3)), inset, inset))
+	b.add_theme_stylebox_override("pressed", pad(box(Color(bg, 1.0) if not on_paper else Color(INK, 0.1), 12, 2, edge), inset + 1, inset + 1))
+	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
+		b.add_theme_color_override(state, fg)
+	return b
+
+
+## A sheet of paper with an ink border (.paper): the panels on every screen.
+static func paper(padding := 24, radius := 20) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", pad(box(CARD, radius, 2, INK, 6), padding, padding))
+	return p
+
+
+## A dark see-through panel on the felt (.slab).
+static func slab(padding := 12, radius := 14) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", pad(box(SLAB, radius, 2, Color(PAPER, 0.12)), padding, padding))
+	return p
+
+
+## A small rounded tag (.tag).
+static func tag(text: String, bg := INK, fg := PAPER, border := Color(0, 0, 0, 0)) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", pad(box(bg, 6, 2 if border.a > 0 else 0, border), 7, 1))
+	var l := Label.new()
+	l.text = text.to_upper()
+	l.add_theme_font_override("font", font(800, 100, 1))
+	l.add_theme_font_size_override("font_size", 10)
+	l.add_theme_color_override("font_color", fg)
+	p.add_child(l)
+	return p
+
+
+## A round player avatar: initials (or a bot face) on the player's colour.
+static func avatar(p: Dictionary, size := 40) -> Control:
+	var c := Panel.new()
+	c.custom_minimum_size = Vector2(size, size)
+	c.add_theme_stylebox_override("panel", box(avatar_color(p.get("avatar", 0)), size / 2, 2, INK))
+	if p.get("isBot", false):
+		var ic := TextureRect.new()
+		ic.texture = icon("bot")
+		ic.modulate = INK
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+		var m := size * 0.2
+		ic.offset_left = m
+		ic.offset_top = m
+		ic.offset_right = -m
+		ic.offset_bottom = -m
+		c.add_child(ic)
+	else:
+		var l := label(initials(str(p.get("name", "?"))), int(size * 0.36), 850, INK if int(p.get("avatar", 0)) in [1, 11] else CARD, 85)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.set_anchors_preset(Control.PRESET_FULL_RECT)
+		c.add_child(l)
+	return c
+
+
+static func initials(name: String) -> String:
+	var words := name.strip_edges().split(" ", false)
+	if words.is_empty():
+		return "?"
+	if words.size() == 1:
+		return words[0].left(2).to_upper()
+	return (words[0].left(1) + words[words.size() - 1].left(1)).to_upper()
+
+
+## Horizontal / vertical boxes with a gap, to keep layout code short.
+static func hbox(gap := 10, children: Array = []) -> HBoxContainer:
+	var b := HBoxContainer.new()
+	b.add_theme_constant_override("separation", gap)
+	for ch in children:
+		b.add_child(ch)
+	return b
+
+
+static func vbox(gap := 10, children: Array = []) -> VBoxContainer:
+	var b := VBoxContainer.new()
+	b.add_theme_constant_override("separation", gap)
+	for ch in children:
+		b.add_child(ch)
+	return b
+
+
+static func spacer(expand := true) -> Control:
+	var c := Control.new()
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL if expand else Control.SIZE_FILL
+	c.size_flags_vertical = Control.SIZE_EXPAND_FILL if expand else Control.SIZE_FILL
+	return c
+
+
+static func margin(child: Control, l: int, t: int, r: int, b: int) -> MarginContainer:
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", l)
+	m.add_theme_constant_override("margin_top", t)
+	m.add_theme_constant_override("margin_right", r)
+	m.add_theme_constant_override("margin_bottom", b)
+	m.add_child(child)
+	return m
+
+
+## A short message that slides in at the bottom of the screen and fades out.
+static func toast(host: Control, text: String, error := false) -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", pad(box(INK, 12, 2, ACCENT if error else Color(PAPER, 0.2)), 18, 10))
+	p.add_child(label(text, 15, 700, PAPER))
+	host.add_child(p)
+	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_KEEP_SIZE, 28)
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	p.modulate.a = 0.0
+	var tw := p.create_tween()
+	tw.tween_property(p, "modulate:a", 1.0, 0.18)
+	tw.tween_interval(3.2)
+	tw.tween_property(p, "modulate:a", 0.0, 0.3)
+	tw.tween_callback(p.queue_free)
