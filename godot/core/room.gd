@@ -20,6 +20,8 @@ var view: Dictionary = {}
 var hand: Array = []
 var submitted: Array = []
 var connection := "live"  # "live" | "reconnecting"
+## The pause menu is open (the web's useUI paused). Only this player pauses: the game goes on.
+var paused := false
 
 var _last_request := 0
 var _last_tick := 0
@@ -103,6 +105,7 @@ func _reset() -> void:
 	hand = []
 	submitted = []
 	connection = "live"
+	paused = false
 
 
 # ---------------------------------------------------------------- actions
@@ -125,6 +128,9 @@ func submit(card_ids: Array) -> void:
 	var played := hand.filter(func(c): return card_ids.has(c.id))
 	hand = hand.filter(func(c): return not card_ids.has(c.id))
 	submitted = played
+	for p in view.get("players", []):
+		if p.id == Auth.my_id():
+			p.submitted = true
 	updated.emit()
 	await run("submit", {"cardIds": card_ids})
 
@@ -145,8 +151,74 @@ func chat(text: String) -> void:
 	await run("say", {"text": text})
 
 
+## Votes for a rematch at game over, or takes the vote back. Once every person still here has
+## voted, the next game starts.
 func rematch() -> void:
+	var votes = view.get("rematch")
+	if votes is Array:
+		# show the vote straight away; the server's answer replaces it
+		var me_id := Auth.my_id()
+		view.rematch = votes.filter(func(id): return id != me_id) if votes.has(me_id) else votes + [me_id]
+		updated.emit()
 	await run("rematch")
+
+
+func i_voted_rematch() -> bool:
+	return (view.get("rematch", []) as Array).has(Auth.my_id())
+
+
+## Puts a reaction (one of the web's REACTIONS) on a played card, or takes it off (same emoji again, or null).
+func react(index: int, emoji: Variant) -> void:
+	var subs: Array = view.get("submissions", [])
+	if index >= 0 and index < subs.size() and subs[index].get("reactions") is Dictionary:
+		var r: Dictionary = subs[index].reactions
+		var me_id := Auth.my_id()
+		var had: Variant = null
+		for e in r.keys():
+			if (r[e] as Array).has(me_id):
+				had = e
+			r[e] = (r[e] as Array).filter(func(id): return id != me_id)
+			if (r[e] as Array).is_empty():
+				r.erase(e)
+		if emoji != null and emoji != had:
+			r[emoji] = (r.get(emoji, []) as Array) + [me_id]
+		updated.emit()
+	await run("react", {"index": index, "emoji": emoji})
+
+
+## This round's favourite (one per player): +1 Card Point for whoever played it. Again to take it back.
+func favourite(index: int) -> void:
+	var subs: Array = view.get("submissions", [])
+	if index >= 0 and index < subs.size() and subs[index].get("favouritedBy") is Array:
+		var me_id := Auth.my_id()
+		var want := not (subs[index].favouritedBy as Array).has(me_id)
+		for s in subs:
+			if s.get("favouritedBy") is Array:
+				s.favouritedBy = (s.favouritedBy as Array).filter(func(id): return id != me_id)
+		if want:
+			subs[index].favouritedBy.append(me_id)
+		updated.emit()
+	await run("favourite", {"index": index})
+
+
+## Reports a player-written card (reason: free text, up to 200 characters).
+func report(text: String, reason: String) -> void:
+	await run("report", {"text": text, "reason": reason})
+
+
+## A quick table emote (shared/types.ts EMOTES).
+func emote(e: String) -> void:
+	await run("emote", {"emote": e})
+
+
+## A table effect paid for with Card Points (shared/types.ts EFFECTS).
+func effect(e: String) -> void:
+	await run("effect", {"effect": e})
+
+
+## A Card Points purchase: "swap", "double" or "blank" (text = the blank card's words).
+func buy(item: String, text := "") -> void:
+	await run("buy", {"item": item, "text": text})
 
 
 ## Any room action; the reply is the new snapshot.

@@ -1,0 +1,132 @@
+extends VBoxContainer
+## The web's <Callout> (src/screens/Game.tsx): the big phase banner under the plates ("Play a
+## card", "You're the judge"…), with a line of help under it when the tableHints setting is on.
+
+var _big: PanelContainer
+var _big_label: Label
+var _small: Label
+var _shown := ""
+
+
+func _ready() -> void:
+	add_theme_constant_override("separation", 8)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	alignment = BoxContainer.ALIGNMENT_BEGIN
+	_big = PanelContainer.new()
+	_big.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_big.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_big_label = UI.label("", 26, 870, UI.CARD, 75)
+	_big_label.add_theme_font_override("font", UI.font(870, 75, 0))
+	_big_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_big.add_child(_big_label)
+	add_child(_big)
+	_small = UI.label("", 13, 700, Color(UI.PAPER, 0.78))
+	_small.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_small.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+	_small.add_theme_constant_override("shadow_offset_x", 0)
+	_small.add_theme_constant_override("shadow_offset_y", 1)
+	_small.add_theme_constant_override("shadow_outline_size", 2)
+	add_child(_small)
+
+
+## pick: the prompt's blanks. mine_count: how many cards I've played this round.
+func update_view(v: Dictionary, me_id: String, pick: int, hints: bool, mine_count: int) -> void:
+	var players: Array = v.get("players", [])
+	var judge := _find(players, v.get("czarId"))
+	var me := _find(players, me_id)
+	var is_judge: bool = v.get("czarId") == me_id
+	var phase := str(v.get("phase"))
+	var judge_name := str(judge.get("name", "The judge"))
+	var big := ""
+	var tone := ""
+	var small := ""
+	if phase == "choosing":
+		if is_judge:
+			big = "Pick this round's prompt"
+			tone = "mustard"
+			small = "Choose one of three. Everyone else answers it."
+		else:
+			big = "%s is picking a prompt" % judge_name
+	elif me.get("waiting", false) and phase != "reveal":
+		big = "You're in from next round"
+		small = "Watch this one: you'll be dealt a hand when the next round starts."
+	elif phase == "submitting":
+		var played := players.filter(func(p): return p.get("submitted", false)).size()
+		var total := players.filter(func(p): return not p.get("waiting", false)).size() - 1
+		var second: bool = (v.get("doubles", []) as Array).has(me_id) and not me.get("submitted", false)
+		if is_judge:
+			big = "You're the judge"
+			tone = "mustard"
+			small = "%d/%d played" % [played, total]
+		elif me.get("submitted", false):
+			big = "Waiting for others"
+			small = "%d/%d played" % [played, total]
+		elif second and mine_count > 0:
+			big = "Pick %d more for your second answer" % pick if pick > 1 else "Play your second answer"
+			tone = "accent"
+		else:
+			big = "Pick %d cards" % pick if pick > 1 else "Play a card"
+			tone = "accent"
+			small = "Pick them in order. Your first card goes in the first blank." if pick > 1 else ""
+	elif phase == "judging":
+		if is_judge:
+			big = "Pick a winner"
+			tone = "mustard"
+		else:
+			big = "%s is picking" % judge_name
+	elif phase == "reveal":
+		var w := _find(players, v.get("roundWinnerId"))
+		big = "You won the round!" if w.get("id") == me_id else "%s wins the round" % w.get("name", "Someone")
+		tone = "mustard" if w.get("id") == me_id else ""
+
+	visible = big != ""
+	_small.text = small if hints else ""
+	_small.visible = _small.text != ""
+	if big == _shown:
+		return
+	_shown = big
+	_big_label.text = big.to_upper()
+	var bg := UI.INK
+	var fg := UI.CARD
+	var border := 0
+	if tone == "accent":
+		bg = UI.ACCENT
+		border = 2
+	elif tone == "mustard":
+		bg = UI.MUSTARD
+		fg = UI.INK
+		border = 2
+	var sb := UI.box(bg, 10, border, UI.INK)
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 1
+	sb.shadow_offset = Vector2(0, 4)
+	# padding 9px 18px 8px outside the border; Godot's label line is a little taller than the
+	# web's line-height: 1, so the vertical padding is a touch less
+	sb.content_margin_left = 18 + border
+	sb.content_margin_right = 18 + border
+	sb.content_margin_top = 8 + border
+	sb.content_margin_bottom = 7 + border
+	_big.add_theme_stylebox_override("panel", sb)
+	_big_label.add_theme_color_override("font_color", fg)
+	# drop-in: a new banner slides down into place
+	if visible and not Prefs.get_value("reduceMotion"):
+		modulate.a = 0
+		position.y = _home_y - 16
+		var tw := create_tween().set_parallel().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		tw.tween_property(self, "modulate:a", 1.0, 0.35)
+		tw.tween_property(self, "position:y", _home_y, 0.35)
+
+
+var _home_y := 98.0
+
+
+func set_home_y(y: float) -> void:
+	_home_y = y
+	position.y = y
+
+
+func _find(players: Array, id: Variant) -> Dictionary:
+	for p in players:
+		if p.id == id:
+			return p
+	return {}

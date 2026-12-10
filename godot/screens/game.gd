@@ -1,25 +1,69 @@
 extends Control
-## A game in progress: the 3D table, with the players, prompts and controls drawn over it.
+## A game in progress (the web's src/screens/Game.tsx): the 3D table, with the HUD drawn over it.
+## The HUD's pieces live in res://screens/game/ (plates, callout, timer, pile tags, reveal, pause
+## menu, results) and res://ui/fx/ (Card Point effects, confetti).
+
+const Plates := preload("res://screens/game/plates.gd")
+const Callout := preload("res://screens/game/callout.gd")
+const TimerDial := preload("res://screens/game/timer_dial.gd")
+const PileTags := preload("res://screens/game/pile_tags.gd")
+const Reveal := preload("res://screens/game/reveal.gd")
+const PauseMenu := preload("res://screens/game/pause_menu.gd")
+const Results := preload("res://screens/game/results.gd")
+const ReportModal := preload("res://screens/game/report_modal.gd")
+
+const DOUBLE_CLICK_MS := 400
 
 var _table: Table3D
 var _viewport: Viewport
-var _players_row: HBoxContainer
-var _banner: PanelContainer
-var _banner_text: Label
-var _timer: Label
-var _timer_box: PanelContainer
-var _play: Button
-var _stats: Label
-var _answer: PanelContainer
-var _answer_who: Label
-var _answer_text: RichTextLabel
-var _over: Control
-var _status: Label
+var _hud: Control
+
+# top left
+var _code_tag: Control
+var _conn_tag: PanelContainer
+var _conn_label: Label
+var _conn_dot: Panel
+var _audience_tag: PanelContainer
+var _audience_label: Label
+var _cp_slot: HBoxContainer  ## the web's <CardPointsButton dark>: "Write a card"
+var _cp_points := -1
+
+var _plates: Plates
+var _effects: EffectsLayer
+var _timer: TimerDial
+var _callout: Callout
+var _pile_tags: PileTags
+var _reveal: Reveal
+var _deck_info: Label
+
+# bottom right: play / choose / crown
+var _dock: VBoxContainer
+var _dock_key := ""
+var _dock_button: Button
+var _dock_pips: HBoxContainer
+var _dock_count: Label
+
+# the table extras: other parts of the port fill these
+var _side_dock: VBoxContainer
+var _chat_slot: Control
+var _emote_slot: Control
+var _extras_slot: Control
+var _soundboard_slot: Control
+
+var _results: Results
+var _pause: PauseMenu
+var _confirm: Modal
 
 var _selected: Array = []
 var _judge_pick := -1
-var _shown_version := -1
-var _shown_hand := ""
+var _busy := false
+var _round_key := ""
+var _last_click := {"key": "", "at": 0}
+
+# useSounds / awards / confetti bookkeeping
+var _prev := {}
+var _award_seq := -1
+var _confetti_round := -1
 
 
 func _ready() -> void:
@@ -35,138 +79,216 @@ func _ready() -> void:
 	_table.camera.make_current()
 	_table.card_clicked.connect(_on_card)
 
+	_pile_tags = PileTags.new()
+	_pile_tags.table = _table
+	_pile_tags.react.connect(func(i, e): Room.react(i, e))
+	_pile_tags.favourite.connect(func(i):
+		Sfx.play("select")
+		Room.favourite(i))
+	_pile_tags.report.connect(func(text): _show_modal(ReportModal.new(text)))
+	add_child(_pile_tags)
 	_build_hud()
 	Room.updated.connect(_refresh)
-	Room.failed.connect(func(msg): UI.toast(self, msg, true))
+	Room.failed.connect(func(msg): _toast(msg, true))
 	_refresh()
 
 
+func _exit_tree() -> void:
+	Room.paused = false
+	# leaving the table: back to the lobby's music, or quiet in the menus (the web's App.tsx)
+	Sfx.set_mood("full")
+	Sfx.set_music("intermission" if Room.in_room() and Room.phase() == "lobby" else "")
+
+
+# ---------------------------------------------------------------- building the HUD
+
+
 func _build_hud() -> void:
-	var hud := Control.new()
-	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(hud)
+	_hud = Control.new()
+	_hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_hud)
 
-	# top left: leave, room code, connection
-	var tl := UI.hbox(10)
+	# .hud-top-left: menu, room code, connection, audience, write a card
+	var tl := UI.hbox(8)
 	tl.position = Vector2(18, 16)
-	var leave := UI.icon_button("pause", "Leave the game")
-	leave.pressed.connect(_confirm_leave)
-	tl.add_child(leave)
-	var code := UI.slab(8, 10)
-	code.add_child(UI.label(Room.code, 14, 850, UI.PAPER, 100))
-	code.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	tl.add_child(code)
-	_status = UI.label("", 12, 800, UI.MUSTARD)
-	tl.add_child(_status)
-	hud.add_child(tl)
+	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var menu := UI.icon_button("pause", "Menu (Esc)")
+	menu.pressed.connect(_set_paused.bind(true))
+	tl.add_child(menu)
+	_code_tag = _tag(Room.code, Color(UI.PAPER, 0.12), UI.PAPER, 12, 2)
+	tl.add_child(_code_tag)
+	_conn_tag = _tag("Syncing", Color(UI.PAPER, 0.12), UI.PAPER)
+	_conn_label = _conn_tag.get_child(0).get_child(-1)
+	_conn_dot = Panel.new()
+	_conn_dot.custom_minimum_size = Vector2(6, 6)
+	_conn_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var dot := UI.box(Color("#5bd17a"), 3, 3, Color(91 / 255.0, 209 / 255.0, 122 / 255.0, 0.25))
+	dot.set_expand_margin_all(3)
+	dot.border_width_left = 0
+	dot.border_width_right = 0
+	dot.border_width_top = 0
+	dot.border_width_bottom = 0
+	dot.shadow_color = Color(91 / 255.0, 209 / 255.0, 122 / 255.0, 0.25)
+	dot.shadow_size = 3
+	_conn_dot.add_theme_stylebox_override("panel", dot)
+	_conn_tag.get_child(0).add_child(_conn_dot)
+	_conn_tag.get_child(0).move_child(_conn_dot, 0)
+	tl.add_child(_conn_tag)
+	_audience_tag = _tag("0", Color(UI.PAPER, 0.12), UI.PAPER, 10, 1, "eye")
+	_audience_tag.tooltip_text = "People watching by link"
+	_audience_tag.mouse_filter = Control.MOUSE_FILTER_PASS
+	_audience_label = _audience_tag.get_child(0).get_child(-1)
+	tl.add_child(_audience_tag)
+	# The web's <CardPointsButton dark> (src/ui/WriteCard.tsx) opens the write-a-card dialog.
+	_cp_slot = UI.hbox(0)
+	tl.add_child(_cp_slot)
+	_hud.add_child(tl)
 
-	# top middle: the players
-	_players_row = UI.hbox(10)
-	_players_row.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_players_row.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_players_row.position.y = 14
-	_players_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	hud.add_child(_players_row)
+	# .plates: the players, top middle
+	_plates = Plates.new()
+	_plates.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_plates.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_plates.position.y = 14
+	_hud.add_child(_plates)
 
-	# what's happening now
-	_banner = PanelContainer.new()
-	_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_banner.position.y = 100
-	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_banner_text = UI.label("", 26, 850, UI.CARD, 80)
-	_banner.add_child(_banner_text)
-	hud.add_child(_banner)
+	# .hud-top-right: the clock
+	_timer = TimerDial.new()
+	_timer.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_timer.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_timer.position = Vector2(-18 - 58, 16)
+	_hud.add_child(_timer)
 
-	# top right: the clock
-	_timer_box = PanelContainer.new()
-	_timer_box.custom_minimum_size = Vector2(54, 54)
-	_timer_box.add_theme_stylebox_override("panel", UI.box(UI.CARD, 27, 3, UI.INK))
-	_timer_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_timer_box.position = Vector2(-74, 18)
-	_timer = UI.label("", 20, 850, UI.ACCENT, 85)
-	_timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_timer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_timer_box.add_child(_timer)
-	hud.add_child(_timer_box)
+	# .callout: what's happening now
+	_callout = Callout.new()
+	_callout.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_callout.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_hud.add_child(_callout)
+	_callout.set_home_y(98)
 
-	# bottom left: deck counts and the round
-	_stats = UI.label("", 12, 700, Color(UI.PAPER, 0.75))
-	var stats_box := UI.slab(6, 8)
-	stats_box.add_child(_stats)
-	stats_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	stats_box.position = Vector2(24, -42)
-	hud.add_child(stats_box)
+	# .action-dock: bottom right
+	_dock = UI.vbox(8)
+	_dock.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_dock.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_dock.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_dock.position = Vector2(-26, -26)
+	_dock.alignment = BoxContainer.ALIGNMENT_END
+	_hud.add_child(_dock)
 
-	# bottom right: play / pick
-	_play = UI.button("Play card", "primary", "xl", "play")
-	_play.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_play.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_play.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_play.position = Vector2(-28, -40)
-	_play.pressed.connect(_confirm)
-	hud.add_child(_play)
+	# .reveal: the winning sentence
+	_reveal = Reveal.new()
+	_reveal.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_reveal.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_reveal.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_reveal.visible = false
+	_hud.add_child(_reveal)
 
-	# bottom middle: the winning sentence after the judge picks
-	_answer = UI.paper(18, 18)
-	_answer.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_answer.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_answer.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_answer.position.y = -30
-	_answer.custom_minimum_size.x = 720
-	var acol := UI.vbox(8)
-	_answer_who = UI.eyebrow("", UI.INK)
-	_answer_who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	acol.add_child(_answer_who)
-	_answer_text = RichTextLabel.new()
-	_answer_text.bbcode_enabled = true
-	_answer_text.fit_content = true
-	_answer_text.scroll_active = false
-	_answer_text.custom_minimum_size.x = 680
-	_answer_text.add_theme_font_override("normal_font", UI.font(750))
-	_answer_text.add_theme_font_override("bold_font", UI.font(850))
-	_answer_text.add_theme_font_size_override("normal_font_size", 22)
-	_answer_text.add_theme_font_size_override("bold_font_size", 22)
-	_answer_text.add_theme_color_override("default_color", UI.INK)
-	acol.add_child(_answer_text)
-	_answer.add_child(acol)
-	hud.add_child(_answer)
+	# .side-dock: left edge, middle. The table extras from src/ui/TableExtras.tsx and
+	# src/ui/Soundboard.tsx go here, top to bottom, each a 46px round .dock-btn with its own pop-out:
+	_side_dock = UI.vbox(8)
+	_side_dock.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	_side_dock.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_side_dock.position.x = 18
+	_side_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(_side_dock)
+	_chat_slot = _dock_slot("ChatSlot")  # <ChatDock>: the chat button (unread badge) and chat panel
+	_emote_slot = _dock_slot("EmoteSlot")  # <EmoteButton>: quick emotes (Room.emote)
+	_extras_slot = _dock_slot("ExtrasSlot")  # <ExtrasButton>: Card Point purchases and effects (Room.buy, Room.effect); hidden at game over
+	_soundboard_slot = _dock_slot("SoundboardSlot")  # <SoundboardButton>: soundboard clips
+
+	# .deck-info: bottom left
+	var info := PanelContainer.new()
+	info.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(10 / 255.0, 14 / 255.0, 20 / 255.0, 0.82), 8), 10, 5))
+	_deck_info = UI.label("", 11, 750, Color(UI.PAPER, 0.7))
+	info.add_child(_deck_info)
+	info.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	info.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	info.offset_left = 18
+	info.offset_top = -16
+	info.offset_bottom = -16
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud.add_child(info)
+
+	# Card Point effects play over the whole table
+	_effects = EffectsLayer.new()
+	_hud.add_child(_effects)
+
+
+func _dock_slot(name: String) -> Control:
+	var slot := VBoxContainer.new()
+	slot.name = name
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_side_dock.add_child(slot)
+	return slot
+
+
+## A small tag on the felt (.tag.ghost and friends). icon goes before the text.
+func _tag(text: String, bg: Color, fg: Color, size := 10, spacing := 1, icon := "") -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UI.pad(UI.box(bg, 6), 9, 6))
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := UI.hbox(5)
+	if icon != "":
+		var ic := TextureRect.new()
+		ic.texture = UI.icon(icon)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.custom_minimum_size = Vector2(13, 13)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ic.modulate = fg
+		row.add_child(ic)
+	var l := Label.new()
+	l.text = text.to_upper()
+	l.add_theme_font_override("font", UI.font(850, 100, spacing))
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", fg)
+	row.add_child(l)
+	p.add_child(row)
+	return p
+
+
+# ---------------------------------------------------------------- every frame
 
 
 func _process(_delta: float) -> void:
-	# the clock
-	var deadline = Room.view.get("deadline")
-	if deadline == null:
-		_timer_box.visible = false
-	else:
-		var left := int(ceil((float(deadline) - Api.server_now()) / 1000.0))
-		_timer_box.visible = left >= 0
-		_timer.text = str(maxi(left, 0))
+	# the pause menu steps aside while settings or help are open over it
+	if _pause:
+		_pause.visible = Nav.modals().is_empty()
+	# reveal: as wide as the web's min(720px, 64vw)
+	if _reveal.visible:
+		_reveal.set_width(minf(720.0, get_viewport_rect().size.x * 0.64))
+		_reveal.size.y = 0  # shrink back to the text after a longer answer
+		_reveal.position = Vector2((get_viewport_rect().size.x - _reveal.size.x) / 2, get_viewport_rect().size.y - 28 - _reveal.size.y)
+
+
+# ---------------------------------------------------------------- keyboard
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
+	if not Nav.modals().is_empty():
+		return  # a dialog has the keyboard
 	var k: int = event.keycode
-	if k == KEY_ENTER or k == KEY_KP_ENTER:
-		_confirm()
-	elif k == KEY_ESCAPE:
-		_selected.clear()
-		_judge_pick = -1
-		_render()
-	elif k >= KEY_0 and k <= KEY_9:
-		var n := 9 if k == KEY_0 else k - KEY_1
-		var phase := Room.phase()
-		if phase == "choosing" and Room.is_judge():
-			if n < Room.view.get("promptChoices", []).size():
-				Room.choose_prompt(n)
-		elif phase == "judging" and Room.is_judge():
-			if n < Room.view.get("submissions", []).size():
-				_judge_pick = n
-				_render()
-		elif n < Room.hand.size():
+	if k == KEY_ESCAPE:
+		_set_paused(not Room.paused)
+		get_viewport().set_input_as_handled()
+		return
+	if Room.paused:
+		return
+	if k >= KEY_1 and k <= KEY_9:
+		var n := k - KEY_1
+		if _can_play() and n < Room.hand.size():
 			_toggle(Room.hand[n].id)
+		elif _can_judge() and n < Room.view.get("submissions", []).size():
+			_choose(n)
+		elif _can_choose() and n < Room.view.get("promptChoices", []).size():
+			_choose(n)
+	elif k == KEY_ENTER or k == KEY_KP_ENTER:
+		if _can_play():
+			_play_cards(_selected)
+		elif _can_judge() or _can_choose():
+			_crown(_judge_pick)
 
 
 # ---------------------------------------------------------------- moves
@@ -178,58 +300,161 @@ func _pick_count() -> int:
 
 
 func _can_play() -> bool:
-	return Room.phase() == "submitting" and not Room.is_judge() and not bool(Room.me().get("submitted", false)) and not bool(Room.me().get("waiting", false))
+	var me := Room.me()
+	return Room.phase() == "submitting" and not Room.is_judge() and not bool(me.get("submitted", false)) and not bool(me.get("waiting", false))
+
+
+func _can_judge() -> bool:
+	return Room.phase() == "judging" and Room.is_judge()
+
+
+func _can_choose() -> bool:
+	return Room.phase() == "choosing" and Room.is_judge()
 
 
 func _toggle(card_id: String) -> void:
 	if not _can_play():
 		return
+	Sfx.play("select")
+	var pick := _pick_count()
 	if _selected.has(card_id):
 		_selected.erase(card_id)
+	elif pick == 1:
+		_selected = [card_id]
 	else:
 		_selected.append(card_id)
-		while _selected.size() > _pick_count():
+		while _selected.size() > pick:
 			_selected.pop_front()
 	_render()
 
 
+func _play_cards(ids: Array) -> void:
+	if not _can_play() or ids.size() != _pick_count() or _busy:
+		return
+	Sfx.play("play")
+	var chosen := ids.duplicate()  # (ids may be _selected itself, cleared next)
+	_selected.clear()
+	_run(func(): await Room.submit(chosen))
+
+
+## The judge's two picks share one selection: the prompt (choosing) and the winner (judging).
+func _choose(i: int) -> void:
+	if not _can_judge() and not _can_choose():
+		return
+	Sfx.play("select")
+	_judge_pick = i
+	_render()
+
+
+func _crown(i: int) -> void:
+	if i < 0 or _busy:
+		return
+	if _can_choose():
+		Sfx.play("play")
+		_run(func(): await Room.choose_prompt(i))
+	elif _can_judge():
+		_run(func(): await Room.judge(i))
+
+
+func _run(fn: Callable) -> void:
+	if _busy:
+		return
+	_busy = true
+	_render_dock()
+	await fn.call()
+	_busy = false
+	_render_dock()
+
+
 func _on_card(spec: Dictionary) -> void:
-	var phase := Room.phase()
+	if Room.paused:
+		return
 	var key: String = spec.get("key", "")
-	if phase == "choosing" and key.begins_with("choice-"):
-		Room.choose_prompt(int(spec.get("index", 0)))
-	elif phase == "judging" and key.begins_with("pile-"):
+	var now := Time.get_ticks_msec()
+	var double: bool = _last_click.key == key and now - int(_last_click.at) < DOUBLE_CLICK_MS
+	_last_click = {"key": "" if double else key, "at": now}
+	var dbl_play: bool = Prefs.get_value("doubleClickPlay")
+	if key.begins_with("choice-") or key.begins_with("pile-"):
 		var i := int(spec.get("index", -1))
-		if _judge_pick == i:
-			_confirm()
+		if double and dbl_play and (_can_judge() or _can_choose()):
+			_crown(i)
 		else:
-			_judge_pick = i
-			_render()
-	elif phase == "submitting":
-		_toggle(key)
+			_choose(i)
+	elif Room.hand.any(func(c): return c.id == key):
+		if double and dbl_play and _pick_count() == 1 and _can_play():
+			_play_cards([key])
+		else:
+			_toggle(key)
 
 
-func _confirm() -> void:
-	var phase := Room.phase()
-	if phase == "submitting" and _can_play() and _selected.size() == _pick_count():
-		var ids := _selected.duplicate()
-		_selected.clear()
-		Room.submit(ids)
-	elif phase == "judging" and Room.is_judge() and _judge_pick >= 0:
-		var i := _judge_pick
-		_judge_pick = -1
-		Room.judge(i)
-	elif phase == "gameOver":
-		Room.rematch()
+func _set_paused(on: bool) -> void:
+	if on == Room.paused:
+		return
+	Room.paused = on
+	if on:
+		_pause = PauseMenu.new(true, Room.code != "")
+		_pause.resume.connect(_set_paused.bind(false))
+		_pause.settings.connect(func(): Nav.open("settings"))
+		_pause.help.connect(func(): Nav.open("help"))
+		_pause.audience.connect(func():
+			DisplayServer.clipboard_set("%s?watch=%s" % [Api.WEB_URL, Room.code.uri_encode()])
+			_toast("Audience link copied. Anyone with it can watch and vote from their phone."))
+		_pause.quit.connect(_request_leave)
+		add_child(_pause)
+	elif _pause:
+		_pause.queue_free()
+		_pause = null
+	_update_music()
 
 
-func _confirm_leave() -> void:
-	var dlg := ConfirmationDialog.new()
-	dlg.dialog_text = "Leave this game? Bots will take your seat."
-	dlg.ok_button_text = "Leave"
-	add_child(dlg)
-	dlg.confirmed.connect(Room.leave)
-	dlg.popup_centered()
+func _request_leave() -> void:
+	if not Prefs.get_value("confirmLeave"):
+		_leave()
+		return
+	if _confirm and is_instance_valid(_confirm):
+		return
+	_confirm = Modal.new("Leave game?", "Online game")
+	var text := UI.label("A bot will play for you. You can rejoin from the main menu.", 15, 600, UI.MUTED)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size.x = 440  # wrap at the dialog's width from the first frame
+	_confirm.body.add_child(text)
+	var row := UI.hbox(10)
+	row.alignment = BoxContainer.ALIGNMENT_END
+	var stay := UI.button("Stay")
+	stay.pressed.connect(_confirm.close)
+	row.add_child(stay)
+	var go := UI.button("Leave", "primary", "md", "door")
+	go.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	go.pressed.connect(_leave)
+	row.add_child(go)
+	_confirm.body.add_child(UI.margin(row, 0, 6, 0, 0))
+	_show_modal(_confirm)
+
+
+## Nav.show_modal, then centres the dialog again once its text has wrapped (Modal centres itself on
+## its first frame, before wrapped labels know their height, and its deal-in keeps that spot).
+func _show_modal(m: Modal) -> void:
+	Nav.show_modal(m)
+	get_tree().create_timer(0.4).timeout.connect(func():
+		if is_instance_valid(m) and m.is_inside_tree():
+			m._layout())
+
+
+func _leave() -> void:
+	if _confirm and is_instance_valid(_confirm):
+		_confirm.queue_free()
+	Room.leave()
+
+
+## Stand-in for the web's <WriteCardModal> (src/ui/WriteCard.tsx), which another part of the port
+## is building: swap this for opening that dialog.
+func _open_write_card() -> void:
+	_toast("Writing your own cards is coming soon.")
+
+
+func _toast(text: String, error := false) -> void:
+	Sfx.play("notify")
+	UI.toast_main(self, text, error)
 
 
 # ---------------------------------------------------------------- drawing
@@ -239,17 +464,15 @@ func _refresh() -> void:
 	var v := Room.view
 	if v.is_empty():
 		return
-	var version := int(v.get("version", 0))
-	var hand_key := ",".join(Room.hand.map(func(c): return c.id))
-	if version != _shown_version:
-		# a new phase or round clears picks that no longer apply
-		if Room.phase() != "submitting":
-			_selected.clear()
-		if Room.phase() != "judging":
-			_judge_pick = -1
+	# a new phase or round clears picks that no longer apply
+	var rk := "%s-%s" % [v.get("round"), v.get("phase")]
+	if rk != _round_key:
+		_round_key = rk
+		_selected.clear()
+		_judge_pick = -1
 	_selected = _selected.filter(func(id): return Room.hand.any(func(c): return c.id == id))
-	_shown_version = version
-	_shown_hand = hand_key
+	_sounds(v)
+	_awards(v)
 	_render()
 
 
@@ -257,177 +480,260 @@ func _render() -> void:
 	var v := Room.view
 	if v.is_empty():
 		return
-	_table.show_state(v, Room.hand, Auth.my_id(), Room.submitted, _selected, _judge_pick)
-	_render_players(v)
-	_render_banner(v)
-	var settings: Dictionary = v.get("settings", {})
-	_stats.text = "%d prompts   %d answers   First to %d   Round %d" % [int(v.get("promptsLeft", 0)), int(v.get("responsesLeft", 0)), int(settings.get("pointsToWin", 7)), int(v.get("round", 0))]
-	_status.text = "RECONNECTING…" if Room.connection == "reconnecting" else ""
-
+	var me_id := Auth.my_id()
 	var phase := Room.phase()
+	_table.show_state(v, Room.hand, me_id, Room.submitted, _selected, _judge_pick)
+	_plates.update_view(v, me_id)
+	_timer.update_view(v)
+	_callout.update_view(v, me_id, _pick_count(), Prefs.get_value("tableHints"), Room.submitted.size())
+	_pile_tags.update_view(v, me_id, Room.submitted)
+	_reveal.update_view(v, me_id)
+	_effects.update_effects(v.get("effects", []) if v.get("effects") is Array else [], v.get("players", []))
+	var settings: Dictionary = v.get("settings", {})
+	_deck_info.text = "%d prompts    %d answers    First to %d    Round %d" % [int(v.get("promptsLeft", 0)), int(v.get("responsesLeft", 0)), int(settings.get("pointsToWin", 7)), int(v.get("round", 0))]
+	_render_top_left(v)
+	_render_dock()
+	_extras_slot.visible = phase != "gameOver"
+	_render_results(v)
+	if phase == "reveal" and v.get("roundWinnerId") == me_id and _confetti_round != int(v.get("round", 0)):
+		_confetti_round = int(v.get("round", 0))
+		add_child(Confetti.new())
+	_update_music()
+
+
+func _render_top_left(v: Dictionary) -> void:
+	var reconnecting := Room.connection == "reconnecting"
+	# the Godot client polls (the web's "Syncing"); "Live" is the web's push connection
+	_conn_label.text = "RECONNECTING…" if reconnecting else "SYNCING"
+	_conn_dot.visible = false
+	_conn_tag.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.ACCENT if reconnecting else Color(UI.PAPER, 0.12), 6), 9, 6))
+	var audience := int(v.get("audience", 0))
+	_audience_tag.visible = audience > 0
+	_audience_label.text = str(audience)
+	var points := int(Room.me().get("cardPoints", 0))
+	var show_cp: bool = v.get("phase") != "gameOver"
+	_cp_slot.visible = show_cp
+	if show_cp and points != _cp_points:
+		_cp_points = points
+		for c in _cp_slot.get_children():
+			c.queue_free()
+		var b := Results.cp_button(points, true)
+		b.pressed.connect(_open_write_card)
+		_cp_slot.add_child(b)
+
+
+## .action-dock: pips for multi-card prompts, the big button, and the Enter hint.
+func _render_dock() -> void:
+	var can_play := _can_play()
+	var can_judge := _can_judge()
+	var can_choose := _can_choose()
 	var pick := _pick_count()
-	if phase == "submitting" and _can_play():
-		_play.visible = true
-		_play.text = ("Play %d cards" % pick if pick > 1 else "Play card").to_upper()
-		_play.disabled = _selected.size() != pick
-	elif phase == "judging" and Room.is_judge():
-		_play.visible = true
-		_play.text = "PICK THE WINNER"
-		_play.disabled = _judge_pick < 0
+	var mode := "play" if can_play else ("judge" if can_judge else ("choose" if can_choose else ""))
+	var key := "%s|%d|%s" % [mode, pick, Prefs.get_value("tableHints")]
+	if key != _dock_key:
+		_dock_key = key
+		for c in _dock.get_children():
+			c.queue_free()
+		_dock_button = null
+		_dock_pips = null
+		if mode == "":
+			return
+		if can_play and pick > 1:
+			var row := UI.hbox(8)
+			row.alignment = BoxContainer.ALIGNMENT_END
+			_dock_count = _hint_label("")
+			row.add_child(_dock_count)
+			_dock_pips = UI.hbox(5)
+			_dock_pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			for i in pick:
+				var pip := Panel.new()
+				pip.custom_minimum_size = Vector2(12, 16)
+				_dock_pips.add_child(pip)
+			row.add_child(_dock_pips)
+			row.size_flags_horizontal = Control.SIZE_SHRINK_END
+			_dock.add_child(row)
+		if can_play:
+			_dock_button = UI.button("Play %d cards" % pick if pick > 1 else "Play card", "primary", "xl", "play")
+			_dock_button.pressed.connect(func(): _play_cards(_selected))
+		elif can_choose:
+			_dock_button = UI.button("Use this prompt", "mustard", "xl", "play")
+			_dock_button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			_dock_button.pressed.connect(func(): _crown(_judge_pick))
+		else:
+			_dock_button = UI.button("Crown winner", "mustard", "xl", "crown")
+			_dock_button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			_dock_button.add_theme_constant_override("icon_max_width", 26)
+			_dock_button.pressed.connect(func(): _crown(_judge_pick))
+		_dock_button.set_meta("sfx", "none")
+		_dock_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+		# the web's .btn.xl is 18px 30px padding inside its 2px border (the kit draws the border inside)
+		for st in ["normal", "hover", "pressed", "hover_pressed"]:
+			var sb: StyleBox = _dock_button.get_theme_stylebox(st).duplicate()
+			sb.content_margin_top += 3
+			sb.content_margin_bottom += 3
+			sb.content_margin_left += 2
+			sb.content_margin_right += 2
+			_dock_button.add_theme_stylebox_override(st, sb)
+		# .btn:disabled: faded and greyed, but still the button's own colour
+		var normal: StyleBoxFlat = _dock_button.get_theme_stylebox("normal").duplicate()
+		normal.bg_color = normal.bg_color.lerp(Color(normal.bg_color.get_luminance(), normal.bg_color.get_luminance(), normal.bg_color.get_luminance()), 0.8)
+		_dock_button.add_theme_stylebox_override("disabled", normal)
+		_dock_button.add_theme_color_override("font_disabled_color", _dock_button.get_theme_color("font_color"))
+		_dock_button.add_theme_color_override("icon_disabled_color", _dock_button.get_theme_color("font_color"))
+		_dock.add_child(_dock_button)
+		if Prefs.get_value("tableHints"):
+			var hint := PanelContainer.new()
+			hint.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(10 / 255.0, 14 / 255.0, 20 / 255.0, 0.82), 8), 9, 4))
+			var hr := UI.hbox(5)
+			var kbd := PanelContainer.new()
+			kbd.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(0, 0, 0, 0), 5, 1, Color(UI.PAPER, 0.6)), 6, 0))
+			kbd.add_child(UI.label("Enter", 11, 800, Color(UI.PAPER, 0.6)))
+			hr.add_child(kbd)
+			hr.add_child(UI.label("to confirm", 12, 700, Color(UI.PAPER, 0.85)))
+			hint.add_child(hr)
+			hint.size_flags_horizontal = Control.SIZE_SHRINK_END
+			_dock.add_child(hint)
+		# rise in
+		if not Prefs.get_value("reduceMotion"):
+			_dock.modulate.a = 0
+			create_tween().tween_property(_dock, "modulate:a", 1.0, 0.3)
+	if _dock_button == null:
+		return
+	var ready := false
+	if can_play:
+		ready = _selected.size() == pick
 	else:
-		_play.visible = false
-	_render_answer(v)
-	_render_game_over(v)
+		ready = _judge_pick >= 0
+	_dock_button.disabled = not ready or _busy
+	_dock_button.modulate.a = 1.0 if not _dock_button.disabled else 0.55
+	_dock_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if not _dock_button.disabled else Control.CURSOR_FORBIDDEN
+	if _dock_pips:
+		_dock_count.text = "%d/%d chosen" % [_selected.size(), pick]
+		for i in _dock_pips.get_child_count():
+			var on := i < _selected.size()
+			var pip: Panel = _dock_pips.get_child(i)
+			pip.add_theme_stylebox_override("panel", UI.box(UI.ACCENT if on else Color(0, 0, 0, 0), 3, 2, UI.ACCENT if on else UI.PAPER))
+			pip.modulate.a = 1.0 if on else 0.6
 
 
-func _render_players(v: Dictionary) -> void:
-	for c in _players_row.get_children():
-		c.queue_free()
-	for p in v.get("players", []):
-		_players_row.add_child(_player_chip(p, v))
+func _hint_label(text: String) -> Label:
+	var l := UI.label(text, 12, 700, Color(UI.PAPER, 0.85))
+	var sb := UI.pad(UI.box(Color(10 / 255.0, 14 / 255.0, 20 / 255.0, 0.82), 8), 9, 4)
+	l.add_theme_stylebox_override("normal", sb)
+	return l
 
 
-func _player_chip(p: Dictionary, v: Dictionary) -> Control:
-	var judge: bool = p.id == v.get("czarId")
-	var me: bool = p.id == Auth.my_id()
-	var won: bool = v.get("phase") in ["reveal", "gameOver"] and p.id == v.get("roundWinnerId")
-	var bg := UI.CARD if judge else UI.SLAB
-	var edge := UI.MUSTARD if won else (UI.INK if judge else Color(UI.PAPER, 0.35 if me else 0.14))
-	var chip := PanelContainer.new()
-	chip.add_theme_stylebox_override("panel", UI.pad(UI.box(bg, 12, 3 if won else 2, edge), 8, 6))
-	var row := UI.hbox(8)
-	row.add_child(UI.avatar(p, 32))
-	var text := UI.vbox(-2)
-	var fg := UI.INK if judge else UI.PAPER
-	var name := UI.label("You" if me else str(p.name), 14, 800, fg)
-	name.custom_minimum_size.x = 64
-	name.clip_text = true
-	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	text.add_child(name)
-	var line := ""
-	var line_color := Color(fg, 0.6)
-	if judge:
-		line = "Judge"
-		line_color = UI.ACCENT
-	elif p.get("waiting", false):
-		line = "Next round"
-	elif v.get("phase") == "submitting":
-		line = "✓ Played" if p.get("submitted", false) else "Choosing…"
-		if p.get("submitted", false):
-			line_color = Color("#7fd19b")
-	elif won:
-		line = "+1 point"
-		line_color = UI.MUSTARD
-	text.add_child(UI.label(line, 11, 700, line_color))
-	row.add_child(text)
-	var score := PanelContainer.new()
-	score.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.CARD, 6, 2, UI.INK), 7, 0))
-	score.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	score.add_child(UI.label(str(int(p.get("score", 0))), 16, 850, UI.INK, 90))
-	row.add_child(score)
-	chip.add_child(row)
-	return chip
-
-
-func _render_banner(v: Dictionary) -> void:
-	var phase := str(v.get("phase"))
-	var judge := Room.is_judge()
-	var text := ""
-	var color := UI.ACCENT
-	var czar: Dictionary = Room.player(v.get("czarId"))
-	var czar_name := str(czar.get("name", "The judge"))
-	match phase:
-		"choosing":
-			text = "Pick this round's prompt" if judge else "%s is picking the prompt" % czar_name
-		"submitting":
-			if judge:
-				text = "You're the judge"
-				color = UI.MUSTARD
-			elif Room.me().get("submitted", false):
-				text = "Waiting for the others"
-				color = UI.INK_3
-			else:
-				text = "Play %d cards" % _pick_count() if _pick_count() > 1 else "Play a card"
-		"judging":
-			text = "Pick the funniest" if judge else "%s is judging" % czar_name
-			color = UI.MUSTARD if judge else UI.INK_3
-		"reveal":
-			var w: Dictionary = Room.player(v.get("roundWinnerId"))
-			text = "You won the round!" if w.get("id") == Auth.my_id() else "%s wins the round" % w.get("name", "Nobody")
-			color = UI.MUSTARD
-	_banner.visible = text != ""
-	_banner_text.text = text.to_upper()
-	_banner_text.add_theme_color_override("font_color", UI.INK if color == UI.MUSTARD else UI.CARD)
-	_banner.add_theme_stylebox_override("panel", UI.pad(UI.box(color, 8, 0), 18, 6))
-
-
-func _render_answer(v: Dictionary) -> void:
-	var phase := str(v.get("phase"))
-	var idx = v.get("winningIndex")
-	var subs: Array = v.get("submissions", [])
-	var prompt = v.get("prompt")
-	if phase != "reveal" or idx == null or int(idx) >= subs.size() or not prompt is Dictionary:
-		_answer.visible = false
-		return
-	var cards: Array = subs[int(idx)].get("cards", [])
-	var w: Dictionary = Room.player(v.get("roundWinnerId"))
-	_answer_who.text = ("Your answer" if w.get("id") == Auth.my_id() else "%s's answer" % w.get("name", "")).to_upper()
-	_answer_text.text = "[center]" + _sentence(str(prompt.text), cards.map(func(c): return str(c.text))) + "[/center]"
-	_answer.visible = true
-
-
-## The prompt with the answers dropped into its blanks (or after it), answers in red.
-func _sentence(prompt: String, answers: Array) -> String:
-	var esc := func(s: String) -> String: return s.replace("[", "[lb]")
-	var fill := func(a: String) -> String: return "[color=#e8472b][u]%s[/u][/color]" % esc.call(a.trim_suffix("."))
-	var parts := prompt.split("_")
-	if parts.size() <= 1:
-		return esc.call(prompt) + " " + " / ".join(answers.map(func(a): return fill.call(a)))
-	var out := ""
-	for i in parts.size():
-		out += esc.call(parts[i])
-		if i < parts.size() - 1:
-			out += fill.call(answers[i] if i < answers.size() else "…")
-	return out
-
-
-func _render_game_over(v: Dictionary) -> void:
+func _render_results(v: Dictionary) -> void:
 	if v.get("phase") != "gameOver":
-		if _over:
-			_over.queue_free()
-			_over = null
+		if _results:
+			_results.queue_free()
+			_results = null
 		return
-	if _over:
+	if _results:
+		_results.update_view(v)
 		return
-	_over = Control.new()
-	_over.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var shade := ColorRect.new()
-	shade.color = Color(0, 0, 0, 0.5)
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_over.add_child(shade)
-	var p := UI.paper(30)
-	p.custom_minimum_size.x = 460
-	p.set_anchors_preset(Control.PRESET_CENTER)
-	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	p.grow_vertical = Control.GROW_DIRECTION_BOTH
-	var col := UI.vbox(14)
-	var winner: Dictionary = Room.player(v.get("gameWinnerId"))
-	col.add_child(UI.eyebrow("Game over"))
-	col.add_child(UI.heading("You win!" if winner.get("id") == Auth.my_id() else "%s wins" % winner.get("name", "Nobody"), 40, UI.INK))
-	var players: Array = v.get("players", []).duplicate()
-	players.sort_custom(func(a, b): return int(a.score) > int(b.score))
-	for pl in players:
-		var row := UI.hbox(10, [UI.avatar(pl, 30), UI.label(str(pl.name), 16, 750, UI.INK), UI.spacer(), UI.label(str(int(pl.score)), 18, 850, UI.INK)])
-		col.add_child(row)
-	var buttons := UI.hbox(10)
-	var again := UI.button("Play again", "primary", "lg")
-	again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	again.pressed.connect(Room.rematch)
-	var leave := UI.button("Leave", "card", "lg")
-	leave.pressed.connect(Room.leave)
-	buttons.add_child(again)
-	buttons.add_child(leave)
-	col.add_child(buttons)
-	p.add_child(col)
-	_over.add_child(p)
-	add_child(_over)
+	_results = Results.new(v, Auth.my_id())
+	_results.leave.connect(_leave)
+	_results.write.connect(_open_write_card)
+	add_child(_results)
+	if _pause:
+		move_child(_pause, -1)
+
+
+# ---------------------------------------------------------------- sound and music
+
+
+## The web's useSounds: deals, cards landing, your turn, the win and the loss.
+func _sounds(v: Dictionary) -> void:
+	var me_id := Auth.my_id()
+	var phase := str(v.get("phase"))
+	var rnd := int(v.get("round", 0))
+	var subs := (v.get("submissions", []) as Array).size()
+	var p := _prev
+	if p.get("round") != rnd and phase in ["choosing", "submitting"]:
+		Sfx.play("deal")
+		if v.get("czarId") == me_id:
+			_later(0.4, "yourTurn")
+	if p.get("phase") != phase:
+		if p.get("phase") == "choosing" and phase == "submitting":
+			_later(0.12, "card")
+		if phase == "judging" and v.get("czarId") == me_id:
+			Sfx.play("yourTurn")
+		if phase == "judging":
+			_later(0.15, "card")
+		if phase == "reveal":
+			Sfx.play("win" if v.get("roundWinnerId") == me_id else "card")
+		if phase == "gameOver":
+			Sfx.play("win" if v.get("gameWinnerId") == me_id else "lose")
+	elif phase == "submitting" and int(p.get("subs", 0)) < subs:
+		Sfx.play("card")
+	_prev = {"phase": phase, "round": rnd, "subs": subs}
+
+
+func _later(s: float, sound: String) -> void:
+	get_tree().create_timer(s).timeout.connect(func(): Sfx.play(sound))
+
+
+## The web's App.tsx music: the pause loop while paused, "intermission" on the results, and one
+## "round" loop through submitting, judging and reveal. The judging is tense (muffled).
+func _update_music() -> void:
+	var phase := Room.phase()
+	var track := "round"
+	if Room.paused and phase != "lobby":
+		track = "pause"
+	elif phase == "lobby" or phase == "gameOver":
+		track = "intermission"
+	Sfx.set_mood("tense" if phase == "judging" else "full")
+	Sfx.set_music(track)
+
+
+# ---------------------------------------------------------------- Card Points
+
+
+## Card Points toasts: everything you were awarded since the last update, in one message.
+func _awards(v: Dictionary) -> void:
+	var last = v.get("lastAward")
+	if _award_seq < 0:
+		_award_seq = int(last.get("seq", 0)) if last is Dictionary else 0
+	var list: Array = v.get("awards", []) if v.get("awards") is Array else ([last] if last is Dictionary else [])
+	var fresh := list.filter(func(a): return int(a.get("seq", 0)) > _award_seq)
+	if fresh.is_empty():
+		return
+	for a in fresh:
+		_award_seq = maxi(_award_seq, int(a.seq))
+	var msg := award_message(fresh.filter(func(a): return a.get("playerId") == Auth.my_id()))
+	if msg != "":
+		get_tree().create_timer(0.9).timeout.connect(func():
+			if is_inside_tree():
+				_toast(msg))
+
+
+## The web's awardMessage: "Your card won: +2 Card Points, someone favourited your card: +1 Card Point".
+static func award_message(mine: Array) -> String:
+	if mine.is_empty():
+		return ""
+	var pts := func(n: int) -> String: return "%d Card Point%s" % [n, "" if n == 1 else "s"]
+	var sum := func(r: String) -> int:
+		var n := 0
+		for a in mine:
+			if a.get("reason") == r:
+				n += int(a.get("amount", 0))
+		return n
+	var parts: Array[String] = []
+	if sum.call("game"):
+		parts.append("you won the game: +%s" % pts.call(sum.call("game")))
+	if sum.call("round"):
+		parts.append("your card won: +%s" % pts.call(sum.call("round")))
+	var favs := mine.filter(func(a): return a.get("reason") == "favourite").size()
+	if favs:
+		parts.append("%s favourited your card: +%s" % ["someone" if favs == 1 else "%d players" % favs, pts.call(sum.call("favourite"))])
+	if sum.call("backed"):
+		parts.append("you favourited the winner: +%s" % pts.call(sum.call("backed")))
+	if sum.call("time"):
+		parts.append("an hour of play: +%s" % pts.call(sum.call("time")))
+	if sum.call("crowd"):
+		parts.append("the audience loved your card: +%s" % pts.call(sum.call("crowd")))
+	var text := ", ".join(parts)
+	if text == "":
+		return ""
+	return text.left(1).to_upper() + text.substr(1) + ("! Spend them on custom cards." if sum.call("game") else "")
