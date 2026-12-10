@@ -1,0 +1,177 @@
+name: Godot desktop builds
+
+# Builds the Godot desktop app (godot/) for Windows, macOS and Linux and publishes it as a
+# GitHub release tagged "vX.Y.Z-stable", from config/version in godot/project.godot. The "-stable"
+# tag is what sets these apart from the old Tauri app's releases (plain "vX.Y.Z"): the Godot app's
+# updater only looks at "-stable" releases, and so does the Tauri app's one-time move to Godot.
+#   - bump config/version -> a new release
+#   - same version        -> the existing release gets fresh builds and its tag moves
+# Each release also carries a copy of the newest Tauri release's latest.json, so a Tauri install
+# that checks the "latest" release is still sent to the Tauri build that moves it to this app.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "godot/**"
+      - ".github/workflows/godot.yml"
+      - ".github/scripts/godot-manifest.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: godot-release
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.release.outputs.id }}
+      tag: ${{ steps.release.outputs.tag }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          VERSION=$(sed -n 's/^config\/version="\(.*\)"$/\1/p' godot/project.godot)
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error::config/version in godot/project.godot must be X.Y.Z (got '$VERSION')"; exit 1; fi
+          TAG="v$VERSION-stable"
+          NAME="Read The Room $TAG"
+          read -r ID OLD_TAG < <(gh api "repos/$REPO/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"$TAG\" or .name == \"$NAME\") | \"\(.id) \(.tag_name)\"" | head -n1) || true
+          if [ -z "$ID" ]; then
+            # a draft until every build is up, so nobody downloads (or updates to) half a release
+            ID=$(gh api -X POST "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
+              -f name="$NAME" -F draft=true -F generate_release_notes=true --jq .id)
+          else
+            if gh api "repos/$REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+              gh api -X PATCH "repos/$REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            fi
+            gh api -X PATCH "repos/$REPO/releases/$ID" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" -f name="$NAME" >/dev/null
+            if [ "$OLD_TAG" != "$TAG" ] && [[ "$OLD_TAG" == untagged-* ]]; then
+              gh api -X DELETE "repos/$REPO/git/refs/tags/$OLD_TAG" >/dev/null 2>&1 || true
+            fi
+          fi
+          if [ -z "$ID" ]; then echo "::error::Could not find or create release $TAG"; exit 1; fi
+          echo "Release $TAG ($ID) at $GITHUB_SHA"
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: release
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+      TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # The editor and the three export templates we use (the full template pack is 1.3 GB).
+      - uses: actions/cache@v4
+        id: godot-cache
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-stable-v1
+      - name: Get Godot ${{ env.GODOT_VERSION }}
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot/templates && cd ~/godot
+          BASE="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          curl -fsSL -o editor.zip "$BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q editor.zip && mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot && rm editor.zip
+          curl -fsSL -o t.tpz "$BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q -j t.tpz templates/version.txt templates/linux_release.x86_64 templates/windows_release_x86_64.exe \
+            templates/windows_release_x86_64_console.exe templates/macos.zip -d templates
+          rm t.tpz
+      - name: Install Godot
+        run: |
+          D=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$D" && cp ~/godot/templates/* "$D/"
+          ~/godot/godot --version
+
+      # Discord Rich Presence and the Join button need the Discord application ID. On macOS the
+      # discord-<id>:// link that starts the game for a join is declared in the app's Info.plist.
+      - name: Discord application ID
+        env:
+          DISCORD_CLIENT_ID: ${{ vars.DISCORD_CLIENT_ID }}
+        run: |
+          if [[ ! "$DISCORD_CLIENT_ID" =~ ^[0-9]+$ ]]; then echo "No Discord client ID: skipping"; exit 0; fi
+          sed -i "s/^discord\/client_id=\"\"/discord\/client_id=\"$DISCORD_CLIENT_ID\"/" godot/project.godot
+          PLIST="<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Discord join</string><key>CFBundleURLSchemes</key><array><string>discord-$DISCORD_CLIENT_ID</string></array></dict></array>"
+          sed -i "s|^application/additional_plist_content=\"\"|application/additional_plist_content=\"$PLIST\"|" godot/export_presets.cfg
+          grep -n "client_id" godot/project.godot
+
+      - name: Export
+        run: |
+          cd godot
+          ~/godot/godot --headless --import --path . || true
+          mkdir -p ../dist
+          ~/godot/godot --headless --path . --export-release "Windows" "../dist/ReadTheRoom-$VERSION-windows-x86_64.exe"
+          ~/godot/godot --headless --path . --export-release "Linux" "../dist/ReadTheRoom-$VERSION-linux.x86_64"
+          ~/godot/godot --headless --path . --export-release "macOS" "../dist/ReadTheRoom-$VERSION-macos-universal.zip"
+          chmod +x "../dist/ReadTheRoom-$VERSION-linux.x86_64"
+          ls -la ../dist
+
+      # Signed with the same key as the Tauri app's updates (when it's set up), so the Tauri app's
+      # one-time move to this app only installs builds made here.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then echo "::notice::Updater signing isn't configured: builds go up unsigned."; exit 0; fi
+          npm ci --ignore-scripts
+          for f in dist/ReadTheRoom-*; do npx tauri signer sign "$f"; done
+          ls dist
+
+      - name: Manifest and the Tauri app's latest.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          DIST=dist node .github/scripts/godot-manifest.mjs
+          # the newest published Tauri release (not "-stable") that has a latest.json
+          OLD=$(gh api "repos/$REPO/releases?per_page=50" --jq '[.[] | select(.draft == false and (.tag_name | endswith("-stable") | not)) | select(any(.assets[]; .name == "latest.json"))][0].tag_name // empty')
+          if [ -n "$OLD" ]; then
+            gh release download "$OLD" --repo "$REPO" --pattern latest.json --dir dist --clobber
+            echo "latest.json copied from $OLD: $(node -p "require('./dist/latest.json').version")"
+          fi
+
+      # by release id: the release is still a draft, and a draft has no tag to look it up by
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          ID: ${{ needs.release.outputs.id }}
+        run: |
+          for f in dist/*; do
+            N=$(basename "$f")
+            OLD=$(gh api "repos/$REPO/releases/$ID/assets?per_page=100" --jq ".[] | select(.name == \"$N\") | .id")
+            [ -n "$OLD" ] && gh api -X DELETE "repos/$REPO/releases/assets/$OLD"
+            gh api -X POST -H "Content-Type: application/octet-stream" \
+              "https://uploads.github.com/repos/$REPO/releases/$ID/assets?name=$N" --input "$f" --jq '.name + " uploaded"'
+          done
+
+  publish:
+    needs: [release, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api -X PATCH "repos/${{ github.repository }}/releases/${{ needs.release.outputs.id }}" \
+            -f tag_name="${{ needs.release.outputs.tag }}" -F draft=false -f make_latest=true --jq '"Published " + .tag_name + ": " + .html_url'
