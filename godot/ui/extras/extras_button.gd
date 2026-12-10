@@ -102,6 +102,9 @@ func _build_pop() -> Control:
 
 
 func _rebuild() -> void:
+	# (closed: the panel is gone; it's rebuilt when it opens)
+	if not is_instance_valid(_panel) or _panel.is_queued_for_deletion():
+		return
 	_shown = _sig()
 	var sc: ScrollContainer = _panel.get_child(0)
 	for c in sc.get_children():
@@ -144,9 +147,14 @@ func _rebuild() -> void:
 		for fx in EFFECTS:
 			grid.add_child(_fx_button(fx, pts, can))
 	# fit the window: max-height calc(100vh - 40px)
-	var want := col.get_combined_minimum_size().y
-	sc.custom_minimum_size.y = minf(want, get_viewport_rect().size.y - 40 - 24)
-	_panel.reset_size()
+	var fit := func():
+		if not is_instance_valid(col) or not is_instance_valid(sc):
+			return
+		sc.custom_minimum_size.y = minf(col.get_combined_minimum_size().y, get_viewport_rect().size.y - 40 - 24)
+		_panel.reset_size()
+	fit.call()
+	# (text settles its size once it's in the tree)
+	col.minimum_size_changed.connect(fit)
 
 
 ## .tile.flat.click.extra-btn: icon, name and why/what, cost.
@@ -253,8 +261,7 @@ func _fx_button(fx: Array, pts: int, can: bool) -> Button:
 	b.modulate.a = 0.45 if b.disabled else 1.0
 	var col := UI.vbox(2)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# (.em is 24px; the colour emoji font draws a little small next to the browser's)
-	var em := UI.label(fx[3], 28, 500, Color.WHITE)
+	var em := UI.label(fx[3], 24, 500, Color.WHITE)
 	em.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(em)
 	var lb := UI.label(fx[2], 11, 750, UI.INK)

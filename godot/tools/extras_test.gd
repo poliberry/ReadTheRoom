@@ -137,6 +137,11 @@ func _game() -> void:
 	await shot("13-emote-sent")
 	_check(not emote.is_open, "emote picker closes")
 
+	# buying needs a round we're playing in; if we're judging this one, play on to the next
+	var end_wait := Time.get_ticks_msec() + 90 * 1000
+	while ExtrasButton.blocked("blank") != "" and Time.get_ticks_msec() < end_wait:
+		await _step(false)
+		await _wait(0.5)
 	extras.button.pressed.emit()
 	await _wait(0.5)
 	await shot("14-extras")
@@ -178,16 +183,7 @@ func _game() -> void:
 	var peeked := false
 	var end := Time.get_ticks_msec() + 300 * 1000
 	while Time.get_ticks_msec() < end and Room.phase() != "gameOver":
-		var ph := Room.phase()
-		if ph == "choosing" and Room.is_judge():
-			await Room.choose_prompt(0)
-		elif ph == "submitting" and not Room.is_judge() and Room.submitted.is_empty() and Room.hand.size() and not Room.me().get("waiting", false):
-			var pick := 1
-			if Room.view.get("prompt") is Dictionary:
-				pick = int(Room.view.prompt.get("pick", 1))
-			await Room.submit(Room.hand.slice(0, pick).map(func(c): return c.id))
-		elif ph == "judging" and Room.is_judge():
-			await Room.judge(0)
+		await _step()
 		if not peeked and is_instance_valid(chat._peek):
 			peeked = true
 			await _wait(0.5)
@@ -222,6 +218,20 @@ func _game() -> void:
 
 
 # ---------------------------------------------------------------- helpers
+
+
+## One move of the game: pick a prompt or a winner as judge, or play our first card(s).
+func _step(play := true) -> void:
+	var ph := Room.phase()
+	if ph == "choosing" and Room.is_judge():
+		await Room.choose_prompt(0)
+	elif play and ph == "submitting" and not Room.is_judge() and Room.submitted.is_empty() and Room.hand.size() and not Room.me().get("waiting", false):
+		var pick := 1
+		if Room.view.get("prompt") is Dictionary:
+			pick = int(Room.view.prompt.get("pick", 1))
+		await Room.submit(Room.hand.slice(0, pick).map(func(c): return c.id))
+	elif ph == "judging" and Room.is_judge():
+		await Room.judge(0)
 
 
 func _check(ok: bool, what: String) -> void:
