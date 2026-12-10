@@ -177,13 +177,14 @@ CREATE TABLE IF NOT EXISTS sound_packs (
   is_public boolean NOT NULL DEFAULT false,
   is_official boolean NOT NULL DEFAULT false,
   hidden boolean NOT NULL DEFAULT false,
-  youtube jsonb, -- retired: set on packs that played a YouTube link; the server hides those
   file_count int NOT NULL DEFAULT 0,
   bytes bigint NOT NULL DEFAULT 0,
   play_count int NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+-- music packs could once play a YouTube link instead of uploaded tracks
+ALTER TABLE sound_packs DROP COLUMN IF EXISTS youtube;
 CREATE INDEX IF NOT EXISTS sound_packs_owner_idx ON sound_packs (owner_id);
 CREATE INDEX IF NOT EXISTS sound_packs_public_idx ON sound_packs (kind, is_public, play_count DESC);
 CREATE TABLE IF NOT EXISTS sound_files (

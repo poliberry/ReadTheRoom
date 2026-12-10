@@ -47,8 +47,7 @@ const kindOf = (v: unknown): SoundPackKind => (v === "board" ? "board" : v === "
 
 /** A pack the user may see: public (and not hidden), official, or their own. */
 async function loadPack(id: string, userId: string | null, opts: { mine?: boolean } = {}) {
-  // packs that played a YouTube link (from before music was uploads only) are gone for everyone
-  const { rows } = await pool.query(`SELECT ${cols}, p.hidden FROM sound_packs p WHERE p.id = $1 AND p.youtube IS NULL`, [id]);
+  const { rows } = await pool.query(`SELECT ${cols}, p.hidden FROM sound_packs p WHERE p.id = $1`, [id]);
   const r = rows[0];
   const mine = !!r && !!userId && r.owner_id === userId;
   if (!r || (opts.mine ? !mine : !(mine || r.is_official || (r.is_public && !r.hidden)))) throw new HTTPException(404, { message: "Sound pack not found." });
@@ -91,7 +90,6 @@ export function soundRoutes(app: Hono) {
     }
     // a pack with nothing in it isn't worth showing anyone but its maker
     if (scope === "public") where.push("p.file_count > 0");
-    where.push("p.youtube IS NULL"); // see loadPack
     const { rows } = await pool.query(
       `SELECT ${cols} FROM sound_packs p WHERE ${where.join(" AND ")} ORDER BY p.is_official DESC, p.play_count DESC, p.updated_at DESC LIMIT 100`,
       params,
