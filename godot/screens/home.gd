@@ -1,77 +1,86 @@
 extends Control
-## The main menu: play against bots, quick match, create or join a room.
+## The main menu (the web's Home): play against bots, quick match, create or join a room, and
+## links to open rooms, card packs, sound packs and the hall of fame.
 
 var _menu: VBoxContainer
 var _busy := false
 
 
 func _ready() -> void:
+	if ResourceLoader.exists("res://ui/backdrop.gd"):
+		add_child(load("res://ui/backdrop.gd").new())  # floating cards behind the menu
 	var root := MarginContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for side in ["left", "right", "top", "bottom"]:
-		root.add_theme_constant_override("margin_" + side, {"left": 64, "right": 28, "top": 18, "bottom": 28}[side])
+		root.add_theme_constant_override("margin_" + side, {"left": 64, "right": 28, "top": 18, "bottom": 22}[side])
 	add_child(root)
 
 	var layout := VBoxContainer.new()
+	layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(layout)
-	layout.add_child(_top_bar())
+	var bar := UI.hbox(10, [UI.spacer(), TopRight.new()])
+	layout.add_child(bar)
 
-	var body := UI.vbox(22)
+	var body := UI.vbox(26)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layout.add_child(body)
-	body.add_child(Wordmark.new(124))
+	body.add_child(Wordmark.new(112))
 
-	_menu = UI.vbox(14)
+	_menu = UI.vbox(12)
 	_menu.custom_minimum_size.x = 420
 	_menu.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_menu.add_child(_menu_button("bot", "Play vs bots", "Just you and the bots", true, _play_bots))
+	var room_id := str(Auth.me.get("roomId", "")) if Auth.me.get("roomId") else ""
+	if room_id != "":
+		_menu.add_child(_menu_button("refresh", "Rejoin game", "Get back to your game", true, func(): _run(func() -> String: return await Room.rejoin(room_id))))
+	_menu.add_child(_menu_button("bot", "Play vs bots", "Just you and three bots", room_id == "", _play_bots))
 	_menu.add_child(_menu_button("bolt", "Quick match", "Join a public game", false, _quick))
 	_menu.add_child(_menu_button("door", "Create room", "Play with friends", false, _create))
-	_menu.add_child(_menu_button("hash", "Join with code", "Enter a room code", false, _join_prompt))
+	_menu.add_child(_menu_button("hash", "Join with code", "Enter a room code", false, _join))
 	body.add_child(_menu)
+	_stagger(_menu)
+
+	var links := UI.hbox(18)
+	links.add_child(_link("Browse open rooms", func(): Nav.go("rooms")))
+	links.add_child(_link("Card packs", func(): Nav.go("packs")))
+	links.add_child(_link("Sound packs", func(): Nav.go("soundpacks")))
+	links.add_child(_link("Hall of fame", func(): Nav.open("hall")))
+	body.add_child(UI.margin(links, 4, 0, 0, 0))
 
 	var version := UI.label("v" + str(ProjectSettings.get_setting("application/config/version")), 12, 700, Color(UI.PAPER, 0.4))
 	layout.add_child(version)
 
 
-func _top_bar() -> Control:
-	var bar := UI.hbox(10)
-	bar.add_child(UI.spacer())
-	var settings := UI.icon_button("gear", "Settings")
-	settings.pressed.connect(func(): _main().toast("Settings are coming soon."))
-	bar.add_child(settings)
-	bar.add_child(_profile_chip())
-	return bar
+## A text link (.link): underlined, mustard on hover.
+func _link(text: String, action: Callable) -> LinkButton:
+	var b := LinkButton.new()
+	b.text = text
+	b.underline = LinkButton.UNDERLINE_MODE_ALWAYS
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.focus_mode = Control.FOCUS_ALL
+	b.add_theme_font_override("font", UI.font(700))
+	b.add_theme_font_size_override("font_size", 15)
+	for st in ["font_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(st, UI.PAPER)
+	b.add_theme_color_override("font_hover_color", UI.MUSTARD)
+	b.add_theme_constant_override("underline_spacing", 3)
+	b.pressed.connect(action)
+	return b
 
 
-func _profile_chip() -> Control:
-	var me := Auth.me
-	var chip := Button.new()
-	chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var st := UI.pad(UI.box(UI.SLAB, 14, 2, Color(UI.PAPER, 0.16)), 10, 8)
-	chip.add_theme_stylebox_override("normal", st)
-	chip.add_theme_stylebox_override("hover", UI.pad(UI.box(Color(UI.SLAB, 0.95), 14, 2, Color(UI.PAPER, 0.4)), 10, 8))
-	chip.add_theme_stylebox_override("pressed", st)
-	var row := UI.hbox(10)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(UI.avatar(me, 36))
-	var text := UI.vbox(0)
-	text.add_child(UI.label(str(me.get("name", "")), 15, 800, UI.PAPER))
-	var wins := int(me.get("gamesWon", 0))
-	var games := int(me.get("gamesPlayed", 0))
-	text.add_child(UI.label("%d wins · %d games" % [wins, games], 12, 600, Color(UI.PAPER, 0.6)))
-	row.add_child(text)
-	for c in row.get_children():
-		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chip.add_child(row)
-	chip.custom_minimum_size = Vector2(190, 56)
-	row.set_anchors_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 10
-	row.offset_right = -10
-	chip.tooltip_text = "Sign out"
-	chip.pressed.connect(func(): Auth.sign_out())
-	return chip
+## Menu rows deal in one after another (.stagger).
+func _stagger(box: Control) -> void:
+	if Prefs.get_value("reduceMotion"):
+		return
+	var i := 0
+	for c in box.get_children():
+		c.modulate.a = 0
+		var tw := c.create_tween()
+		tw.tween_interval(0.05 * i)
+		tw.tween_property(c, "modulate:a", 1.0, 0.25)
+		i += 1
 
 
 ## A big menu row: icon tile, title and subtitle, chevron (.menu-btn).
@@ -125,10 +134,6 @@ func _menu_button(icon_name: String, title: String, sub: String, primary: bool, 
 	return b
 
 
-func _main() -> Node:
-	return get_tree().root.get_node("Main")
-
-
 func _run(job: Callable) -> void:
 	if _busy:
 		return
@@ -139,13 +144,13 @@ func _run(job: Callable) -> void:
 	if is_instance_valid(_menu):
 		_menu.modulate.a = 1.0
 	if err:
-		_main().toast(err, true)
+		UI.toast_main(self, err, true)
 
 
 ## Bots-only games run on the server as a private room with three bots.
 func _play_bots() -> void:
 	_run(func() -> String:
-		var err: String = await Room.create(false)
+		var err: String = await Room.create(false, {"packIds": ["base"]})
 		if err:
 			return err
 		for i in 3:
@@ -157,55 +162,97 @@ func _quick() -> void:
 	_run(func() -> String: return await Room.quick_match())
 
 
+## "Create room": private or public (the web's CreateRoomModal).
 func _create() -> void:
-	_run(func() -> String: return await Room.create(false))
+	var m := Modal.new("Create room", "Online")
+	var vis := Seg.new([["private", "Private"], ["public", "Public"]], "private", false, true)
+	m.body.add_child(vis)
+	var about := UI.label("", 15, 600, UI.MUTED)
+	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var explain := func(v: String):
+		about.text = ("Only people with the code can join." if v == "private" else "Anyone can find and join this room.") + " You can change packs and rules in the lobby."
+	explain.call("private")
+	vis.changed.connect(explain)
+	m.body.add_child(about)
+	var err := UI.label("", 14, 700, UI.ACCENT_2)
+	err.visible = false
+	m.body.add_child(err)
+	var cancel := UI.button("Cancel")
+	cancel.set_meta("sfx", "back")
+	cancel.pressed.connect(m.close)
+	var go := UI.button("Create room", "primary")
+	go.set_meta("sfx", "confirm")
+	go.pressed.connect(func():
+		go.disabled = true
+		go.text = "CREATING…"
+		var e: String = await Room.create(vis.value == "public", {"packIds": ["base"]})
+		if e and is_instance_valid(m):
+			err.text = e
+			err.visible = true
+			go.disabled = false
+			go.text = "CREATE ROOM"
+		elif is_instance_valid(m):
+			m.close())
+	m.body.add_child(UI.hbox(10, [UI.spacer(), cancel, go]))
+	Nav.show_modal(m)
 
 
-func _join_prompt() -> void:
-	var dlg := JoinDialog.new()
-	add_child(dlg)
-	dlg.joined.connect(func(code: String): _run(func() -> String: return await Room.join(code)))
-
-
-## "Join with code": a small sheet with one field.
-class JoinDialog:
-	extends Control
-	signal joined(code: String)
-
-	func _ready() -> void:
-		set_anchors_preset(Control.PRESET_FULL_RECT)
-		var shade := ColorRect.new()
-		shade.color = Color(0, 0, 0, 0.55)
-		shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-		shade.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: queue_free())
-		add_child(shade)
-		var p := UI.paper(26)
-		p.custom_minimum_size.x = 380
-		p.set_anchors_preset(Control.PRESET_CENTER)
-		p.grow_horizontal = Control.GROW_DIRECTION_BOTH
-		p.grow_vertical = Control.GROW_DIRECTION_BOTH
-		var col := UI.vbox(14)
-		col.add_child(UI.vbox(4, [UI.eyebrow("Got a code?"), UI.heading("Join a room", 30, UI.INK)]))
-		var field := LineEdit.new()
-		field.placeholder_text = "ABCDE"
-		field.max_length = 8
-		field.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		field.add_theme_font_override("font", UI.font(850, 85, 6))
-		field.add_theme_font_size_override("font_size", 30)
-		field.custom_minimum_size.y = 60
-		col.add_child(field)
-		var go := UI.button("Join", "primary", "lg")
-		col.add_child(go)
-		p.add_child(col)
-		add_child(p)
-		var submit := func(_t = ""):
-			if field.text.strip_edges():
-				joined.emit(field.text.strip_edges().to_upper())
-				queue_free()
-		go.pressed.connect(submit)
-		field.text_submitted.connect(submit)
-		field.grab_focus.call_deferred()
-
-	func _unhandled_input(e: InputEvent) -> void:
-		if e.is_action_pressed("ui_cancel"):
-			queue_free()
+## "Join with code", with a Watch button for watching without a seat (the web's JoinModal).
+func _join() -> void:
+	var m := Modal.new("Join with code", "Online")
+	var code := LineEdit.new()
+	code.placeholder_text = "ABCDE"
+	code.max_length = 5
+	code.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	code.add_theme_font_override("font", UI.font(900, 75, 14))
+	code.add_theme_font_size_override("font_size", 44)
+	code.custom_minimum_size.y = 80
+	m.body.add_child(code)
+	var err := UI.label("", 14, 700, UI.ACCENT_2)
+	err.visible = false
+	m.body.add_child(err)
+	var cancel := UI.button("Cancel")
+	cancel.set_meta("sfx", "back")
+	cancel.pressed.connect(m.close)
+	var watch := UI.button("Watch", "card", "md", "eye")
+	watch.tooltip_text = "Watch without a seat, and vote for your favourite answers"
+	var go := UI.button("Join", "primary")
+	go.set_meta("sfx", "confirm")
+	var sync := func(_t := ""):
+		var clean := ""
+		for ch in code.text.to_upper():
+			if (ch >= "A" and ch <= "Z") or (ch >= "0" and ch <= "9"):
+				clean += ch
+		if clean != code.text:
+			var caret := code.caret_column
+			code.text = clean
+			code.caret_column = mini(caret, clean.length())
+		go.disabled = clean.length() < 5
+		watch.disabled = clean.length() < 5
+	sync.call()
+	code.text_changed.connect(sync)
+	var submit := func(_t := ""):
+		if code.text.length() < 5 or go.disabled:
+			return
+		go.disabled = true
+		go.text = "JOINING…"
+		err.visible = false
+		var e: String = await Room.join(code.text)
+		if not is_instance_valid(m):
+			return
+		if e:
+			err.text = e
+			err.visible = true
+			go.disabled = false
+			go.text = "JOIN"
+		else:
+			m.close()
+	go.pressed.connect(submit)
+	code.text_submitted.connect(submit)
+	watch.pressed.connect(func():
+		var c := code.text
+		m.close()
+		Nav.go("watch", {"code": c}))
+	m.body.add_child(UI.hbox(10, [cancel, UI.spacer(), watch, go]))
+	Nav.show_modal(m)
+	code.grab_focus.call_deferred()
