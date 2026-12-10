@@ -26,7 +26,6 @@ var _conn_dot: Panel
 var _audience_tag: PanelContainer
 var _audience_label: Label
 var _cp_slot: HBoxContainer  ## the web's <CardPointsButton dark>: "Write a card"
-var _cp_points := -1
 
 var _plates: Plates
 var _effects: EffectsLayer
@@ -142,6 +141,9 @@ func _build_hud() -> void:
 	tl.add_child(_audience_tag)
 	# The web's <CardPointsButton dark> (src/ui/WriteCard.tsx) opens the write-a-card dialog.
 	_cp_slot = UI.hbox(0)
+	var cp := CardPointsButton.new(true)
+	cp.pressed.connect(_open_write_card)
+	_cp_slot.add_child(cp)
 	tl.add_child(_cp_slot)
 	_hud.add_child(tl)
 
@@ -195,6 +197,9 @@ func _build_hud() -> void:
 	_emote_slot = _dock_slot("EmoteSlot")  # <EmoteButton>: quick emotes (Room.emote)
 	_extras_slot = _dock_slot("ExtrasSlot")  # <ExtrasButton>: Card Point purchases and effects (Room.buy, Room.effect); hidden at game over
 	_soundboard_slot = _dock_slot("SoundboardSlot")  # <SoundboardButton>: soundboard clips
+	_chat_slot.add_child(ChatDock.new())
+	_emote_slot.add_child(EmoteButton.new())
+	_extras_slot.add_child(ExtrasButton.new())
 
 	# .deck-info: bottom left
 	var info := PanelContainer.new()
@@ -443,10 +448,7 @@ func _leave() -> void:
 
 ## The web's <WriteCardModal> (spend Card Points on a custom card).
 func _open_write_card() -> void:
-	if ResourceLoader.exists("res://ui/write_card.gd"):
-		_show_modal(load("res://ui/write_card.gd").new())
-	else:
-		_toast("Writing your own cards is coming soon.")
+	_show_modal(WriteCardModal.new())
 
 
 func _toast(text: String, error := false) -> void:
@@ -506,16 +508,8 @@ func _render_top_left(v: Dictionary) -> void:
 	var audience := int(v.get("audience", 0))
 	_audience_tag.visible = audience > 0
 	_audience_label.text = str(audience)
-	var points := int(Room.me().get("cardPoints", 0))
 	var show_cp: bool = v.get("phase") != "gameOver"
-	_cp_slot.visible = show_cp
-	if show_cp and points != _cp_points:
-		_cp_points = points
-		for c in _cp_slot.get_children():
-			c.queue_free()
-		var b := Results.cp_button(points, true)
-		b.pressed.connect(_open_write_card)
-		_cp_slot.add_child(b)
+	_cp_slot.visible = show_cp  # (the button keeps its own points up to date)
 
 
 ## .action-dock: pips for multi-card prompts, the big button, and the Enter hint.

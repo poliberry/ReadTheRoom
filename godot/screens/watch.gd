@@ -302,10 +302,10 @@ func _render() -> void:
 			hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_body.add_child(hint)
 		_body.add_child(_answers(v, subs, players))
-		if phase == "reveal" and win_i != null and prompt is Dictionary and ResourceLoader.exists("res://ui/extras/share_button.gd"):
+		if phase == "reveal" and win_i != null and prompt is Dictionary:
 			var judge := _player(players, v.get("czarId"))
 			var winner := _player(players, v.get("roundWinnerId"))
-			var share: Control = load("res://ui/extras/share_button.gd").new({
+			var share := ShareButton.new({
 				"prompt": str(prompt.get("text", "")),
 				"answers": _texts(subs[int(win_i)]) if int(win_i) < subs.size() else [],
 				"winnerName": str(winner.get("name", "Someone")),
@@ -323,12 +323,12 @@ func _render() -> void:
 			list.add_child(_prompt_box(_fill(str(h.get("prompt", "")), h.get("answers", [])), str(h.get("winnerName", "")), true))
 		_body.add_child(list)
 	var chat: Array = v.get("chat", []) if v.get("chat") is Array else []
-	if not chat.is_empty() and ResourceLoader.exists("res://ui/extras/chat_log.gd"):
+	if not chat.is_empty():
 		var box := UI.paper(0)
 		box.add_theme_stylebox_override("panel", _style(UI.CARD, 20, 14, 12, 14, 12, 2, UI.INK, 6))
 		var c := UI.vbox(6)
 		c.add_child(UI.eyebrow("Table chat"))
-		var log: Control = load("res://ui/extras/chat_log.gd").new(true)
+		var log := ChatLog.new(true)
 		c.add_child(log)
 		log.show_chat(chat, players, "")
 		box.add_child(c)
