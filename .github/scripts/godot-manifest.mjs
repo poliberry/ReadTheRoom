@@ -14,6 +14,7 @@ const RULES = [
   [/-windows-x86_64\.exe$/, "windows-x86_64"],
   [/-macos-universal\.zip$/, "macos-universal"],
   [/-linux\.x86_64$/, "linux-x86_64"],
+  [/-linux-x86_64\.AppImage$/, "linux-x86_64-appimage"],
 ];
 
 const platforms = {};

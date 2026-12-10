@@ -53,7 +53,8 @@ func supported() -> bool:
 	return OS.has_feature("template") or OS.get_environment("RTR_UPDATE_FORCE") == "1"
 
 
-## The key for this build in godot.json.
+## The key for this build in godot.json. On Linux the game comes as an AppImage, or as the plain
+## program (for installs like the old .deb's in /usr/bin, where an AppImage would need FUSE).
 static func platform_key() -> String:
 	match OS.get_name():
 		"Windows":
@@ -61,8 +62,27 @@ static func platform_key() -> String:
 		"macOS":
 			return "macos-universal"
 		"Linux":
-			return "linux-x86_64"
+			return "linux-x86_64-appimage" if _appimage_wanted() else "linux-x86_64"
 	return ""
+
+
+## Linux: running as an AppImage, or as the plain program from a file named like one (the old
+## app's move put the plain program in place of its AppImage).
+static func _appimage_wanted() -> bool:
+	return OS.get_environment("APPIMAGE") != "" or install_path().to_lower().ends_with(".appimage")
+
+
+## The plain program sitting where an AppImage was: the current release's AppImage replaces it,
+## even with no newer version out.
+static func _needs_repack() -> bool:
+	return OS.get_name() == "Linux" and OS.get_environment("APPIMAGE") == "" and _appimage_wanted()
+
+
+## The file an update replaces. Inside an AppImage the running program is an unpacked copy, so
+## it's the AppImage itself.
+static func install_path() -> String:
+	var appimage := OS.get_environment("APPIMAGE")
+	return appimage if appimage != "" else OS.get_executable_path()
 
 
 ## quiet: a background check, so failures (offline etc.) don't nag the player.
@@ -107,6 +127,7 @@ func _latest() -> Dictionary:
 	var re := RegEx.create_from_string(TAG)
 	var best: Dictionary = {}
 	var best_v := _parse(current)
+	var repack := _needs_repack()
 	for rel in list:
 		if not (rel is Dictionary) or rel.get("draft") or rel.get("prerelease"):
 			continue
@@ -114,7 +135,7 @@ func _latest() -> Dictionary:
 		if m == null:
 			continue  # an old-app release (vX.Y.Z), or something else
 		var v := [int(m.get_string(1)), int(m.get_string(2)), int(m.get_string(3))]
-		if _newer(v, best_v):
+		if _newer(v, best_v) or (repack and best.is_empty() and v == best_v):
 			best_v = v
 			best = rel
 	if best.is_empty():
@@ -132,6 +153,8 @@ func _latest() -> Dictionary:
 	if not (manifest is Dictionary) or not (manifest.get("platforms") is Dictionary):
 		return {"error": "The update's details didn't make sense."}
 	var asset = manifest.platforms.get(platform_key())
+	if asset == null and platform_key() == "linux-x86_64-appimage" and not repack:
+		asset = manifest.platforms.get("linux-x86_64")  # a release from before the AppImage
 	if not (asset is Dictionary) or not asset.get("url") or not asset.get("sha256"):
 		return {}  # no build for this platform in that release
 	return {"version": "%d.%d.%d" % best_v, "notes": str(best.get("body", "")), "asset": asset}
@@ -263,12 +286,15 @@ func _launch_installer(new_file: String) -> String:
 			OS.create_process("/bin/sh", [path])
 			return ""
 		"Linux":
-			var swap := "mv -f %s %s && chmod 755 %s" % [_sh(new_file), _sh(exe), _sh(exe)]
+			var target := install_path()
+			var swap := "mv -f %s %s && chmod 755 %s" % [_sh(new_file), _sh(target), _sh(target)]
 			var lines := [
 				"#!/bin/sh",
+				# started from inside an AppImage: none of its settings belong to the new build
+				"unset APPIMAGE APPDIR ARGV0 OWD",
 				"while kill -0 %d 2>/dev/null; do sleep 0.5; done" % pid,
-				(swap if _writable(exe.get_base_dir()) else "pkexec sh -c %s" % _sh(swap)) + " || exit 1",
-				"%s >/dev/null 2>&1 &" % _sh(exe),
+				(swap if _writable(target.get_base_dir()) else "pkexec sh -c %s" % _sh(swap)) + " || exit 1",
+				"%s >/dev/null 2>&1 &" % _sh(target),
 			]
 			var path := dir.path_join("install.sh")
 			if not _write(path, "\n".join(lines) + "\n"):

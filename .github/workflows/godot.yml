@@ -15,6 +15,7 @@ on:
       - "godot/**"
       - ".github/workflows/godot.yml"
       - ".github/scripts/godot-manifest.mjs"
+      - ".github/scripts/godot-appimage.sh"
   workflow_dispatch:
 
 permissions:
@@ -120,6 +121,16 @@ jobs:
           ~/godot/godot --headless --path . --export-release "macOS" "../dist/ReadTheRoom-$VERSION-macos-universal.zip"
           chmod +x "../dist/ReadTheRoom-$VERSION-linux.x86_64"
           ls -la ../dist
+
+      # Linux comes two ways: the AppImage, for downloads and AppImage installs, and the plain
+      # program, for system installs (the old .deb's /usr/bin) and older updaters that ask for it.
+      - name: AppImage
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL="$RUNNER_TEMP/appimagetool" .github/scripts/godot-appimage.sh \
+            "dist/ReadTheRoom-$VERSION-linux.x86_64" "$VERSION" "dist/ReadTheRoom-$VERSION-linux-x86_64.AppImage"
+          ls -la dist
 
       # Signed with the same key as the Tauri app's updates (when it's set up), so the Tauri app's
       # one-time move to this app only installs builds made here.

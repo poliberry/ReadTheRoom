@@ -94,7 +94,7 @@ The desktop game is the Godot app in `godot/`. Every push to `main` that touches
 
 - **Windows**: `ReadTheRoom-<version>-windows-x86_64.exe`
 - **macOS**: `ReadTheRoom-<version>-macos-universal.zip`
-- **Linux**: `ReadTheRoom-<version>-linux.x86_64`
+- **Linux**: `ReadTheRoom-<version>-linux-x86_64.AppImage`, plus the plain program `ReadTheRoom-<version>-linux.x86_64` for system installs (like the old app's .deb in `/usr/bin`, where an AppImage would need FUSE)
 
 and publishes them as a GitHub release tagged `v<version>-stable`, where the version is `config/version` in `godot/project.godot`. The `-stable` suffix tells these releases apart from the old app's plain `vX.Y.Z` ones. There's no tag to push: bump the version to cut a new release. A push without a bump rebuilds the current release.
 
