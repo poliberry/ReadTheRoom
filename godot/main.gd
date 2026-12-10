@@ -7,7 +7,7 @@ const LobbyScreen := preload("res://screens/lobby.gd")
 const GameScreen := preload("res://screens/game.gd")
 
 var _screen: Control
-var _bg: TextureRect  ## the felt backdrop behind 2D screens (the game draws its own 3D table)
+var _bg: TextureRect  ## the web's vignette over the menu backdrop (darkens the edges)
 var _screen_kind := ""
 var _layer: Control  ## screens go here, above the background
 var _modals: Control  ## modals go here, above every screen
@@ -18,9 +18,9 @@ var _backdrop: MenuBackdrop  ## the 3D table behind the menus; out of the scene 
 func _ready() -> void:
 	theme = UI.theme()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_build_background()
 	_backdrop = MenuBackdrop.new()
 	add_child(_backdrop)
+	_build_background()
 	_layer = Control.new()
 	_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -41,25 +41,25 @@ func _ready() -> void:
 
 
 func _build_background() -> void:
+	# the web's .backdrop::after: radial-gradient(90% 80% at 50% 45%, transparent 40%, rgba(5,8,12,.65))
 	var g := Gradient.new()
-	g.set_color(0, UI.FELT)
-	g.set_color(1, Color("#0b1017"))
-	g.add_point(0.7, UI.FELT_2)
+	g.set_color(0, Color(0.02, 0.03, 0.05, 0.0))
+	g.set_color(1, Color(0.02, 0.03, 0.05, 0.65))
+	g.set_offset(0, 0.4)
 	var tex := GradientTexture2D.new()
 	tex.gradient = g
 	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.4)
-	tex.fill_to = Vector2(1.1, 1.05)
-	tex.width = 256
-	tex.height = 256
+	tex.fill_from = Vector2(0.5, 0.45)
+	tex.fill_to = Vector2(0.5 + 0.85, 0.45)
+	tex.width = 512
+	tex.height = 512
 	_bg = TextureRect.new()
-	var bg := _bg
-	bg.texture = tex
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.stretch_mode = TextureRect.STRETCH_SCALE
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
+	_bg.texture = tex
+	_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_bg.stretch_mode = TextureRect.STRETCH_SCALE
+	_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_bg)
 
 
 ## Which screen should be showing right now.
@@ -96,7 +96,6 @@ func _route() -> void:
 			_screen = _make_page(Nav.page) if want.begins_with("page:") else Control.new()
 	_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_layer.add_child(_screen)
-	_bg.visible = false
 	# the menus sit over the 3D backdrop; the game brings its own table (and lights)
 	var in_game := want == "game"
 	if in_game and _backdrop.is_inside_tree():
@@ -104,6 +103,7 @@ func _route() -> void:
 	elif not in_game and not _backdrop.is_inside_tree():
 		add_child(_backdrop)
 		move_child(_backdrop, 0)
+	_bg.visible = not in_game
 	if not in_game:
 		_backdrop.camera.make_current()
 

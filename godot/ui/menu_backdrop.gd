@@ -6,7 +6,7 @@ extends Node3D
 
 const FELT := """
 shader_type spatial;
-render_mode diffuse_lambert, specular_disabled;
+render_mode diffuse_lambert;  // keep the lamp's soft sheen: it lifts and greys the felt, as on the web
 uniform vec3 c0 : source_color = vec3(0.165, 0.235, 0.322);
 uniform vec3 c1 : source_color = vec3(0.114, 0.169, 0.235);
 uniform vec3 c2 : source_color = vec3(0.078, 0.118, 0.165);
@@ -16,7 +16,7 @@ void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float r = length(p);
 	vec3 col = r < 0.65 ? mix(c0, c1, r / 0.65) : mix(c1, c2, clamp((r - 0.65) / 0.35, 0.0, 1.0));
-	col += (texture(grain, UV * 13.0).r - 0.5) * 0.05;
+	col += (texture(grain, UV * 13.0).r - 0.5) * 0.011;  // the web: ±5/255 of sRGB noise
 	float ring = abs(r - 0.645);
 	float aa = fwidth(r);
 	float line = 1.0 - smoothstep(0.0028 - aa, 0.0028 + aa, ring);

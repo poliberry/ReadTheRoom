@@ -93,8 +93,9 @@ static func theme() -> Theme:
 	t.set_color("font_color", "Label", PAPER)
 	t.set_constant("line_spacing", "Label", 0)
 
-	var field := pad(box(Color(1, 1, 1, 0.6), 12, 2, Color(INK, 0.18)), 14, 10)
-	var field_focus := pad(box(Color.WHITE, 12, 2, INK), 14, 10)
+	# the web's inputs: paper fill, faint ink border; focus = ink border + a 3px ink lift
+	var field := pad(box(PAPER, 10, 2, Color(INK, 0.2)), 14, 11)
+	var field_focus := pad(box(PAPER, 10, 2, INK, 3), 14, 11)
 	for type in ["LineEdit", "TextEdit"]:
 		t.set_stylebox("normal", type, field)
 		t.set_stylebox("focus", type, field_focus)
