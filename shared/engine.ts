@@ -31,7 +31,7 @@ import {
   REACTIONS,
   REWARDS,
 } from "./types";
-import type { BotPlan, BotWork } from "./bots";
+import { SAYS_MAX, type BotPlan, type BotWork, type ChatEvent, type TableSeat } from "./bots";
 import { cleanRoomMusic, type RoomMusic } from "./roomMusic";
 
 export class GameError extends Error {
@@ -264,13 +264,34 @@ function pushEffect(s: S, byId: string, effect: string, cost: number, now: numbe
   if ((p.cardPoints ?? 0) < cost) throw new GameError(`You need ${cost} Card Point${cost === 1 ? "" : "s"} for that.`);
   const mine = (s.effects ?? []).filter((x) => x.by === byId);
   if (mine.length && now - mine[mine.length - 1].at < EFFECT_GAP_MS) throw new GameError("Give the last one a moment.");
+  addEffect(s, byId, effect, now, sound);
+  p.cardPoints = (p.cardPoints ?? 0) - cost;
+  count(s, byId, "purchases");
+  bump(s);
+}
+
+function addEffect(s: S, byId: string, effect: string, now: number, sound?: BoardSound) {
   s.seq = (s.seq ?? 0) + 1;
   const e: TableEffect = { seq: s.seq, by: byId, effect, at: now };
   if (sound) e.sound = sound;
   s.effects = [...(s.effects ?? []).filter((x) => now - x.at < EFFECT_TTL_MS), e].slice(-6);
-  p.cardPoints = (p.cardPoints ?? 0) - cost;
-  count(s, byId, "purchases");
-  bump(s);
+}
+
+/** Bots set off effects for free, but only one at a time per room. */
+const BOT_FX_GAP_MS = 15_000;
+
+/** A bot sets off a table effect, or plays a soundboard clip (`effect` "soundboard"). Best-effort. */
+function botFx(s: S, botId: string, effect: string, now: number, sound?: BoardSound): boolean {
+  const p = getPlayer(s, botId);
+  if (!p?.isBot || now - (s.botFxAt ?? 0) < BOT_FX_GAP_MS) return false;
+  let clip: BoardSound | null | undefined;
+  if (effect === "soundboard") {
+    clip = sound && cleanSound(sound);
+    if (!clip) return false;
+  } else if (!Object.hasOwn(EFFECTS, effect)) return false;
+  addEffect(s, botId, effect, now, clip ?? undefined);
+  s.botFxAt = now;
+  return true;
 }
 
 /** Bots sometimes emote, best-effort (never throws). */
@@ -425,17 +446,39 @@ export function writeCard(s: S, byId: string, kind: "prompt" | "response", rawTe
   if ((p.cardPoints ?? 0) < cost) throw new GameError(`You need ${cost} Card Point${cost > 1 ? "s" : ""} for that.`);
   const list = (s.customCards ??= []);
   if (list.length >= MAX_CUSTOM_CARDS) throw new GameError("This room has all the custom cards it can hold.");
-  const card: CustomCard = { kind, text, pick: Math.max(1, blanks), by: byId, byName: p.name };
   p.cardPoints = (p.cardPoints ?? 0) - cost;
-  list.push(card);
+  addCustomCard(s, { kind, text, pick: Math.max(1, blanks), by: byId, byName: p.name });
   count(s, byId, "cardsWritten");
+  bump(s);
+}
+
+function addCustomCard(s: S, card: CustomCard) {
+  const list = (s.customCards ??= []);
+  list.push(card);
   const id = `custom:${list.length}:${Math.random().toString(36).slice(2, 8)}`;
   // Mid-game, the card joins the live decks right away, shuffled into the top third
   // (decks are drawn from the end) so it turns up this game for whoever draws it.
   const inGame = s.phase !== "lobby" && s.phase !== "gameOver";
-  if (inGame && kind === "response") insertNearTop(s, s.responseDeck, { id, text, packId: "custom" });
-  if (inGame && kind === "prompt") insertNearTop(s, s.promptDeck, { id, text, pick: card.pick, packId: "custom" }, 1);
-  bump(s);
+  if (inGame && card.kind === "response") insertNearTop(s, s.responseDeck, { id, text: card.text, packId: "custom" });
+  if (inGame && card.kind === "prompt") insertNearTop(s, s.promptDeck, { id, text: card.text, pick: card.pick, packId: "custom" }, 1);
+}
+
+/** Cards bots may write per game: answers they play themselves, and cards for the decks. */
+const BOT_BLANKS_PER_GAME = 4;
+const BOT_DECK_CARDS_PER_GAME = 3;
+
+/** A bot writes a card into the room's decks (free, a few per game). Best-effort. */
+function botWriteCard(s: S, botId: string, kind: "prompt" | "response", raw: string, now: number): boolean {
+  const p = getPlayer(s, botId);
+  const writes = (s.botWrites ??= { blank: 0, deck: 0 });
+  if (!p?.isBot || writes.deck >= BOT_DECK_CARDS_PER_GAME || (s.customCards?.length ?? 0) >= MAX_CUSTOM_CARDS) return false;
+  const text = String(raw ?? "").replace(/\s+/g, " ").trim().replace(/_+/g, "_");
+  const blanks = (text.match(/_/g) ?? []).length;
+  if (text.length < 2 || text.length > 140 || (kind === "prompt" ? blanks < 1 || blanks > 3 : blanks > 0)) return false;
+  addCustomCard(s, { kind, text, pick: Math.max(1, blanks), by: botId, byName: p.name });
+  writes.deck += 1;
+  pushChat(s, { by: null, name: "Room", text: `${p.name} wrote a new ${kind === "prompt" ? "prompt" : "answer"} card: "${text}"`, at: now });
+  return true;
 }
 
 /**
@@ -720,6 +763,9 @@ export function startGame(s: S, byId: string, packs: PackData[], now = Date.now(
   s.czarId = null;
   s.history = [];
   s.rematch = [];
+  s.botWrites = { blank: 0, deck: 0 };
+  s.arenaRestartAt = null;
+  if (s.botChat) (delete s.botChat.round, delete s.botChat.over);
   for (const p of s.players) {
     p.score = 0;
     p.waiting = false;
@@ -936,16 +982,36 @@ export function judge(s: S, czarId: string, index: number, now = Date.now(), aut
 }
 
 const JUDGE_LINES = [
-  "This one. No notes.",
-  "I laughed. Against my will.",
-  "Winner winner. Don't ask me to explain.",
-  "That's the one. I'm not okay.",
+  "This one. The rest of you should log off.",
+  "I laughed. Against my will. The others? Not even a smirk.",
+  "Winner. Everyone else, see me after class.",
   "Easy pick. The rest of you should be ashamed.",
-  "I've seen things. This was the funniest.",
-  "Read the room, and this one did.",
-  "My circuits are blushing. Winner.",
+  "That's the one. The other cards made me sad for humanity.",
+  "Picked in one second. Took longer to feel sorry for the losers.",
+  "Read the room, and only this one could read.",
+  "My circuits are blushing. Everyone else, my circuits are yawning.",
+];
+/** Stock trash talk when the model isn't around: {w} is the round's winner, {j} the judge. */
+const ROAST_LINES = [
+  "{w} winning? The bar was on the floor and {w} limbo'd under it.",
+  "Rigged. {j} has the taste of a damp sock.",
+  "Congrats {w}, first funny thing you've done all game.",
+  "{j} picked that? Uninstall yourself.",
+  "Lucky draw, {w}. Enjoy it, it won't happen again.",
+  "My toaster writes better punchlines than {w}.",
+  "{w}, even your win was mid.",
+  "I've read funnier terms and conditions than that winner.",
+  "{j}, your judging licence is revoked.",
+];
+const GLOAT_LINES = [
+  "Bow, peasants.",
+  "Another one. Try harder, meatbags.",
+  "Was there ever any doubt? No. Next.",
+  "I'd say good effort to the rest of you, but I don't lie.",
+  "Write that down: {w} is unstoppable.",
 ];
 const pickLine = (lines: string[]) => lines[Math.floor(Math.random() * lines.length)];
+const fillLine = (line: string, w: string, j: string) => line.replace(/\{w\}/g, w).replace(/\{j\}/g, j);
 
 /** Bots say something when they judge, and when their card wins (lines from the model, if any). */
 function botBanter(s: S, now: number) {
@@ -957,6 +1023,23 @@ function botBanter(s: S, now: number) {
   const line = w?.isBot ? s.botQuips?.[w.id] : undefined;
   if (w && line) pushChat(s, { by: w.id, name: w.name, text: line, at: now + 1, bot: true });
   if (w?.isBot && Math.random() < 0.3) botEmote(s, w.id, "😂", now);
+  // No model this round: the bots still talk trash (and sometimes make some noise), from stock lines.
+  // With the model, they react to the round in their own words a moment later (see claimBotChat).
+  const modelOn = !!s.botBrain?.plan && s.botBrain.key.startsWith(`${s.round}:`);
+  if (modelOn || !w) return;
+  const bots = s.players.filter((p) => p.isBot && p.id !== czar?.id);
+  const judgeName = czar?.name ?? "the judge";
+  if (w.isBot && !line && Math.random() < 0.6) pushChat(s, { by: w.id, name: w.name, text: fillLine(pickLine(GLOAT_LINES), w.name, judgeName), at: now + 1, bot: true });
+  const hecklers = bots.filter((b) => b.id !== w.id);
+  const heckler = hecklers[Math.floor(Math.random() * hecklers.length)];
+  if (heckler && Math.random() < 0.55) {
+    (s.botLines ??= []).push({ by: heckler.id, text: fillLine(pickLine(ROAST_LINES), w.name, judgeName), at: now + between([1800, 3200]) });
+  }
+  if (Math.random() < 0.3) {
+    const fx = w.isBot ? pickLine(["airhorn", "confetti", "fireworks", "money"]) : pickLine(["trombone", "crickets", "tomatoes"]);
+    const by = w.isBot ? w : heckler;
+    if (by) botFx(s, by.id, fx, now);
+  }
 }
 
 /** The round is over: keep it for the highlights, and count reactions toward profile stats. */
@@ -1041,7 +1124,11 @@ export function claimBotWork(s: S, now = Date.now()): BotWork | null {
     const bots = s.players
       .filter((p) => p.isBot && !p.waiting && p.id !== s.czarId && !s.submissions[p.id] && (s.hands[p.id]?.length ?? 0) >= pick)
       .map((p) => ({ id: p.id, name: p.name, hand: s.hands[p.id].map((c) => ({ id: c.id, text: c.text })) }));
-    if (bots.length) work = { kind: "play", key, prompt: { text: s.prompt.text, pick }, bots };
+    if (bots.length) {
+      work = { kind: "play", key, prompt: { text: s.prompt.text, pick }, bots, players: seatsFor(s) };
+      // now and then, a bot may write its own answer instead of playing one
+      if (pick === 1 && (s.botWrites?.blank ?? 0) < BOT_BLANKS_PER_GAME && Math.random() < 0.35) work.write = true;
+    }
   } else if (s.phase === "judging" && czar?.isBot && s.prompt && s.revealOrder.length) {
     work = {
       kind: "judge",
@@ -1058,57 +1145,150 @@ export function claimBotWork(s: S, now = Date.now()): BotWork | null {
 }
 
 /** Bots answer people in chat at most this often per room. */
-export const BOT_CHAT_GAP_MS = 15_000;
+export const BOT_CHAT_GAP_MS = 8_000;
+/** Bot lines in a row (with nobody else speaking) before the bots wait for something new. */
+const BOT_CHAIN_MAX = 4;
+/** How long before a bot fires back at another bot, if it does. */
+const CHATTER_MS: [number, number] = [6_000, 12_000];
+/** Gap between the lines of one exchange. */
+const LINE_GAP_MS: [number, number] = [2_200, 4_000];
+
+const seatsFor = (s: S): TableSeat[] => s.players.map((p) => ({ name: p.name, bot: !!p.isBot, score: p.score }));
+
+/** How many bot lines end the chat, back to the last line from anyone else. */
+function botRun(chat: ChatMessage[]): number {
+  let n = 0;
+  for (let i = chat.length - 1; i >= 0 && chat[i].bot; i--) n++;
+  return n;
+}
+
+/** Said one after another: the rest of an exchange the model wrote, as each line comes due. */
+function releaseBotLines(s: S, now: number) {
+  const lines = s.botLines ?? [];
+  if (!lines.length) return;
+  const due = lines.filter((l) => l.at <= now);
+  if (!due.length) return;
+  s.botLines = lines.filter((l) => l.at > now);
+  if (!s.botLines.length) delete s.botLines;
+  for (const l of due) {
+    const p = getPlayer(s, l.by);
+    if (p) pushChat(s, { by: p.id, name: p.name, text: l.text, at: Math.max(l.at, now - 1000), bot: true });
+  }
+  bump(s);
+}
+
+/** What the bots see of the round that was just won: who judged, what won, and what lost. */
+function revealScene(s: S): string {
+  const name = (id: string | null | undefined) => (id ? (getPlayer(s, id)?.name ?? "someone") : "someone");
+  const prompt = s.prompt?.text ?? "";
+  const card = (key: string) => `"${fillPrompt(prompt, (s.submissions[key] ?? []).map((c) => c.text))}"`;
+  const win = s.winningKey ?? s.roundWinnerId ?? "";
+  const losers = s.revealOrder.filter((k) => k !== win).slice(0, 6);
+  return [
+    `Round ${s.round}: ${name(s.czarId)} judged and picked ${name(s.roundWinnerId)}'s ${card(win)}.`,
+    losers.length ? `Losing cards: ${losers.map((k) => `${name(ownerOf(k))}: ${card(k)}`).join("; ")}.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
 
 /**
- * Bot table talk: when a person has said something in chat since the bots last looked, claim it and
- * return what to ask the model (who's here, what's happening, the last few lines). The caller asks,
- * then reports back with `applyBotChat`. Separate from the bots' moves: it never holds up play.
+ * Bot table talk, asked of the model alongside the bots' moves (it never holds up play). Claims one
+ * of, in order: the bots react to the round just won, or to the game ending; answer a person who
+ * spoke; fire back at a bot that spoke (a few lines in a row at most). Returns what to ask, or null.
+ * The caller asks the model, then reports back with `applyBotChat`.
  */
 export function claimBotChat(s: S, now = Date.now()): BotWork | null {
   if (s.settings.smartBots === false) return null;
+  const bots = s.players.filter((p) => p.isBot);
+  if (!bots.length || s.botLines?.length) return null;
   const chat = s.chat ?? [];
   const last = chat[chat.length - 1];
-  if (!last || last.bot || now - last.at > 30_000) return null;
-  const bots = s.players.filter((p) => p.isBot);
-  if (!bots.length || !s.players.some((p) => p.id === last.by && !p.isBot)) return null;
-  const talk = s.botChat;
-  if (talk && (last.seq <= talk.asked || now - talk.at < BOT_CHAT_GAP_MS)) return null;
-  s.botChat = { asked: last.seq, at: now };
+  const talk = s.botChat ?? { asked: 0, at: Number.NEGATIVE_INFINITY };
+  const fresh = !!last && last.seq > talk.asked && now - last.at < 40_000;
+  let event: ChatEvent | null = null;
+  if (s.phase === "reveal" && s.roundWinnerId && talk.round !== s.round) event = "reveal";
+  else if (s.phase === "gameOver" && talk.over !== s.round) event = "gameOver";
+  else if (fresh && !last.bot && s.players.some((p) => p.id === last.by && !p.isBot) && now - talk.at >= BOT_CHAT_GAP_MS) event = "reply";
+  else if (fresh && last.bot && talk.chatterAt && now >= talk.chatterAt && botRun(chat) < BOT_CHAIN_MAX) event = "chatter";
+  if (!event) {
+    // a bot was going to fire back, but the moment passed (someone else spoke, or enough was said)
+    if (talk.chatterAt && now >= talk.chatterAt && s.botChat) {
+      delete s.botChat.chatterAt;
+      bump(s);
+    }
+    return null;
+  }
+  const n = (talk.n ?? 0) + 1;
+  s.botChat = { ...talk, asked: last?.seq ?? talk.asked, at: now, n };
+  delete s.botChat.chatterAt;
+  if (event === "reveal") s.botChat.round = s.round;
+  if (event === "gameOver") s.botChat.over = s.round;
   bump(s);
   const scores = s.players.map((p) => `${p.name} ${p.score}`).join(", ");
+  const winner = s.gameWinnerId ? getPlayer(s, s.gameWinnerId)?.name : undefined;
   const scene =
     s.phase === "lobby"
       ? "Everyone is in the lobby, waiting for the game to start."
       : s.phase === "gameOver"
-        ? `The game just ended. Final scores: ${scores}.`
-        : `Round ${s.round}. ${s.czarId ? `${getPlayer(s, s.czarId)?.name ?? "Someone"} is judging. ` : ""}${s.prompt ? `The prompt is "${s.prompt.text}". ` : ""}Scores: ${scores}.`;
-  return {
+        ? `The game just ended${winner ? `: ${winner} won` : ""}. Final scores: ${scores}.`
+        : event === "reveal"
+          ? `${revealScene(s)} Scores: ${scores}.`
+          : `Round ${s.round}. ${s.czarId ? `${getPlayer(s, s.czarId)?.name ?? "Someone"} is judging. ` : ""}${s.prompt ? `The prompt is "${s.prompt.text}". ` : ""}Scores: ${scores}.`;
+  const reacting = event === "reveal" || event === "gameOver";
+  const fxFree = now - (s.botFxAt ?? 0) >= BOT_FX_GAP_MS;
+  const writes = s.botWrites ?? { blank: 0, deck: 0 };
+  const can = {
+    effect: reacting && fxFree && Math.random() < 0.55,
+    sound: reacting && fxFree && Math.random() < 0.45,
+    card: event !== "reply" && writes.deck < BOT_DECK_CARDS_PER_GAME && (s.customCards?.length ?? 0) < MAX_CUSTOM_CARDS && Math.random() < 0.2,
+  };
+  const work: BotWork = {
     kind: "chat",
-    key: `chat:${last.seq}`,
+    key: `chat:${n}`,
     bots: bots.map((b) => ({ id: b.id, name: b.name })),
     scene,
     lines: chat.slice(-8).map((m) => ({ name: m.name, text: m.text, bot: !!m.bot })),
+    event,
+    players: seatsFor(s),
   };
+  if (can.effect || can.sound || can.card) work.can = can;
+  return work;
 }
 
-/** The model's reply to the chat (if it had one): the bot says it, unless the talk moved on. */
+/** The model's answer to the table talk: the first line now, the rest a few seconds apart, plus
+ *  any effect, soundboard clip or card a bot wanted. Ignored if a newer claim went out since. */
 export function applyBotChat(s: S, key: string, plan: BotPlan | null, now = Date.now()): boolean {
-  if (!plan?.say || s.botChat?.asked !== Number(key.split(":")[1])) return false;
-  const bot = getPlayer(s, plan.say.by);
-  if (!bot?.isBot) return false;
-  const chat = s.chat ?? [];
-  // someone else (another bot reply, say) already answered
-  if (chat.some((m) => m.seq > s.botChat!.asked && m.bot)) return false;
-  pushChat(s, { by: bot.id, name: bot.name, text: plan.say.text, at: now, bot: true });
-  s.botChat = { ...s.botChat!, at: now };
-  bump(s);
-  return true;
+  const talk = s.botChat;
+  if (!plan || !talk || key !== `chat:${talk.n ?? 0}` || talk.done === talk.n) return false;
+  talk.done = talk.n;
+  const says = (plan.says ?? (plan.say ? [plan.say] : [])).filter((l) => getPlayer(s, l.by)?.isBot).slice(0, SAYS_MAX);
+  let changed = false;
+  let at = now;
+  says.forEach((l, i) => {
+    const bot = getPlayer(s, l.by)!;
+    if (i === 0) pushChat(s, { by: bot.id, name: bot.name, text: l.text, at: now, bot: true });
+    else (s.botLines ??= []).push({ by: bot.id, text: l.text, at: (at += between(LINE_GAP_MS)) });
+  });
+  if (says.length) {
+    talk.at = now;
+    // sometimes another bot fires back once these lines are out
+    if (Math.random() < 0.6) talk.chatterAt = at + between(CHATTER_MS);
+    changed = true;
+  }
+  const bots = s.players.filter((p) => p.isBot);
+  const fxBy = says[0]?.by ?? bots[Math.floor(Math.random() * bots.length)]?.id;
+  if (fxBy && plan.soundClip && botFx(s, fxBy, "soundboard", now, plan.soundClip)) changed = true;
+  else if (fxBy && plan.effect && botFx(s, fxBy, plan.effect, now)) changed = true;
+  if (plan.card && botWriteCard(s, plan.card.by, plan.card.kind, plan.card.text, now + 1)) changed = true;
+  if (changed) bump(s);
+  return changed;
 }
 
 /** The model answered: remember the plan, then let any bots that were waiting on it act. */
 export function applyBotPlan(s: S, key: string, plan: BotPlan, now = Date.now()): boolean {
   if (s.botBrain?.key !== key || s.botBrain.plan || s.botBrain.failed) return false;
+  plan = botWritesAnswer(s, plan);
   s.botBrain.plan = plan;
   if (plan.quips) s.botQuips = { ...s.botQuips, ...plan.quips };
   const czar = s.czarId ? getPlayer(s, s.czarId) : undefined;
@@ -1120,6 +1300,22 @@ export function applyBotPlan(s: S, key: string, plan: BotPlan, now = Date.now())
   bump(s);
   tick(s, now);
   return true;
+}
+
+/** A bot wrote its own answer this round: it goes into the bot's hand, and the bot plays it. */
+function botWritesAnswer(s: S, plan: BotPlan): BotPlan {
+  const w = plan.write;
+  if (!w || s.phase !== "submitting" || (s.prompt?.pick ?? 1) !== 1) return plan;
+  const bot = getPlayer(s, w.by);
+  const writes = (s.botWrites ??= { blank: 0, deck: 0 });
+  const text = String(w.text ?? "").replace(/\s+/g, " ").replace(/_+/g, "").trim();
+  if (!bot?.isBot || s.submissions[bot.id] || writes.blank >= BOT_BLANKS_PER_GAME || text.length < 2 || text.length > 100) return plan;
+  s.seq = (s.seq ?? 0) + 1;
+  const card: ResponseCard = { id: `blank:${s.seq}:${Math.random().toString(36).slice(2, 6)}`, text, packId: "blank" };
+  (s.hands[bot.id] ??= []).push(card);
+  (s.packNames ??= {}).blank = "Blank card";
+  writes.blank += 1;
+  return { ...plan, plays: { ...plan.plays, [bot.id]: [card.id] } };
 }
 
 /** The model couldn't answer: bots stop waiting and play as usual. */
@@ -1147,6 +1343,7 @@ function plannedCards(s: S, plan: BotPlan | "wait" | null, id: string, pick: num
 /** Advance timers: bot moves, AFK auto-play, phase transitions. Returns true if state changed. */
 export function tick(s: S, now = Date.now()): boolean {
   const before = s.version;
+  releaseBotLines(s, now);
   if (s.phase === "choosing") {
     const brain = brainFor(s, now);
     const botDue = s.botActAt && now >= s.botActAt && brain !== "wait";
@@ -1213,6 +1410,11 @@ export function nextTimerAt(s: S, now = Date.now()): number | null {
   const waitUntil = brainFor(s, now) === "wait" ? s.botBrain!.askedAt + BRAIN_GRACE_MS : 0;
   if (s.botActAt) times.push(Math.max(s.botActAt, waitUntil));
   for (const t of Object.values(s.botTimers ?? {})) times.push(Math.max(t, waitUntil));
+  // bot table talk: the rest of an exchange, and a bot firing back at another
+  for (const l of s.botLines ?? []) times.push(l.at);
+  const chatter = s.botChat?.chatterAt;
+  if (chatter && now - chatter < 4000 && (s.chat ?? []).at(-1)?.bot) times.push(chatter);
+  if (s.arena && s.phase === "gameOver" && s.arenaRestartAt) times.push(s.arenaRestartAt);
   return times.length ? Math.min(...times) : null;
 }
 
@@ -1269,6 +1471,7 @@ export function toPublicView(s: S): PublicView {
     audience: s.audienceCount ?? 0,
     history: s.history ?? [],
     doubles: Object.keys(s.doubles ?? {}),
+    ...(s.arena ? { arena: true } : {}),
   };
 }
 

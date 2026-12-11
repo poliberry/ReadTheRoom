@@ -132,6 +132,15 @@ export function Home() {
             <button className="link" style={{ color: "var(--paper)" }} onClick={() => ui.open("hall")}>
               Hall of fame
             </button>
+            <button
+              className="link"
+              style={{ color: "var(--paper)" }}
+              title="Watch a game where only bots play"
+              disabled={busy}
+              onClick={() => guard(async () => useUI.setState({ watchCode: (await api.arena()).code }))}
+            >
+              Bot arena
+            </button>
             {!online && (
               <button className="link" onClick={() => auth.signOut()}>
                 Sign in

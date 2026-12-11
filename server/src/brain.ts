@@ -13,7 +13,8 @@
 import { brainMessages, parseBrainReply, type BotPlan, type BotWork } from "../../shared/bots";
 import { pool } from "./db";
 
-const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
+// OPENROUTER_API_BASE points the bots at a stand-in server, for local tests.
+const ENDPOINT = `${(process.env.OPENROUTER_API_BASE || "https://openrouter.ai/api/v1").replace(/\/$/, "")}/chat/completions`;
 const FREE_MODEL = "openrouter/free";
 const DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash";
 /** Highest price accepted per model, in dollars per million tokens (a little above the list price). */

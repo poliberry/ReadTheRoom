@@ -2604,6 +2604,10 @@ body.reduce-motion .nope span {
   overflow-y: auto;
   color: var(--paper);
 }
+/* the page scrolls: a long chat mustn't squash the header or the score strip */
+.watch > * {
+  flex-shrink: 0;
+}
 .watch-top {
   display: flex;
   align-items: center;

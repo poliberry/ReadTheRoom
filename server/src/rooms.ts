@@ -1,10 +1,10 @@
 import type pg from "pg";
-import { getSound } from "./freesound";
+import { getSound, searchSounds, soundboardEnabled } from "./freesound";
 import { packClip, packMusic } from "./sounds";
 import { HTTPException } from "hono/http-exception";
 import { createRealtime, rawSql } from "@neon/realtime/server";
 import { waitUntil } from "@neon/functions";
-import type { BotWork } from "../../shared/bots";
+import type { BotPlan, BotWork } from "../../shared/bots";
 import { brainEnabled, think } from "./brain";
 import * as engine from "../../shared/engine";
 import type { GameSettings, GameState, PackData, PublicView, Purchase, ResponseCard, RoomInfo, Tally } from "../../shared/types";
@@ -226,6 +226,10 @@ export async function mutate(
     if (await brainEnabled()) {
       work = engine.claimBotWork(s);
       talk = engine.claimBotChat(s);
+    } else if (s.botChat?.chatterAt) {
+      // no model to ask: a bot isn't going to fire back after all
+      delete s.botChat.chatterAt;
+      s.version += 1;
     }
     // Card Points live on the player's profile: apply what was won or spent here.
     for (const p of s.players) {
@@ -251,11 +255,26 @@ export async function mutate(
 /** Ask the model whether a bot answers the chat, and post the answer if so. */
 async function askChat(roomId: string, work: BotWork) {
   const plan = await think(work);
-  if (!plan?.say) return;
+  if (!plan || (!plan.says?.length && !plan.effect && !plan.sound && !plan.card)) return;
+  await findBotSound(plan, `bots:${roomId}`);
   try {
     await mutate(roomId, null, (s) => void engine.applyBotChat(s, work.key, plan), { requireMember: false });
   } catch (e) {
     console.warn(`bot chat: couldn't post the reply: ${(e as Error).message}`);
+  }
+}
+
+/** A bot wants to play something from the soundboard: look the words up on Freesound and pick one of
+ *  the best few matches (into `plan.soundClip`). Best-effort: no soundboard, no clip. */
+export async function findBotSound(plan: BotPlan, who: string) {
+  if (!plan.sound) return;
+  try {
+    if (!(await soundboardEnabled())) return;
+    const found = (await searchSounds(who, plan.sound)).filter((x) => x.duration <= 6);
+    const pick = found.slice(0, 4)[Math.floor(Math.random() * Math.min(4, found.length))];
+    if (pick) plan.soundClip = pick;
+  } catch (e) {
+    console.warn(`bot sound: couldn't find "${plan.sound}": ${(e as Error).message}`);
   }
 }
 
@@ -408,6 +427,7 @@ export async function kick(roomId: string, user: AuthUser, targetId: string) {
 /** The room's packs, each loaded with the right permission: shared packs as the player who
  *  shared them (so private packs work), everything else as the host. Keeps the room's order. */
 async function roomPacks(s: GameState, hostId: string) {
+  if (s.arena) return loadPackData(s.settings.packIds, null); // bots only: public packs
   const sharer = new Map((s.sharedPacks ?? []).map((p) => [p.id, p.sharedBy]));
   const byUser = new Map<string, string[]>();
   for (const id of s.settings.packIds) {
@@ -421,7 +441,8 @@ async function roomPacks(s: GameState, hostId: string) {
 async function startWithPacks(s: GameState, c: pg.PoolClient) {
   const packs = await roomPacks(s, s.hostId);
   asGameError(() => engine.startGame(s, s.hostId, packs));
-  await c.query("UPDATE packs SET play_count = play_count + 1 WHERE id = ANY($1::text[])", [packs.map((p) => p.id)]);
+  // the bot arena plays around the clock: it doesn't count toward a pack's plays
+  if (!s.arena) await c.query("UPDATE packs SET play_count = play_count + 1 WHERE id = ANY($1::text[])", [packs.map((p) => p.id)]);
 }
 
 export async function start(roomId: string, user: AuthUser) {
@@ -664,4 +685,79 @@ export async function sealAudience(roomId: string, audienceId: string) {
     [roomId, audienceId],
   );
   return r.seal({ query });
+}
+
+// ---------------------------------------------------------------- bot arena
+// A room where only bots play, around the clock, for anyone to watch (a debug mode, and a show).
+// It runs only while someone watches: the watchers' clients ask for a tick when the room's next
+// timer is due, like players' clients do. After each game it starts the next one by itself.
+
+/** No person hosts the arena: its rooms row carries this id. */
+const ARENA_HOST = "00000000-0000-0000-0000-000000000000";
+const ARENA_BOTS = 6;
+const ARENA_RESTART_MS = 20_000;
+const ARENA_SETTINGS: Partial<GameSettings> = { packIds: ["base"], pointsToWin: 5, maxPlayers: 8, smartBots: true, allowNsfw: false };
+
+/** The arena's room code: the current arena, or a new one (with its first game already dealt). */
+export async function arenaCode(): Promise<string> {
+  const find = async (q: pg.PoolClient | typeof pool) =>
+    (
+      await q.query(
+        `SELECT code FROM rooms WHERE host_id = $1::uuid AND (state->>'arena')::boolean IS TRUE
+           AND updated_at > now() - interval '5 hours' ORDER BY created_at DESC LIMIT 1`,
+        [ARENA_HOST],
+      )
+    ).rows[0]?.code as string | undefined;
+  const found = await find(pool);
+  if (found) return found;
+  return tx(async (c) => {
+    await c.query("SELECT pg_advisory_xact_lock(hashtext('readtheroom:arena'))");
+    const again = await find(c);
+    if (again) return again;
+    const s = engine.createGame("arena", ARENA_SETTINGS);
+    s.arena = true;
+    for (let i = 0; i < ARENA_BOTS; i++) engine.addPlayer(s, engine.makeBot(s));
+    s.hostId = s.players[0].id;
+    const packs = await loadPackData(s.settings.packIds, null);
+    asGameError(() => engine.startGame(s, s.hostId, packs));
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const code = makeCode();
+      const { rows } = await c.query(
+        `INSERT INTO rooms (code, host_id, is_public, state, version, player_count, max_players, pack_names, nsfw)
+         VALUES ($1, $2, false, $3, $4, $5, $6, $7, false) ON CONFLICT (code) DO NOTHING RETURNING id`,
+        [code, ARENA_HOST, JSON.stringify(s), s.version, s.players.length, s.settings.maxPlayers, packs.map((p) => p.name)],
+      );
+      if (rows[0]) {
+        await persist(c, rows[0].id, s);
+        return code;
+      }
+    }
+    throw new HTTPException(500, { message: "Could not open the bot arena." });
+  });
+}
+
+const arenaTicks = new Map<string, number>();
+
+/** A watcher's tick: move the arena's game on (bots' moves, timers, the next game). Other rooms are
+ *  left alone: their players' clients tick them. */
+export async function watchTick(roomId: string) {
+  const last = arenaTicks.get(roomId) ?? 0;
+  if (Date.now() - last < 500) return;
+  arenaTicks.set(roomId, Date.now());
+  if (arenaTicks.size > 200) arenaTicks.clear();
+  const { rows } = await pool.query("SELECT (state->>'arena')::boolean AS arena FROM rooms WHERE id = $1", [roomId]);
+  if (!rows[0]?.arena) return;
+  await mutate(
+    roomId,
+    null,
+    async (s, c) => {
+      if (s.phase !== "gameOver") return;
+      const now = Date.now();
+      if (!s.arenaRestartAt) {
+        s.arenaRestartAt = now + ARENA_RESTART_MS;
+        s.version += 1;
+      } else if (now >= s.arenaRestartAt) await startWithPacks(s, c);
+    },
+    { requireMember: false },
+  );
 }

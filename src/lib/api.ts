@@ -181,6 +181,9 @@ export const api = {
   watchView: (id: string, cred: string) => request<WatchSnapshot>(`/watch/${id}`, { auth: false, headers: { "x-audience": cred } }),
   watchVote: (id: string, cred: string, index: number) =>
     request<WatchSnapshot>(`/watch/${id}/vote`, { method: "POST", body: { index }, auth: false, headers: { "x-audience": cred } }),
+  watchTick: (id: string, cred: string) => request<WatchSnapshot>(`/watch/${id}/tick`, { method: "POST", body: {}, auth: false, headers: { "x-audience": cred } }),
+  /** The bot arena's room code (a bots-only game anyone can watch). */
+  arena: () => request<{ code: string }>("/arena", { method: "POST", body: {}, auth: false }),
   watchLive: (id: string, cred: string) => request<{ sealed: unknown }>(`/watch/${id}/live`, { method: "POST", body: {}, auth: false, headers: { "x-audience": cred } }),
 };
 

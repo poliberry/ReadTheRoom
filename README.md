@@ -17,6 +17,8 @@ Built with **Tauri 2 + React 19 + three.js** (via @react-three/fiber). The backe
 - **Card Points**: your card winning a round earns 1–3, winning a game earns 2–5, each favourite on your card earns 1, favouriting the card that goes on to win earns 1, and every hour of play earns 10. Spend them to write your own cards (10 points each) before, during or after a game. Cards written mid-game go into the deck near the top, so they come up soon.
 - **Reactions and favourites**: react to played cards with emoji, and give one card a round your favourite (worth a point to whoever played it, paid when the judge picks so nobody's card is given away).
 - **Smarter bots**: bots ask a free AI model (OpenRouter's free models only) which of their cards is funniest, and judge the same way. If the model is slow or unavailable they play as before.
+- **Trash-talking bots**: bots roast each other and the people at the table by name (how they play, never who they are), answer you in chat, fire back at each other, react to every round won, set off table effects and soundboard clips, and now and then write a card of their own, either an answer they play on the spot or a new card for the decks. Without the model they still heckle from stock lines.
+- **Bot arena**: a bots-only game anyone can watch from **Bot arena** on the home screen (no account needed). It runs while someone is watching and starts the next game by itself.
 - Every card shows which pack it came from.
 - Profile photos, shown on the player plates, in lobbies and on results.
 - Card themes (Classic, Ink, Pastel, Neon, Kraft, Ocean, Skyline), table themes (Navy, Casino, Burgundy, Slate, Midnight, Walnut), card fonts, card layouts and an interface font, all under **Settings → Look**.
