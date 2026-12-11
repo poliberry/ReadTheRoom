@@ -502,9 +502,10 @@ func _render() -> void:
 
 func _render_top_left(v: Dictionary) -> void:
 	var reconnecting := Room.connection == "reconnecting"
-	# the Godot client polls (the web's "Syncing"); "Live" is the web's push connection
-	_conn_label.text = "RECONNECTING…" if reconnecting else "SYNCING"
-	_conn_dot.visible = false
+	# "Live" on the push connection, "Syncing" while polling (as the web)
+	var live := Room.connection == "live"
+	_conn_label.text = "RECONNECTING…" if reconnecting else ("LIVE" if live else "SYNCING")
+	_conn_dot.visible = live
 	_conn_tag.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.ACCENT if reconnecting else Color(UI.PAPER, 0.12), 6), 9, 6))
 	var audience := int(v.get("audience", 0))
 	_audience_tag.visible = audience > 0

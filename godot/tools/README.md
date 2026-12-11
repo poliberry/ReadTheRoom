@@ -30,6 +30,24 @@ RTR_AUTOTEST=res://tools/sync_test.gd \
 xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot
 ```
 
+## Live connection check
+
+`live_test.gd` checks the push connection (`core/live_query.gd`, Neon Realtime): the room goes
+live, polling stops, and a guest's moves still arrive. `mock_realtime.mjs` stands in for the
+Realtime proxy: it opens the real seals the server issues, runs their query on the local
+Postgres and sends changes as protocol v3 frames, checking every frame either way against the
+official schema. `FAULTS=drop,suberror` makes it drop connections and fail subscriptions.
+
+```bash
+node godot/tools/mock_realtime.mjs &
+# a local test server with NEON_REALTIME_URL=http://localhost:8810 and
+# NEON_REALTIME_SECRET=nrt_live_1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA (the mock's test key)
+RTR_API_URL=<that server> RTR_LIVE_RENEW_MS=8000 \
+RTR_TEST_USER=12121212-1212-4121-8121-000000000001 RTR_TEST_NAME="Host" \
+RTR_AUTOTEST=res://tools/live_test.gd \
+xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot
+```
+
 ## Environment variables
 
 | Variable | Use |
@@ -38,3 +56,4 @@ xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot
 | `RTR_TEST_USER`, `RTR_TEST_NAME` | Local test server only: sign in as this user id |
 | `RTR_AUTOTEST` | A script to run after start-up (`res://tools/autotest.gd`) |
 | `RTR_SHOTS` | Where `autotest.gd` saves its screenshots |
+| `RTR_LIVE_RENEW_MS` | Renew live-query seals this often (default 40000; tests use less) |
