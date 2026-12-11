@@ -6,7 +6,7 @@ extends VBoxContainer
 func _init(size := 124, inline := false) -> void:
 	add_theme_constant_override("separation", int(-size * 0.2))
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", int(size * 0.06))
+	top.add_theme_constant_override("separation", int(size * (0.1 if inline else 0.06)))
 	top.add_child(_word("READ", size))
 	# the web's .wordmark .the: an ink-edged red stamp, tipped 4° anticlockwise and lifted a little.
 	# Containers undo a child's rotation, so the stamp sits in a plain holder that takes its place.
@@ -29,7 +29,8 @@ func _init(size := 124, inline := false) -> void:
 		badge.size = m
 		holder.custom_minimum_size = m
 		badge.pivot_offset = m / 2
-		badge.position = Vector2(size * 0.02, -fs * 0.18)
+		# one line: midway between READ and ROOM, level with the letters; two lines: tucked up by READ
+		badge.position = Vector2(0, -fs * 0.06) if inline else Vector2(size * 0.02, -fs * 0.18)
 		badge.rotation_degrees = -4
 	badge.minimum_size_changed.connect(fit)
 	fit.call()

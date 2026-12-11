@@ -16,6 +16,15 @@ var _bots_arena: HBoxContainer
 
 
 func _ready() -> void:
+	# the 3D table keeps moving behind the home screen, softly out of focus
+	var blur := ColorRect.new()
+	blur.set_anchors_preset(Control.PRESET_FULL_RECT)
+	blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://ui/backdrop_blur.gdshader")
+	blur.material = mat
+	add_child(blur)
+
 	var root := MarginContainer.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
