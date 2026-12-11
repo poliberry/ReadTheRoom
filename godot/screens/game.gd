@@ -2,6 +2,10 @@ extends Control
 ## A game in progress (the web's src/screens/Game.tsx): the 3D table, with the HUD drawn over it.
 ## The HUD's pieces live in res://screens/game/ (plates, callout, timer, pile tags, reveal, pause
 ## menu, results) and res://ui/fx/ (Card Point effects, confetti).
+##
+## The bot arena shows here too, read-only: the watch screen (screens/watch.gd) adds this screen
+## and hands Room the arena's view (Room.watching). There's no hand then, nothing to press, and
+## the action bar has only the table chat to read.
 
 const Plates := preload("res://screens/game/plates.gd")
 const Callout := preload("res://screens/game/callout.gd")
@@ -95,6 +99,7 @@ func _ready() -> void:
 		Room.favourite(i))
 	_pile_tags.report.connect(func(text): _show_modal(ReportModal.new(text)))
 	add_child(_pile_tags)
+	_pile_tags.read_only = Room.watching
 	_build_hud()
 	Room.updated.connect(_refresh)
 	Room.failed.connect(func(msg): _toast(msg, true))
@@ -129,7 +134,12 @@ func _build_hud() -> void:
 	var menu := UI.icon_button("pause", "Menu (Esc)")
 	menu.pressed.connect(_set_paused.bind(true))
 	tl.add_child(menu)
-	_code_tag = _tag(Room.code, Color(UI.PAPER, 0.12), UI.PAPER, 12, 2)
+	if Room.watching:
+		_code_tag = _tag("Bot arena", Color(UI.PAPER, 0.12), UI.PAPER, 10, 2, "eye")
+		_code_tag.tooltip_text = "You're watching: the bots play on their own"
+		_code_tag.mouse_filter = Control.MOUSE_FILTER_PASS
+	else:
+		_code_tag = _tag(Room.code, Color(UI.PAPER, 0.12), UI.PAPER, 12, 2)
 	tl.add_child(_code_tag)
 	_conn_dot = ConnDot.new()
 	tl.add_child(_conn_dot)
@@ -186,13 +196,16 @@ func _build_hud() -> void:
 	_extras_slot = _dock_slot("ExtrasSlot")  # <ExtrasButton>: Card Point purchases and effects (Room.buy, Room.effect); hidden at game over
 	_write_slot = _dock_slot("WriteSlot")  # <WriteCardButton>: write a card with Card Points; hidden at game over
 	_soundboard_slot = _dock_slot("SoundboardSlot")  # <SoundboardButton>: soundboard clips
-	_chat_slot.add_child(ChatDock.new())
-	_emote_slot.add_child(EmoteButton.new())
-	_extras_slot.add_child(ExtrasButton.new())
-	_soundboard_slot.add_child(SoundboardButton.new())
-	var write := WriteCardButton.new()
-	write.pressed.connect(_open_write_card)
-	_write_slot.add_child(write)
+	var chat := ChatDock.new()
+	chat.read_only = Room.watching
+	_chat_slot.add_child(chat)
+	if not Room.watching:  # watching: the chat to read, nothing else
+		_emote_slot.add_child(EmoteButton.new())
+		_extras_slot.add_child(ExtrasButton.new())
+		_soundboard_slot.add_child(SoundboardButton.new())
+		var write := WriteCardButton.new()
+		write.pressed.connect(_open_write_card)
+		_write_slot.add_child(write)
 
 	# .deck-info: the round and the target score, top right beside the timer
 	var info := PanelContainer.new()
@@ -361,7 +374,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_selected.clear()
 			_render()
 		else:
-			handled = false
+			handled = Room.watching
 	elif event.is_action_pressed("rtr_favourite"):
 		var t: Variant = _cursor_target()
 		if t and t.kind == "pile":
@@ -423,6 +436,8 @@ func _on_input_changed(kind: String) -> void:
 func _targets() -> Array:
 	var v := Room.view
 	var out := []
+	if Room.watching:
+		return out
 	var phase := Room.phase()
 	if _can_play():
 		for i in Room.hand.size():
@@ -568,7 +583,9 @@ func _render_controls(free: bool) -> void:
 				hints = [["move", "Move"], ["rtr_favourite", "Favourite"], ["rtr_react", "React"]]
 			"hud":
 				hints = [["accept", "Press"], ["cancel", "Back to the cards"]]
-		if mode in ["play", "judge", "pile", "idle"]:
+		if Room.watching and mode != "hud" and mode != "":
+			hints = [["rtr_chat", "Chat"], ["rtr_pause", "Menu"]]
+		elif mode in ["play", "judge", "pile", "idle"]:
 			hints += [["rtr_chat", "Chat"], ["rtr_hud", "Action bar"]]
 		for h in hints:
 			_controls.add_child(Glyph.hint(h[0], h[1], 22, Color(UI.PAPER, 0.85)))
@@ -590,16 +607,18 @@ func _pick_count() -> int:
 
 
 func _can_play() -> bool:
+	if Room.watching:
+		return false
 	var me := Room.me()
 	return Room.phase() == "submitting" and not Room.is_judge() and not bool(me.get("submitted", false)) and not bool(me.get("waiting", false))
 
 
 func _can_judge() -> bool:
-	return Room.phase() == "judging" and Room.is_judge()
+	return not Room.watching and Room.phase() == "judging" and Room.is_judge()
 
 
 func _can_choose() -> bool:
-	return Room.phase() == "choosing" and Room.is_judge()
+	return not Room.watching and Room.phase() == "choosing" and Room.is_judge()
 
 
 func _toggle(card_id: String) -> void:
@@ -689,13 +708,13 @@ func _set_paused(on: bool) -> void:
 		return
 	Room.paused = on
 	if on:
-		_pause = PauseMenu.new(true, Room.code != "")
+		_pause = PauseMenu.new(true, Room.code != "", Room.watching)
 		_pause.resume.connect(_set_paused.bind(false))
 		_pause.settings.connect(func(): Nav.open("settings"))
 		_pause.help.connect(func(): Nav.open("help"))
 		_pause.audience.connect(func():
 			DisplayServer.clipboard_set("%s?watch=%s" % [Api.WEB_URL, Room.code.uri_encode()])
-			_toast("Audience link copied. Anyone with it can watch and vote from their phone."))
+			_toast("Link copied. Anyone with it can watch the bots." if Room.watching else "Audience link copied. Anyone with it can watch and vote from their phone."))
 		_pause.quit.connect(_request_leave)
 		add_child(_pause)
 	elif _pause:
@@ -705,7 +724,7 @@ func _set_paused(on: bool) -> void:
 
 
 func _request_leave() -> void:
-	if not Prefs.get_value("confirmLeave"):
+	if not Prefs.get_value("confirmLeave") or Room.watching:
 		_leave()
 		return
 	if _confirm and is_instance_valid(_confirm):
@@ -735,6 +754,9 @@ func _show_modal(m: Modal) -> void:
 func _leave() -> void:
 	if _confirm and is_instance_valid(_confirm):
 		_confirm.queue_free()
+	if Room.watching:
+		Nav.back()  # off the watch screen (it stops watching as it goes)
+		return
 	Room.leave()
 
 
@@ -776,7 +798,7 @@ func _render() -> void:
 	_table.show_state(v, Room.hand, me_id, Room.submitted, _selected, _judge_pick)
 	_plates.update_view(v, me_id)
 	_timer.update_view(v)
-	_callout.update_view(v, me_id, _pick_count(), Prefs.get_value("tableHints"), Room.submitted.size())
+	_callout.update_view(v, me_id, _pick_count(), Prefs.get_value("tableHints"), Room.submitted.size(), Room.watching)
 	_pile_tags.update_view(v, me_id, Room.submitted)
 	_reveal.update_view(v, me_id)
 	_effects.update_effects(v.get("effects", []) if v.get("effects") is Array else [], v.get("players", []))
@@ -910,7 +932,7 @@ func _render_results(v: Dictionary) -> void:
 	if _results:
 		_results.update_view(v)
 		return
-	_results = Results.new(v, Auth.my_id())
+	_results = Results.new(v, Auth.my_id(), Room.watching)
 	_results.leave.connect(_leave)
 	_results.write.connect(_open_write_card)
 	add_child(_results)

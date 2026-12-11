@@ -90,11 +90,14 @@ RTR_GODOT_ARGS="--fixed-fps 30" tools/run_local.sh res://tools/walkthrough.gd /t
 ## Bot arena
 
 `arena_test.gd` opens the bot arena from the home screen's **Bot arena** link and watches the
-bots play for 80 seconds, checking the watch screen says it's the arena and that the game moves on
-with only this watcher ticking it:
+bots play at the game table through a whole game and into the next, with only this watcher ticking
+it. It checks there's nothing to press (no hand, no big button, no live reaction buttons, a
+read-only chat and nothing else in the action bar), that the results offer only **Stop watching**,
+that B doesn't drop you out, and that stopping lets go of the arena and brings the menus' backdrop
+back:
 
 ```bash
-tools/run_local.sh res://tools/arena_test.gd /tmp/rtr-arena 200
+tools/run_local.sh res://tools/arena_test.gd /tmp/rtr-arena 400
 ```
 
 ## Controller

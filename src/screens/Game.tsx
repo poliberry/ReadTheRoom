@@ -22,8 +22,19 @@ import { Glyph, GlyphHint } from "../ui/Glyph";
 /** What the keyboard / controller cursor can be on. */
 type Target = { kind: "hand" | "choice" | "pile"; key: string; index: number; id?: string };
 
-export function Game() {
-  const { view, hand, meId, mySubmitted, ctl, room, connection } = useGame();
+/** Watching a room you're not in (the bot arena): the table as the players see it, read-only. */
+export type WatchSource = { view: PublicView; code: string; live: boolean; onExit: () => void };
+const NO_CARDS: ResponseCard[] = [];
+
+export function Game({ watch }: { watch?: WatchSource } = {}) {
+  const game = useGame();
+  const { ctl, room, connection } = game;
+  const spectator = !!watch;
+  const view = watch ? watch.view : game.view;
+  const hand = watch ? NO_CARDS : game.hand;
+  const meId = watch ? "" : game.meId;
+  const mySubmitted = watch ? NO_CARDS : game.mySubmitted;
+  const online = spectator || ctl?.mode === "online";
   const settings = useSettings();
   const ui = useUI();
   const [selected, setSelected] = useState<string[]>([]);
@@ -64,9 +75,9 @@ export function Game() {
   const me = view?.players.find((p) => p.id === meId);
   const isJudge = view?.czarId === meId;
   const pick = view?.prompt?.pick ?? 1;
-  const canPlay = !!view && view.phase === "submitting" && !isJudge && !me?.submitted && !me?.waiting;
-  const canJudge = !!view && view.phase === "judging" && isJudge;
-  const canChoose = !!view && view.phase === "choosing" && isJudge;
+  const canPlay = !!view && !spectator && view.phase === "submitting" && !isJudge && !me?.submitted && !me?.waiting;
+  const canJudge = !!view && !spectator && view.phase === "judging" && isJudge;
+  const canChoose = !!view && !spectator && view.phase === "choosing" && isJudge;
 
   const run = async (fn: () => Promise<void>) => {
     if (busy) return;
@@ -107,7 +118,7 @@ export function Game() {
   };
   // the cursor moves over your hand while you play, the prompt choices or played cards while you
   // judge, the played cards (to favourite or react) for everyone else
-  const targets: Target[] = !view
+  const targets: Target[] = !view || spectator
     ? []
     : canPlay
       ? hand.map((c, i) => ({ kind: "hand" as const, key: c.id, index: i, id: c.id }))
@@ -148,8 +159,8 @@ export function Game() {
     (document.activeElement as HTMLElement | null)?.blur?.();
     setHudMode(false);
   };
-  const leave = () => act((c) => c.leave());
-  const requestLeave = () => (settings.confirmLeave ? setConfirmLeave(true) : leave());
+  const leave = () => (watch ? watch.onExit() : act((c) => c.leave()));
+  const requestLeave = () => (settings.confirmLeave && !spectator ? setConfirmLeave(true) : leave());
 
   // keyboard: 1-9 select, Enter play/crown, Esc pause
   const keyState = useRef({
@@ -322,7 +333,7 @@ export function Game() {
     if (input === "mouse") setHudMode(false);
   }, [input]);
 
-  if (!view || !ctl) return null;
+  if (!view || (!ctl && !spectator)) return null;
 
   // the top of your hand, as a share of the window's height: the banner, the big button and your
   // plate sit just above it (the layout's hand: lowered once you've played or while you judge, put
@@ -335,6 +346,7 @@ export function Game() {
   const padHints: [GlyphName, string][] = [];
   if (input !== "mouse" && settings.tableHints && view.phase !== "gameOver" && !blocked && !paused) {
     if (hudMode) padHints.push(["accept", "Press"], ["cancel", "Back to the cards"]);
+    else if (spectator) padHints.push(["chat", "Chat"], ["pause", "Menu"]);
     else if (picker === null) {
       if (canPlay) padHints.push(["move", "Move"], ["select", "Pick"], ["confirm", "Play"], ["back", "Clear"]);
       else if (canJudge || canChoose) padHints.push(["move", "Pick"], ["confirm", canJudge ? "Crown" : "Use prompt"]);
@@ -364,6 +376,7 @@ export function Game() {
             view={view}
             meId={meId}
             mySubmitted={mySubmitted}
+            readOnly={spectator}
             picker={picker}
             setPicker={setPicker}
             onReact={(i, e) => act((c) => c.react(i, e))}
@@ -382,7 +395,12 @@ export function Game() {
           <button className="icon-btn" title="Menu (Esc)" onClick={() => setPaused(true)}>
             <Icon name="pause" />
           </button>
-          {room && (
+          {spectator && (
+            <span className="tag ghost watching-tag" title="You're watching: the bots play on their own">
+              <Icon name="eye" size={13} /> {view.arena ? "Bot arena" : "Watching"}
+            </span>
+          )}
+          {room && !spectator && (
             <span
               className="tag ghost"
               style={{
@@ -394,7 +412,7 @@ export function Game() {
               {room.code}
             </span>
           )}
-          {ctl.mode === "online" && <ConnDot state={connection} />}
+          {spectator ? <ConnDot state={watch!.live ? "live" : "polling"} /> : online && <ConnDot state={connection} />}
           {view.audience > 0 && (
             <span className="tag ghost" style={{ padding: "6px 9px" }} title="People watching by link">
               <Icon name="eye" size={13} /> {view.audience}
@@ -402,11 +420,15 @@ export function Game() {
           )}
           {/* the action bar: each button's pop-out opens below it */}
           <div className="side-dock">
-            <ChatDock view={view} meId={meId} />
-            <EmoteButton />
-            {view.phase !== "gameOver" && <ExtrasButton />}
-            {view.phase !== "gameOver" && <WriteCardButton onClick={() => setWriting(true)} />}
-            <SoundboardButton />
+            <ChatDock view={view} meId={meId} readOnly={spectator} />
+            {!spectator && (
+              <>
+                <EmoteButton />
+                {view.phase !== "gameOver" && <ExtrasButton />}
+                {view.phase !== "gameOver" && <WriteCardButton onClick={() => setWriting(true)} />}
+                <SoundboardButton />
+              </>
+            )}
           </div>
         </div>
         <EffectsLayer effects={view.effects} players={view.players} />
@@ -467,26 +489,32 @@ export function Game() {
 
         {/* the phase banner sits just above your hand (or at the bottom), over the reveal's answer */}
         <div className="bottom-stack">
-          <Callout view={view} meId={meId} pick={pick} hints={settings.tableHints} mineCount={mySubmitted.length} />
+          <Callout view={view} meId={meId} spectator={spectator} pick={pick} hints={settings.tableHints} mineCount={mySubmitted.length} />
           {view.phase === "reveal" && view.winningIndex !== null && view.prompt && <Reveal view={view} meId={meId} />}
         </div>
 
       </div>
 
-      {view.phase === "gameOver" && !writing && <Results view={view} meId={meId} onLeave={leave} onWrite={() => setWriting(true)} />}
+      {view.phase === "gameOver" && !writing && <Results view={view} meId={meId} spectator={spectator} onLeave={leave} onWrite={() => setWriting(true)} />}
       {writing && <WriteCardModal onClose={() => setWriting(false)} />}
       {view.phase === "reveal" && view.roundWinnerId === meId && <Confetti />}
 
       {paused && !ui.overlay && !confirmLeave && (
         <PauseMenu
-          online={ctl.mode === "online"}
+          online={online}
+          spectator={spectator}
           onAudience={
-            room
+            watch
               ? () => {
-                  navigator.clipboard?.writeText(watchLink(room.code)).catch(() => {});
-                  ui.showToast("Audience link copied. Anyone with it can watch and vote from their phone.");
+                  navigator.clipboard?.writeText(watchLink(watch.code)).catch(() => {});
+                  ui.showToast("Link copied. Anyone with it can watch the bots.");
                 }
-              : undefined
+              : room
+                ? () => {
+                    navigator.clipboard?.writeText(watchLink(room.code)).catch(() => {});
+                    ui.showToast("Audience link copied. Anyone with it can watch and vote from their phone.");
+                  }
+                : undefined
           }
           onResume={() => setPaused(false)}
           onSettings={() => ui.open("settings")}
@@ -495,9 +523,9 @@ export function Game() {
         />
       )}
       {confirmLeave && (
-        <Modal onClose={() => setConfirmLeave(false)} title="Leave game?" eyebrow={ctl.mode === "online" ? "Online game" : "Offline game"}>
+        <Modal onClose={() => setConfirmLeave(false)} title="Leave game?" eyebrow={online ? "Online game" : "Offline game"}>
           <p className="muted" style={{ margin: "0 0 20px", fontWeight: 600, lineHeight: 1.45 }}>
-            {ctl.mode === "online" ? "A bot will play for you. You can rejoin from the main menu." : "Your progress in this game will be lost."}
+            {online ? "A bot will play for you. You can rejoin from the main menu." : "Your progress in this game will be lost."}
           </p>
           <div className="row" style={{ justifyContent: "flex-end" }}>
             <button className="btn" onClick={() => setConfirmLeave(false)}>
@@ -649,7 +677,21 @@ const EMOTE_SHOW_MS = 3500;
 
 /* ---------------------------------------------------------------- callout */
 
-function Callout({ view, meId, pick, hints, mineCount }: { view: PublicView; meId: string; pick: number; hints: boolean; mineCount: number }) {
+function Callout({
+  view,
+  meId,
+  spectator,
+  pick,
+  hints,
+  mineCount,
+}: {
+  view: PublicView;
+  meId: string;
+  spectator?: boolean;
+  pick: number;
+  hints: boolean;
+  mineCount: number;
+}) {
   const judge = view.players.find((p) => p.id === view.czarId);
   const me = view.players.find((p) => p.id === meId);
   const isJudge = view.czarId === meId;
@@ -669,7 +711,10 @@ function Callout({ view, meId, pick, hints, mineCount }: { view: PublicView; meI
     const played = view.players.filter((p) => p.submitted).length;
     const total = view.players.filter((p) => !p.waiting).length - 1;
     const second = !!view.doubles?.includes(meId) && !me?.submitted;
-    if (isJudge) {
+    if (spectator) {
+      big = played >= total && total > 0 ? "All in" : "Everyone's answering";
+      small = `${played}/${total} played`;
+    } else if (isJudge) {
       big = "You're the judge";
       tone = "mustard";
       small = `${played}/${total} played`;
@@ -764,6 +809,7 @@ function PileTags({
   view,
   meId,
   mySubmitted,
+  readOnly,
   picker,
   setPicker,
   onReact,
@@ -773,6 +819,8 @@ function PileTags({
   view: PublicView;
   meId: string;
   mySubmitted: ResponseCard[];
+  /** watching: the names and counts, no buttons */
+  readOnly?: boolean;
   /** the play whose emoji picker is open (the keyboard's R and the controller's LB open it too) */
   picker: number | null;
   setPicker: (i: number | null) => void;
@@ -812,7 +860,7 @@ function PileTags({
         const pid = sub.playerId;
         if (!canReact && !pid) return null;
         const p = pid ? view.players.find((x) => x.id === pid) : undefined;
-        const mine = pid ? pid === meId : sub.cards.length > 0 && sub.cards.every((c) => mySubmitted.some((m) => m.id === c.id));
+        const mine = readOnly || (pid ? pid === meId : sub.cards.length > 0 && sub.cards.every((c) => mySubmitted.some((m) => m.id === c.id)));
         const won = view.winningIndex === t.index;
         const myReaction = Object.keys(sub.reactions ?? {}).find((e) => sub.reactions[e].includes(meId)) ?? null;
         const faved = myFavourite === t.index;
@@ -897,7 +945,7 @@ function PileTags({
                 )}
               </div>
             )}
-            {canReact && picker === t.index && (
+            {canReact && !readOnly && picker === t.index && (
               <div className="react-picker" data-pad-scope="">
                 {REACTIONS.map((e) => (
                   <button key={e} className={myReaction === e ? "on" : ""} onClick={() => (setPicker(null), onReact(t.index, e))}>
@@ -969,6 +1017,7 @@ function Reveal({ view, meId }: { view: PublicView; meId: string }) {
 
 function PauseMenu({
   online,
+  spectator,
   onAudience,
   onResume,
   onSettings,
@@ -976,6 +1025,7 @@ function PauseMenu({
   onLeave,
 }: {
   online: boolean;
+  spectator?: boolean;
   onAudience?: () => void;
   onResume: () => void;
   onSettings: () => void;
@@ -1008,15 +1058,15 @@ function PauseMenu({
                 marginTop: 6,
               }}
             >
-              Other players keep playing
+              {spectator ? "The bots keep playing" : "Other players keep playing"}
             </div>
           )}
         </div>
         {item("play", "Resume", onResume, "primary")}
         {item("gear", "Settings", onSettings)}
         {item("help", "How to play", onHelp)}
-        {onAudience && item("eye", "Copy audience link", onAudience)}
-        {item("door", "Quit to menu", onLeave, "dark")}
+        {onAudience && item("eye", spectator ? "Copy watch link" : "Copy audience link", onAudience)}
+        {item("door", spectator ? "Stop watching" : "Quit to menu", onLeave, "dark")}
       </div>
     </div>
   );
@@ -1024,11 +1074,23 @@ function PauseMenu({
 
 /* ---------------------------------------------------------------- results */
 
-function Results({ view, meId, onLeave, onWrite }: { view: PublicView; meId: string; onLeave: () => void; onWrite: () => void }) {
+function Results({
+  view,
+  meId,
+  spectator,
+  onLeave,
+  onWrite,
+}: {
+  view: PublicView;
+  meId: string;
+  spectator?: boolean;
+  onLeave: () => void;
+  onWrite: () => void;
+}) {
   const ranked = [...view.players].sort((a, b) => b.score - a.score);
   const winner = view.players.find((p) => p.id === view.gameWinnerId) ?? ranked[0];
   const isHost = view.hostId === meId;
-  const online = useGame((g) => g.ctl?.mode === "online");
+  const online = useGame((g) => g.ctl?.mode === "online") && !spectator;
   const people = view.players.filter((p) => !p.isBot && p.connected);
   const votes = view.rematch ?? [];
   const iVoted = votes.includes(meId);
@@ -1097,6 +1159,16 @@ function Results({ view, meId, onLeave, onWrite }: { view: PublicView; meId: str
               </div>
             ))}
           </div>
+          {spectator ? (
+            <div className="row" style={{ marginTop: 22 }}>
+              <button className="btn" onClick={onLeave}>
+                <Icon name="back" size={18} />
+                Stop watching
+              </button>
+              <div className="grow" />
+              {view.arena && <ArenaNext at={view.arenaNextAt ?? null} />}
+            </div>
+          ) : (
           <div className="row" style={{ marginTop: 22 }}>
             <button className="btn" onClick={onLeave}>
               <Icon name="back" size={18} />
@@ -1132,6 +1204,7 @@ function Results({ view, meId, onLeave, onWrite }: { view: PublicView; meId: str
               </span>
             )}
           </div>
+          )}
           {best.length > 0 && (
             <>
               <div className="eyebrow" style={{ margin: "22px 0 10px" }}>
@@ -1158,6 +1231,21 @@ function Results({ view, meId, onLeave, onWrite }: { view: PublicView; meId: str
         </div>
       </div>
     </div>
+  );
+}
+
+/** The bot arena between games: when the next one starts. */
+export function ArenaNext({ at }: { at: number | null }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(t);
+  }, []);
+  const left = at ? Math.max(0, Math.ceil((at - (now + serverOffset)) / 1000)) : 0;
+  return (
+    <span className="muted num arena-next" style={{ fontWeight: 750 }}>
+      {!at ? "The next game starts soon" : left > 0 ? `Next game in ${left}s` : "Dealing the next game…"}
+    </span>
   );
 }
 

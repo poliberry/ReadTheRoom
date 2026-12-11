@@ -14,11 +14,14 @@ var _cp_count: Label
 var _view: Dictionary
 var _me := ""
 var _actions_key := ""
+var _watching := false  ## a spectator (the bot arena): no rematch, no Card Points
+var _arena_next: Label  ## the arena: "Next game in 12s"
 
 
-func _init(v: Dictionary, me_id: String) -> void:
+func _init(v: Dictionary, me_id: String, watching := false) -> void:
 	_view = v
 	_me = me_id
+	_watching = watching
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(PauseMenu.backdrop())
@@ -133,6 +136,17 @@ var _rise := 0.0
 
 func _process(_d: float) -> void:
 	_layout()
+	if is_instance_valid(_arena_next):
+		_arena_next.text = arena_next_text(_view)
+
+
+## The bot arena between games: when the next one is dealt.
+static func arena_next_text(v: Dictionary) -> String:
+	var at: Variant = v.get("arenaNextAt")
+	if at == null:
+		return "The next game starts soon"
+	var left := ceili((float(at) - Api.server_now()) / 1000.0)
+	return ("Next game in %ds" % left) if left > 0 else "Dealing the next game…"
 
 
 ## Centred, as wide as the web's .modal.wide, and no taller than 88% of the window (the body scrolls).
@@ -223,12 +237,25 @@ func _fill_actions(v: Dictionary) -> void:
 	for p in v.get("players", []):
 		if p.id == _me:
 			points = int(p.get("cardPoints", 0))
-	var key := JSON.stringify([people.size(), votes, points, v.get("hostId")])
+	var key := JSON.stringify([people.size(), votes, points, v.get("hostId"), _watching])
 	if key == _actions_key:
 		return
 	_actions_key = key
 	for c in _actions.get_children():
 		c.queue_free()
+	if _watching:
+		var stop := UI.button("Stop watching", "card", "md", "back")
+		stop.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		stop.set_meta("sfx", "back")
+		stop.pressed.connect(func(): leave.emit())
+		stop.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_actions.add_child(stop)
+		_actions.add_child(UI.spacer())
+		if v.get("arena", false):
+			_arena_next = UI.label(arena_next_text(v), 14, 750, UI.MUTED)
+			_arena_next.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_actions.add_child(_arena_next)
+		return
 	var is_host: bool = v.get("hostId") == _me
 	var menu := UI.button("Main menu", "card", "md", "back")
 	menu.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT

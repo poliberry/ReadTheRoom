@@ -373,6 +373,8 @@ export interface PublicView {
   doubles: string[];
   /** A bots-only room (the bot arena): watchers keep its clock going. */
   arena?: boolean;
+  /** The bot arena after a game: when the next one is dealt (missing until it's set, and from older servers). */
+  arenaNextAt?: number | null;
 }
 
 export interface RoomInfo {

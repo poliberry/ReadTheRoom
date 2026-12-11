@@ -52,6 +52,7 @@ func _ready() -> void:
 	# the web's <UpdateNotice>: above the screens, under dialogs' toasts
 	add_child(UpdateNotice.new())
 	Nav.changed.connect(_route)
+	Nav.table_shown.connect(func(on: bool): _show_backdrop(not on))
 	Auth.changed.connect(_route)
 	Auth.changed.connect(_maybe_rejoin)
 	_maybe_rejoin.call_deferred()
@@ -141,21 +142,26 @@ func _route() -> void:
 	_fade_in(_screen, want != "game")
 	# the menus sit over the 3D backdrop; the game brings its own table (and lights)
 	var in_game := want == "game"
-	if in_game and _backdrop.is_inside_tree():
-		remove_child(_backdrop)
-	elif not in_game and not _backdrop.is_inside_tree():
-		add_child(_backdrop)
-		move_child(_backdrop, 0)
-	_bg.visible = not in_game
+	_show_backdrop(not in_game)
 	if not in_game:
 		# the web's App.tsx: "intermission" in the lobby, quiet in the menus (the game picks its own)
 		Sfx.set_mood("full")
 		Sfx.set_music("intermission" if want == "lobby" else "")
-	if not in_game:
-		_backdrop.camera.make_current()
 
 
 var _page_args := {}
+
+
+## The menus' 3D backdrop, or nothing behind the screen (the game's table brings its own).
+func _show_backdrop(on: bool) -> void:
+	if not on and _backdrop.is_inside_tree():
+		remove_child(_backdrop)
+	elif on and not _backdrop.is_inside_tree():
+		add_child(_backdrop)
+		move_child(_backdrop, 0)
+	_bg.visible = on
+	if on:
+		_backdrop.camera.make_current()
 
 
 func _page_args_changed() -> bool:

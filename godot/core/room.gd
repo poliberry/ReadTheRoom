@@ -23,6 +23,9 @@ var submitted: Array = []
 var connection := "polling"  # "live" (push connection up) | "polling" | "reconnecting" (server unreachable)
 ## The pause menu is open (the web's useUI paused). Only this player pauses: the game goes on.
 var paused := false
+## Watching a room we're not in (the bot arena): the watch screen hands us its view, with no hand
+## and nothing to press. in_room() stays false, so we neither poll nor tick it ourselves.
+var watching := false
 
 var _last_request := 0
 var _last_tick := 0
@@ -33,6 +36,31 @@ var _busy := false
 var _live: LiveQuery  ## the push connection for the room we're in
 var _pending_base := -1
 var _pending_predict := Callable()
+
+
+## The watch screen's newest view of the room it's showing at the game table.
+func watch_view(v: Dictionary, room_code: String, conn: String) -> void:
+	watching = true
+	code = room_code
+	var changed: bool = int(v.get("version", -1)) != int(view.get("version", -2)) or conn != connection
+	view = v
+	hand = []
+	submitted = []
+	connection = conn
+	if changed:
+		updated.emit()
+
+
+func stop_watching() -> void:
+	if not watching:
+		return
+	watching = false
+	code = ""
+	view = {}
+	hand = []
+	submitted = []
+	connection = "polling"
+	paused = false
 
 
 func in_room() -> bool:
@@ -336,6 +364,8 @@ func clear_room_music() -> bool:
 ## it runs again on every newer snapshot until ours is confirmed, so it must spot that). If the
 ## server refuses, the state from before comes back.
 func _optimistic(action: String, body: Variant, predict: Callable) -> bool:
+	if watching:
+		return false
 	if view.is_empty() or _pending_base >= 0:
 		return await run(action, body)
 	var before := {"view": view, "hand": hand, "submitted": submitted}

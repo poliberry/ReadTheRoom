@@ -14,6 +14,7 @@ const FAV_ON := Color("#e8476a")
 var table: Table3D
 var _view: Dictionary = {}
 var _me := ""
+var read_only := false  ## watching: the names and counts, no buttons
 var _mine: Array = []  ## my submitted cards (to spot my own pile before names are shown)
 var _wraps := {}  ## index -> the tag's column
 var _keys := {}  ## index -> the table keys of its cards
@@ -73,7 +74,7 @@ func update_view(v: Dictionary, me_id: String, my_submitted: Array) -> void:
 			if pl.id == pid:
 				p = pl
 		var cards: Array = sub.cards
-		var mine: bool = pid == me_id if pid != null else (cards.size() > 0 and cards.all(func(c): return my_submitted.any(func(m): return m.id == c.id)))
+		var mine: bool = read_only or (pid == me_id if pid != null else (cards.size() > 0 and cards.all(func(c): return my_submitted.any(func(m): return m.id == c.id))))
 		var won: bool = v.get("winningIndex") == i
 		var col := UI.vbox(6)
 		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
