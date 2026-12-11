@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { currentLook } from "./look";
+import { layoutCardText } from "./cardText";
 import { qualityDpr, useSettings } from "../lib/settings";
 
 // Card art is drawn on canvases (bundled Archivo font) so text wraps per card and stays crisp.
@@ -68,21 +69,6 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.arcTo(x, y + h, x, y, r);
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
-}
-
-function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
-  const words = text.split(/\s+/);
-  const lines: string[] = [];
-  let line = "";
-  for (const w of words) {
-    const test = line ? `${line} ${w}` : w;
-    if (ctx.measureText(test).width > maxWidth && line) {
-      lines.push(line);
-      line = w;
-    } else line = test;
-  }
-  if (line) lines.push(line);
-  return lines;
 }
 
 let grain: HTMLCanvasElement | null = null;
@@ -185,16 +171,11 @@ export function faceTexture(kind: CardKind, text: string, pick = 1, narrow = fal
   const footerSpace = style === "minimal" ? 90 : 190;
   const maxH = TEX_H - footerSpace;
   const centered = style === "centered";
-  let size = Math.round((narrow ? 44 : centered ? 58 : 50) * font.scale);
-  const minSize = Math.round(24 * font.scale);
+  // one size for every card: the words wrap, and whatever runs past the space is cut off with "…"
+  const size = Math.round((narrow ? 44 : centered ? 58 : 50) * font.scale);
   const lh = font.scale > 1.1 ? 1.08 : 1.18;
-  let lines: string[] = [];
-  for (; size >= minSize; size -= 2) {
-    ctx.font = `${font.weight} ${size}px ${font.family}`;
-    lines = wrap(ctx, display, maxW);
-    const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
-    if (lines.length * size * lh <= maxH && widest <= maxW + 2) break;
-  }
+  ctx.font = `${font.weight} ${size}px ${font.family}`;
+  const lines = layoutCardText(display, (s) => ctx.measureText(s).width, maxW, Math.floor(maxH / (size * lh)));
   ctx.fillStyle = colors.fg;
   ctx.textBaseline = "top";
   if (centered && !narrow) {

@@ -322,34 +322,27 @@ func _refresh_text(narrow := false) -> void:
 	var t := _text
 	if kind == "prompt":
 		t = t.replace("_", "\u2009__________")
-	_label.text = t
-	# like the web version: start big and shrink until the text fits above the footer.
-	# In a fanned hand only the left part of a card shows, so wrap narrower there.
+	# as on the web: one size for every card; the words wrap, and whatever runs past the space
+	# above the footer is cut off with "…". In a fanned hand only the left part of a card
+	# shows, so wrap narrower there.
 	var pad := 62.0 if _style == "framed" else PAD
 	var centered := _style == "centered" and not narrow
 	var scale := float(Look.card_font().scale)
 	var max_w := 500 * 0.58 - pad if narrow else 500 - pad * 2
 	var max_h := 700 - (90.0 if _style == "minimal" else FOOTER_SPACE)
 	var size := roundi((44 if narrow else (58 if centered else 50)) * scale)
-	var min_size := roundi(24 * scale)
+	var lh := 1.08 if scale > 1.1 else 1.18
 	var f: Font = _label.font
-	# the longest word must fit on a line too: the web shrinks rather than split a word
-	var words := RegEx.create_from_string("\\s+").sub(t.replace("\u2009", " "), " ", true).split(" ", false)
-	# measured at the size the label really draws at: a raster font's hinting doesn't scale
-	# evenly, so a word that fits at 1x can spill (and break off its full stop) at 2x
-	var wrap_w := max_w * TEXT_SCALE
-	while size > min_size:
-		var px := size * TEXT_SCALE
-		var dim := f.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, wrap_w, px)
-		var widest := 0.0
-		for w in words:
-			widest = maxf(widest, f.get_string_size(w, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x)
-		if dim.y / TEXT_SCALE * 1.08 <= max_h and widest <= wrap_w - 4:
-			break
-		size -= 2
-	_label.font_size = size * TEXT_SCALE
-	_label.width = wrap_w
-	_label.line_spacing = size * TEXT_SCALE * (0.0 if scale > 1.1 else 0.1)
+	# laid out at the size the label really draws at: a raster font's hinting doesn't scale
+	# evenly, so a line that fits at 1x can spill at 2x
+	var px := size * TEXT_SCALE
+	var lines := CardText.layout(t, f, px, max_w * TEXT_SCALE, floori(max_h / (size * lh)))
+	_label.text = "\n".join(lines)
+	_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_label.font_size = px
+	_label.width = max_w * TEXT_SCALE
+	# the web's line height (size x 1.18, or 1.08 for big fonts)
+	_label.line_spacing = px * lh - f.get_height(px)
 	if centered:
 		# in the middle of the space above the footer
 		_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
