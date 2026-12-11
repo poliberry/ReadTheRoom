@@ -9,40 +9,7 @@ import { errorMessage, useUI } from "../lib/ui";
 import { useUpdates } from "../lib/updater";
 import { BackdropSlot } from "../ui/Backdrop";
 import { Avatar, Modal, Seg, Wordmark } from "../ui/common";
-import { Icon, type IconName } from "../ui/icons";
-
-function MenuButton({
-  icon,
-  label,
-  desc,
-  onClick,
-  primary,
-  disabled,
-  locked,
-}: {
-  icon: IconName;
-  label: string;
-  desc: string;
-  onClick: () => void;
-  primary?: boolean;
-  disabled?: boolean;
-  locked?: boolean;
-}) {
-  return (
-    <button className={`btn menu-btn ${primary ? "primary" : ""}`} disabled={disabled} onClick={onClick}>
-      <span className="ico">
-        <Icon name={icon} size={26} />
-      </span>
-      <span>
-        <span className="label">{label}</span>
-        <span className="desc" style={{ display: "block" }}>
-          {desc}
-        </span>
-      </span>
-      <span className="chev">{locked ? <Icon name="lock" /> : <Icon name="chevron" />}</span>
-    </button>
-  );
-}
+import { Icon } from "../ui/icons";
 
 export function TopRight() {
   const ui = useUI();
@@ -100,6 +67,11 @@ export function Home() {
 
   const needOnline = () => ui.showToast("Sign in to play online.");
 
+  const join = () => (online ? setModal("join") : needOnline());
+  const create = () => (online ? setModal("create") : needOnline());
+  const quick = () => (online ? guard(async () => enter(await api.quickMatch())) : needOnline());
+  const arena = () => guard(async () => useUI.setState({ watchCode: (await api.arena()).code }));
+
   return (
     <div className="screen">
       <BackdropSlot />
@@ -107,46 +79,90 @@ export function Home() {
         <div className="grow" />
         <TopRight />
       </div>
-      <div className="menu">
-        <div className="col" style={{ gap: 26 }}>
-          <Wordmark size={112} />
-          <div className="col stagger" style={{ gap: 12, width: 420 }}>
-            {online && auth.me?.roomId && (
-              <MenuButton icon="refresh" label="Rejoin game" desc="Get back to your game" primary disabled={busy} onClick={() => guard(async () => enter(await api.joinRoomById(auth.me!.roomId!)))} />
-            )}
-            <MenuButton icon="bot" label="Play vs bots" desc="Offline" primary={!auth.me?.roomId} disabled={busy} onClick={playBots} />
-            <MenuButton icon="bolt" label="Quick match" desc="Join a public game" locked={!online} disabled={busy} onClick={() => (online ? guard(async () => enter(await api.quickMatch())) : needOnline())} />
-            <MenuButton icon="door" label="Create room" desc="Play with friends" locked={!online} disabled={busy} onClick={() => (online ? (setModal("create")) : needOnline())} />
-            <MenuButton icon="hash" label="Join with code" desc="Enter a room code" locked={!online} disabled={busy} onClick={() => (online ? (setModal("join")) : needOnline())} />
+      <div className="home">
+        <Wordmark size={76} inline />
+        {online && auth.me?.roomId && (
+          <button className="btn primary rejoin" disabled={busy} onClick={() => guard(async () => enter(await api.joinRoomById(auth.me!.roomId!)))}>
+            <Icon name="refresh" size={20} />
+            Rejoin your game
+            <Icon name="chevron" size={18} />
+          </button>
+        )}
+        {/* one tile for each way to play, each with a look at it */}
+        <div className="bento stagger">
+          <div className="tile classic">
+            <img src={`${import.meta.env.BASE_URL}modes/classic.webp`} alt="" draggable={false} />
+            <div className="tile-body">
+              <span className="tag accent">The original</span>
+              <h2>Read The Room</h2>
+              <p>Play your funniest card. The judge crowns a winner. Online with friends or anyone.</p>
+              <div className="tile-actions">
+                <button className="btn primary" disabled={busy} onClick={quick} title="Join a public game">
+                  {online ? <Icon name="bolt" size={18} /> : <Icon name="lock" size={16} />}
+                  Quick match
+                </button>
+                <button className="btn" disabled={busy} onClick={create} title="Play with friends">
+                  {online ? <Icon name="door" size={18} /> : <Icon name="lock" size={16} />}
+                  Create room
+                </button>
+                <button className="btn" disabled={busy} onClick={join} title="Enter a room code">
+                  {online ? <Icon name="hash" size={18} /> : <Icon name="lock" size={16} />}
+                  Join with code
+                </button>
+              </div>
+            </div>
           </div>
-          <div className="row" style={{ gap: 18, paddingLeft: 4 }}>
-            <button className="link" style={{ color: "var(--paper)" }} onClick={() => (online ? ui.go("rooms") : needOnline())}>
-              Browse open rooms
+          <button className="tile bots" disabled={busy} onClick={playBots}>
+            <img src={`${import.meta.env.BASE_URL}modes/bots.webp`} alt="" draggable={false} />
+            <div className="tile-body">
+              <span className="tag">Offline</span>
+              <h2>Play vs bots</h2>
+              <p>You and three bots, no account needed.</p>
+            </div>
+            <Icon name="chevron" size={20} className="tile-go" />
+          </button>
+          <button className="tile arena" disabled={busy} onClick={arena} title="Watch a game where only bots play">
+            <img src={`${import.meta.env.BASE_URL}modes/arena.webp`} alt="" draggable={false} />
+            <div className="tile-body">
+              <span className="tag teal">
+                <Icon name="eye" size={12} /> Watch
+              </span>
+              <h2>Bot arena</h2>
+              <p>Six bots play and roast each other. Pull up a chair.</p>
+            </div>
+            <Icon name="chevron" size={20} className="tile-go" />
+          </button>
+          <button className="tile temperature soon" onClick={() => ui.showToast("Room Temperature is on its way. It's the next mode we're building.")}>
+            <img src={`${import.meta.env.BASE_URL}modes/temperature.webp`} alt="" draggable={false} />
+            <div className="tile-body">
+              <span className="row" style={{ gap: 6 }}>
+                <span className="tag mustard">New mode</span>
+                <span className="tag ghost">Coming soon</span>
+              </span>
+              <h2>Room Temperature</h2>
+              <p>Predict how the room will react, then react for real. Score for reading your friends, not for being funny.</p>
+            </div>
+            <span className="tile-preview">Preview</span>
+          </button>
+        </div>
+        <div className="row home-links">
+          <button className="link" onClick={() => (online ? ui.go("rooms") : needOnline())}>
+            Browse open rooms
+          </button>
+          <button className="link" onClick={() => ui.go("packs")}>
+            Card packs
+          </button>
+          <button className="link" onClick={() => ui.go("sounds")}>
+            Sound packs
+          </button>
+          <button className="link" onClick={() => ui.open("hall")}>
+            Hall of fame
+          </button>
+          {!online && (
+            <button className="link sign-in" onClick={() => auth.signOut()}>
+              Sign in
             </button>
-            <button className="link" style={{ color: "var(--paper)" }} onClick={() => ui.go("packs")}>
-              Card packs
-            </button>
-            <button className="link" style={{ color: "var(--paper)" }} onClick={() => ui.go("sounds")}>
-              Sound packs
-            </button>
-            <button className="link" style={{ color: "var(--paper)" }} onClick={() => ui.open("hall")}>
-              Hall of fame
-            </button>
-            <button
-              className="link"
-              style={{ color: "var(--paper)" }}
-              title="Watch a game where only bots play"
-              disabled={busy}
-              onClick={() => guard(async () => useUI.setState({ watchCode: (await api.arena()).code }))}
-            >
-              Bot arena
-            </button>
-            {!online && (
-              <button className="link" onClick={() => auth.signOut()}>
-                Sign in
-              </button>
-            )}
-          </div>
+          )}
         </div>
       </div>
       <div className="deck-info" style={{ zIndex: 1, background: "none", color: "rgba(243,237,226,0.4)" }}>

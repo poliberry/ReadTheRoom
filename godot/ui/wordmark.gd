@@ -1,9 +1,9 @@
 class_name Wordmark
 extends VBoxContainer
-## The "READ THE ROOM" logo: two big condensed lines with a red "THE" badge.
+## The "READ THE ROOM" logo: two big condensed lines with a red "THE" badge (one line if inline).
 
 
-func _init(size := 124) -> void:
+func _init(size := 124, inline := false) -> void:
 	add_theme_constant_override("separation", int(-size * 0.2))
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", int(size * 0.06))
@@ -35,7 +35,10 @@ func _init(size := 124) -> void:
 	fit.call()
 	top.add_child(holder)
 	add_child(top)
-	add_child(_word("ROOM", size))
+	if inline:
+		top.add_child(_word("ROOM", size))
+	else:
+		add_child(_word("ROOM", size))
 
 
 func _word(text: String, size: int) -> Label:

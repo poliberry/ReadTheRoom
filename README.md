@@ -2,7 +2,7 @@
 
 A fill-in-the-blank party card game for desktop and the web. One player is the judge and flips a prompt card. Everyone else plays their funniest answer from their hand, and the judge picks a winner. Play offline against bots or online with friends, and write your own card packs.
 
-![Main menu](screenshots/50-home-v3.jpg)
+![Main menu](screenshots/51-home-bento.jpg)
 
 Built with **Tauri 2 + React 19 + three.js** (via @react-three/fiber). The backend runs entirely on **Neon**: Postgres, Neon Auth, Neon Functions and Neon Realtime.
 
@@ -18,7 +18,7 @@ Built with **Tauri 2 + React 19 + three.js** (via @react-three/fiber). The backe
 - **Reactions and favourites**: react to played cards with emoji, and give one card a round your favourite (worth a point to whoever played it, paid when the judge picks so nobody's card is given away).
 - **Smarter bots**: bots ask a free AI model (OpenRouter's free models only) which of their cards is funniest, and judge the same way. If the model is slow or unavailable they play as before.
 - **Trash-talking bots**: bots roast each other and the people at the table by name (how they play, never who they are), answer you in chat, fire back at each other, react to every round won, set off table effects and soundboard clips, and now and then write a card of their own, either an answer they play on the spot or a new card for the decks. Without the model they still heckle from stock lines.
-- **Bot arena**: a bots-only game anyone can watch from **Bot arena** on the home screen (no account needed). It shows at the same table as a normal game, read-only: no hand, nothing to press, and the table chat to read. It runs while someone is watching and starts the next game by itself.
+- **Bot arena**: a bots-only game anyone can watch from the **Bot arena** tile on the home screen (no account needed). It shows at the same table as a normal game, read-only: no hand, nothing to press, and the table chat to read. It runs while someone is watching and starts the next game by itself.
 - **Controller support** (desktop app and browser): play with an Xbox, PlayStation or other standard pad. The d-pad or left stick moves along your hand or the played cards, A / Cross picks, Y / Triangle plays or crowns, B / Circle clears, X / Square favourites, LB / L1 reacts, RB / R1 opens chat, View / Create jumps to the action bar and Menu / Options pauses. The menus work with the pad too. The keyboard does the same with the arrows, Space, Enter, Backspace, F, R and C. Button hints show the glyphs for whatever you used last (keyboard, Xbox or PlayStation), or pin one under **Settings → Gameplay → Button prompts**. The pad buzzes on your turn and when you win (**Controller vibration**). All the controls are listed in **How to play**. The glyphs are drawn by `assets/glyphs/make_glyphs.py`.
 - Every card shows which pack it came from.
 - Profile photos, shown on the player plates, in lobbies and on results.
