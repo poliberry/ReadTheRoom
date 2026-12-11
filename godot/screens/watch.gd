@@ -3,7 +3,7 @@ extends Control
 ## seat, and vote for the answer you like. The audience's favourite earns its player a bonus Card
 ## Point. Reached from "Join with code" → Watch: Nav.go("watch", {"code": "ABCDE"}).
 ##
-## The web also listens on a live connection; this client polls, as the game does.
+## Updates come on the live connection when the server has one (LiveQuery), polls otherwise.
 
 const POLL_S := 2.5
 const BODY_MAX := 608  ## .watch-body: max-width 640 less its 16px padding each side
@@ -39,6 +39,8 @@ var _scores: HBoxContainer
 var _body: VBoxContainer
 var _scroll: ScrollContainer
 var _timer: Timer
+var _live: LiveQuery
+var _live_tag: Control  ## "Syncing", or "Live" with its green dot
 
 
 func _ready() -> void:
@@ -101,9 +103,24 @@ func _join() -> void:
 	_timer.autostart = true
 	_timer.timeout.connect(_poll)
 	add_child(_timer)
+	# live updates, when the server has them
+	_live = LiveQuery.new()
+	add_child(_live)
+	_live.changed.connect(func(row: Variant):
+		if row is Dictionary and row.get("view") is Dictionary:
+			_apply({"room": _snap.get("room", {}), "view": row.view}))
+	_live.status.connect(func(_s): _show_live())
+	var id := str(_cred.roomId)
+	_live.start(func() -> Variant:
+		var lr := await Api.request("POST", "/watch/%s/live" % id, {}, false, _headers())
+		if lr.ok and lr.data is Dictionary:
+			return lr.data.get("sealed")
+		return {})
 
 
 func _poll() -> void:
+	if _live and _live.is_live():
+		return
 	var r := await Api.request("GET", "/watch/" + str(_cred.roomId), null, false, _headers())
 	if not is_inside_tree():
 		return
@@ -219,7 +236,9 @@ func _build() -> void:
 	_head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	titles.add_child(_head)
 	row.add_child(titles)
-	row.add_child(_ghost_tag("Syncing"))
+	_live_tag = _ghost_tag("Syncing")
+	row.add_child(_live_tag)
+	_show_live()
 	top.add_child(row)
 	col.add_child(top)
 
@@ -472,16 +491,37 @@ func _answer(sub: Dictionary, i: int, won: bool, dim: bool, voted: bool, open: b
 	return card
 
 
+## .tag.ghost / .tag.ghost.live
+func _show_live() -> void:
+	if not is_instance_valid(_live_tag):
+		return
+	var live := _live != null and _live.is_live()
+	var row: HBoxContainer = _live_tag.get_child(0)
+	(row.get_child(-1) as Label).text = "LIVE" if live else "SYNCING"
+	row.get_child(0).visible = live
+
+
 func _ghost_tag(text: String) -> Control:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(UI.PAPER, 0.12), 6), 7, 3))
 	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var row := UI.hbox(6)
+	var dot := Panel.new()  # .tag.live::before
+	dot.custom_minimum_size = Vector2(6, 6)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var ds := UI.box(Color("#5bd17a"), 3)
+	ds.shadow_color = Color(91 / 255.0, 209 / 255.0, 122 / 255.0, 0.25)
+	ds.shadow_size = 3
+	dot.add_theme_stylebox_override("panel", ds)
+	dot.visible = false
+	row.add_child(dot)
 	var l := Label.new()
 	l.text = text.to_upper()
 	l.add_theme_font_override("font", UI.font(850, 100, 1))
 	l.add_theme_font_size_override("font_size", 10)
 	l.add_theme_color_override("font_color", UI.PAPER)
-	p.add_child(l)
+	row.add_child(l)
+	p.add_child(row)
 	return p
 
 

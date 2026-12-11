@@ -2,8 +2,9 @@ extends Node
 ## The online room this player is in: the latest snapshot from the server, and the actions they
 ## can take. Mirrors src/game/online.ts in the web version.
 ##
-## Updates arrive by polling. Bot moves and deadlines only advance when some client calls /tick,
-## so this also ticks when the server says a timer is due (and as a heartbeat).
+## Updates arrive on a live connection (Neon Realtime, see LiveQuery), with polling while it's
+## down. Bot moves and deadlines only advance when some client calls /tick, so this also ticks
+## when the server says a timer is due (and as a heartbeat).
 
 signal updated  ## view, hand or submitted changed
 signal left(reason: String)  ## the room ended for us; reason is "" when we chose to leave
@@ -19,7 +20,7 @@ var is_public := false
 var view: Dictionary = {}
 var hand: Array = []
 var submitted: Array = []
-var connection := "live"  # "live" | "reconnecting"
+var connection := "polling"  # "live" (push connection up) | "polling" | "reconnecting" (server unreachable)
 ## The pause menu is open (the web's useUI paused). Only this player pauses: the game goes on.
 var paused := false
 
@@ -29,6 +30,7 @@ var _busy := false
 ## While one of our own actions is in flight its result is already on screen (see _optimistic):
 ## a snapshot no newer than the one we acted on would briefly undo it, so it's ignored, and newer
 ## ones (someone else's move) get our move put back on top until the server confirms it.
+var _live: LiveQuery  ## the push connection for the room we're in
 var _pending_base := -1
 var _pending_predict := Callable()
 
@@ -112,10 +114,12 @@ func _enter(r: Api.Result) -> String:
 	is_public = bool(room.get("isPublic", false))
 	view = {}
 	_apply(r.data)
+	_start_live()
 	return ""
 
 
 func _reset() -> void:
+	_stop_live()
 	room_id = ""
 	_pending_base = -1
 	_pending_predict = Callable()
@@ -123,7 +127,7 @@ func _reset() -> void:
 	view = {}
 	hand = []
 	submitted = []
-	connection = "live"
+	connection = "polling"
 	paused = false
 
 
@@ -364,7 +368,7 @@ func _process(_delta: float) -> void:
 		_busy = true
 		await run("tick")
 		_busy = false
-	elif now - _last_request > POLL_MS:
+	elif now - _last_request > POLL_MS and not (_live and _live.is_live()):
 		_poll()
 
 
@@ -416,8 +420,46 @@ func _apply(snap: Dictionary) -> void:
 
 func _online() -> void:
 	if connection == "reconnecting":
-		connection = "live"
+		connection = "live" if _live and _live.is_live() else "polling"
 		updated.emit()
+
+
+# ---------------------------------------------------------------- the live connection
+
+
+func _start_live() -> void:
+	_stop_live()
+	var id := room_id
+	_live = LiveQuery.new()
+	add_child(_live)
+	_live.changed.connect(func(row: Variant):
+		if id != room_id:
+			return
+		if row == null:
+			_poll()  # not a member any more, or the room's gone: the server says which
+			return
+		_online()
+		_apply({"view": row.get("view", {}), "hand": row.get("cards") if row.get("cards") is Array else [], "submitted": row.get("submitted") if row.get("submitted") is Array else []}))
+	_live.status.connect(func(s: String):
+		if id != room_id or connection == "reconnecting":
+			return
+		var c := "live" if s == "live" else "polling"
+		if c != connection:
+			connection = c
+			updated.emit())
+	_live.start(func() -> Variant:
+		var r := await Api.post("/rooms/%s/live" % id)
+		if r.ok and r.data is Dictionary:
+			return r.data.get("sealed")  # null: this server has no realtime
+		return {}  # couldn't ask: try again shortly
+	)
+
+
+func _stop_live() -> void:
+	if _live:
+		_live.stop()
+		_live.queue_free()
+		_live = null
 
 
 func _kicked(message: String) -> void:

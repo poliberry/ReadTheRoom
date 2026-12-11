@@ -129,7 +129,8 @@ func _connection_tag() -> void:
 	for c in _conn.get_children():
 		c.queue_free()
 	var live := Room.connection == "live"
-	var bg := Color(UI.PAPER, 0.12) if live else UI.ACCENT
+	var reconnecting := Room.connection == "reconnecting"
+	var bg := UI.ACCENT if reconnecting else Color(UI.PAPER, 0.12)
 	_conn.add_theme_stylebox_override("panel", UI.pad(UI.box(bg, 6), 7, 3))
 	var row := UI.hbox(6)
 	if live:
@@ -139,7 +140,8 @@ func _connection_tag() -> void:
 		dot.add_theme_stylebox_override("panel", UI.box(Color("#5bd17a"), 3))
 		row.add_child(dot)
 	var l := Label.new()
-	l.text = "LIVE" if live else "RECONNECTING…"
+	# the web's Lobby: "Live" on the push connection, "Syncing" while polling
+	l.text = "LIVE" if live else ("RECONNECTING…" if reconnecting else "SYNCING")
 	l.add_theme_font_override("font", UI.font(850, 100, 1))
 	l.add_theme_font_size_override("font_size", 10)
 	l.add_theme_color_override("font_color", UI.PAPER)
