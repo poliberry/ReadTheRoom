@@ -83,13 +83,13 @@ func _seat(id: String, wrap: Control) -> void:
 	if id == _me or not table or not table.camera:
 		at = Vector2(18, vp.y * (1.0 - HAND_TOP) - 40 - s.y)  # above your hand, over the deck info
 	else:
-		# in front of their fan, like a name card on the table
+		# over the foot of their fan, out on the rail
 		var i := _seat_ids.find(id)
 		var world := TableLayout.seat_point(i, _seat_ids.size())
 		var pt := table.camera.unproject_position(world)
-		at = Vector2(pt.x - s.x / 2, pt.y + 2)
+		at = Vector2(pt.x - s.x / 2, pt.y - s.y * 0.4)
 		at.x = clampf(at.x, 12, vp.x - 12 - s.x)
-		at.y = clampf(at.y, 70, vp.y - 12 - s.y)
+		at.y = clampf(at.y, 64, vp.y - 12 - s.y)
 	wrap.position = at.round()
 	# a plate under the cards in play (judging, the prompt) steps back so the cards read
 	var panel: Control = wrap.get_node("Panel")
