@@ -44,7 +44,7 @@ func _ready() -> void:
 
 
 ## pick: the prompt's blanks. mine_count: how many cards I've played this round.
-func update_view(v: Dictionary, me_id: String, pick: int, hints: bool, mine_count: int) -> void:
+func update_view(v: Dictionary, me_id: String, pick: int, hints: bool, mine_count: int, watching := false) -> void:
 	var players: Array = v.get("players", [])
 	var judge := _find(players, v.get("czarId"))
 	var me := _find(players, me_id)
@@ -68,7 +68,10 @@ func update_view(v: Dictionary, me_id: String, pick: int, hints: bool, mine_coun
 		var played := players.filter(func(p): return p.get("submitted", false)).size()
 		var total := players.filter(func(p): return not p.get("waiting", false)).size() - 1
 		var second: bool = (v.get("doubles", []) as Array).has(me_id) and not me.get("submitted", false)
-		if is_judge:
+		if watching:
+			big = "All in" if played >= total and total > 0 else "Everyone's answering"
+			small = "%d/%d played" % [played, total]
+		elif is_judge:
 			big = "You're the judge"
 			tone = "mustard"
 			small = "%d/%d played" % [played, total]

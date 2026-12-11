@@ -41,7 +41,7 @@ static func backdrop() -> ColorRect:
 	return bg
 
 
-func _init(online := true, can_audience := true) -> void:
+func _init(online := true, can_audience := true, watching := false) -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var bg := backdrop()
@@ -62,7 +62,7 @@ func _init(online := true, can_audience := true) -> void:
 	title.add_theme_constant_override("line_spacing", -10)
 	head.add_child(title)
 	if online:
-		var sub := UI.label("Other players keep playing", 13, 700, UI.MUTED_2)
+		var sub := UI.label("The bots keep playing" if watching else "Other players keep playing", 13, 700, UI.MUTED_2)
 		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		head.add_child(sub)
 	col.add_child(UI.margin(head, 0, 0, 0, 10))
@@ -70,8 +70,8 @@ func _init(online := true, can_audience := true) -> void:
 	col.add_child(_item("gear", "Settings", settings))
 	col.add_child(_item("help", "How to play", help))
 	if can_audience:
-		col.add_child(_item("eye", "Copy audience link", audience))
-	col.add_child(_item("door", "Quit to menu", quit, "dark"))
+		col.add_child(_item("eye", "Copy watch link" if watching else "Copy audience link", audience))
+	col.add_child(_item("door", "Stop watching" if watching else "Quit to menu", quit, "dark"))
 	# .stagger: the pieces rise in one after another
 	if not Prefs.get_value("reduceMotion"):
 		var i := 0

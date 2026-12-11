@@ -55,7 +55,18 @@ export function ChatLog({ chat, players, meId, compact }: { chat: ChatMessage[];
 }
 
 /** Round chat button with an unread count; opens the room chat. */
-export function ChatDock({ view, meId, placement = "hud" }: { view: PublicView; meId: string; placement?: "hud" | "lobby" }) {
+export function ChatDock({
+  view,
+  meId,
+  placement = "hud",
+  readOnly,
+}: {
+  view: PublicView;
+  meId: string;
+  placement?: "hud" | "lobby";
+  /** watching: read the table's chat, no box to type in */
+  readOnly?: boolean;
+}) {
   const chat = view.chat ?? [];
   const [open, setOpen] = useState(false);
   const [seen, setSeen] = useState(() => chat.at(-1)?.seq ?? 0);
@@ -101,12 +112,13 @@ export function ChatDock({ view, meId, placement = "hud" }: { view: PublicView; 
       {open && (
         <div className="chat-panel paper">
           <div className="row" style={{ marginBottom: 8 }}>
-            <div className="eyebrow grow">Room chat</div>
+            <div className="eyebrow grow">{readOnly ? "Table chat" : "Room chat"}</div>
             <button className="icon-btn sm" title="Close" onClick={() => setOpen(false)}>
               <Icon name="close" size={14} />
             </button>
           </div>
           <ChatLog chat={chat} players={view.players} meId={meId} />
+          {!readOnly && (
           <form className="chat-input" onSubmit={send}>
             <input
               autoFocus
@@ -120,6 +132,7 @@ export function ChatDock({ view, meId, placement = "hud" }: { view: PublicView; 
               <Icon name="send" size={16} />
             </button>
           </form>
+          )}
         </div>
       )}
       {peek && !open && (

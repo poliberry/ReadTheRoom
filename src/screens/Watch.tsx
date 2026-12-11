@@ -11,6 +11,7 @@ import { Icon } from "../ui/icons";
 import { ChatLog, ShareButton } from "../ui/TableExtras";
 import { EffectsLayer } from "../ui/Effects";
 import { ConnDot } from "../ui/ConnDot";
+import { Game } from "./Game";
 
 type Cred = { roomId: string; token: string };
 const credKey = (code: string) => `rtr.watch.${code.toUpperCase()}`;
@@ -148,6 +149,9 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
       </div>
     );
 
+  // the bot arena: the table as the players see it, nothing to press
+  if (snap.view.arena) return <Game watch={{ view: snap.view, code: snap.room.code, live, onExit }} />;
+
   const v = snap.view;
   const judge = v.players.find((p) => p.id === v.czarId);
   const myVote = vote && vote.round === v.round ? vote.index : null;
@@ -241,7 +245,6 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
             )}
           </>
         )}
-        {v.phase === "gameOver" && v.arena && v.nextTimerAt && <ArenaNext at={v.nextTimerAt} />}
         {v.phase === "gameOver" && (
           <div className="col" style={{ gap: 8 }}>
             {(v.history ?? [])
@@ -267,15 +270,4 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
       </div>
     </div>
   );
-}
-
-/** The bot arena between games: when the next one starts. */
-function ArenaNext({ at }: { at: number }) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 500);
-    return () => window.clearInterval(t);
-  }, []);
-  const left = Math.max(0, Math.ceil((at - now) / 1000));
-  return <p className="watch-hint">{left > 0 ? `Next game in ${left}s` : "Dealing the next game…"}</p>;
 }

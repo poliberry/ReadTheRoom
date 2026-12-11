@@ -1471,7 +1471,7 @@ export function toPublicView(s: S): PublicView {
     audience: s.audienceCount ?? 0,
     history: s.history ?? [],
     doubles: Object.keys(s.doubles ?? {}),
-    ...(s.arena ? { arena: true } : {}),
+    ...(s.arena ? { arena: true, arenaNextAt: s.phase === "gameOver" ? (s.arenaRestartAt ?? null) : null } : {}),
   };
 }
 

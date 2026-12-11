@@ -5,8 +5,10 @@ extends Control
 ##
 ## Updates come on the live connection when the server has one (LiveQuery), polls otherwise.
 ## The bot arena (a bots-only room, view.arena) has no players to keep its clock going, so its
-## watchers ask the server for a tick whenever its next timer is due.
+## watchers ask the server for a tick whenever its next timer is due. It shows at the game table
+## (screens/game.gd), read-only: Room.watch_view hands that screen each new view.
 
+const GameScreen := preload("res://screens/game.gd")
 const POLL_S := 2.5
 const BODY_MAX := 608  ## .watch-body: max-width 640 less its 16px padding each side
 const BG_SHADER := """
@@ -46,6 +48,7 @@ var _live_tag: ConnDot  ## the connection, as a dot (green live, amber syncing)
 var _arena_next: Label  ## the arena between games: "Next game in 12s"
 var _tick_at := 0  ## when this watcher last asked the arena for a tick (msec)
 var _ticking := false
+var _game: Control  ## the arena at the game table
 
 
 func _ready() -> void:
@@ -71,6 +74,19 @@ func _ready() -> void:
 
 func _exit() -> void:
 	Nav.back()
+
+
+func _exit_tree() -> void:
+	if _game:
+		Room.stop_watching()
+		Nav.table_shown.emit(false)
+
+
+## Where the controller's menu focus goes (core/pad.gd): the table's, while the arena is on it.
+func pad_focus_root() -> Control:
+	if is_instance_valid(_game):
+		return _game.pad_focus_root()
+	return null
 
 
 # ---------------------------------------------------------------- server
@@ -141,7 +157,7 @@ func _process(_delta: float) -> void:
 		return
 	var v: Dictionary = _snap.view
 	var nt: Variant = v.get("nextTimerAt")
-	if is_instance_valid(_arena_next) and nt != null:
+	if is_instance_valid(_arena_next) and nt != null and not _game:
 		var left := ceili((float(nt) - Api.server_now()) / 1000.0)
 		_arena_next.text = ("Next game in %ds" % left) if left > 0 else "Dealing the next game…"
 	var now := Time.get_ticks_msec()
@@ -165,7 +181,24 @@ func _apply(s: Variant) -> void:
 	if not cur.is_empty() and int(cur.get("version", 0)) > int(s.view.get("version", 0)):
 		return  # stale
 	_snap = s
+	if s.view.get("arena", false):
+		_show_table()
+		return
 	_render()
+
+
+## The bot arena: the game table, as the players would see it, with nothing to press.
+func _show_table() -> void:
+	var room: Dictionary = _snap.get("room", {}) if _snap.get("room") is Dictionary else {}
+	Room.watch_view(_snap.view, str(room.get("code", code)), "live" if _live != null and _live.is_live() else "polling")
+	if _game:
+		return
+	_clear()
+	_bg.visible = false
+	_game = GameScreen.new()
+	add_child(_game)
+	_game.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	Nav.table_shown.emit(true)
 
 
 func _send_vote(index: int) -> void:
@@ -526,6 +559,8 @@ func _answer(sub: Dictionary, i: int, won: bool, dim: bool, voted: bool, open: b
 
 ## The connection dot: green once the live connection is up.
 func _show_live() -> void:
+	if _game:
+		_show_table()  # (the table's dot follows Room.connection)
 	if is_instance_valid(_live_tag):
 		_live_tag.state = "live" if _live != null and _live.is_live() else "polling"
 

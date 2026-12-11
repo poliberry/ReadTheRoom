@@ -6,6 +6,9 @@ extends Node
 ## the lobby or the table shows whatever page was open.
 
 signal changed
+## A page put the game table up (the bot arena on the watch page) or took it down: main.gd swaps
+## the menus' backdrop out for it, as for the game screen.
+signal table_shown(on: bool)
 
 ## Script for each page. A page whose file doesn't exist yet shows a "coming soon" placeholder.
 const PAGES := {

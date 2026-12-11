@@ -15,6 +15,7 @@ var _log: ChatLog
 var _field: LineEdit
 var _send: Button
 var _peek: Control
+var read_only := false  ## watching: read the table's chat, no box to type in
 
 
 func _init(where := "hud") -> void:
@@ -74,7 +75,8 @@ func _opened(now_open: bool) -> void:
 		_hide_peek()
 		_seen = _last_seq()
 		_log.show_chat(Room.view.get("chat", []), Room.view.get("players", []), Auth.my_id())
-		_field.grab_focus.call_deferred()
+		if not read_only:
+			_field.grab_focus.call_deferred()
 	_refresh()
 
 
@@ -88,7 +90,7 @@ func _build_pop() -> Control:
 	var col := UI.vbox(0)
 	panel.add_child(col)
 	var head := UI.hbox(8)
-	var title := UI.eyebrow("Room chat")
+	var title := UI.eyebrow("Table chat" if read_only else "Room chat")
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(title)
@@ -130,7 +132,10 @@ func _build_pop() -> Control:
 		_send.draw_texture_rect(UI.icon("send"), Rect2((_send.size - s) / 2 + Vector2(0, face), s), false, Color(UI.PAPER, 0.6 if _send.disabled else 1.0)))
 	_send.pressed.connect(_say)
 	row.add_child(_send)
-	col.add_child(UI.margin(row, 0, 6, 0, 0))
+	if read_only:
+		row.queue_free()
+	else:
+		col.add_child(UI.margin(row, 0, 6, 0, 0))
 	return panel
 
 
