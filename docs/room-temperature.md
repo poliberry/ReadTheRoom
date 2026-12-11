@@ -12,11 +12,12 @@ knowing how your friends will react.
 1. **Pitch (30 s).** The round's *spotlight* player (it rotates round the table, like the judge in
    Classic) gets three prompt cards and their hand, and builds one line: a prompt plus an answer, as
    no-filter as they dare. Nobody else sees it yet.
-2. **Predict (15 s).** Everyone, the spotlight included, privately predicts the room's reaction:
-   **Laugh**, **Groan**, **Gasp** or **Silence**. The table shows who has locked in, not what.
-3. **React (8 s).** The line is revealed on the table. Everyone taps their real reaction, live. Taps
-   pop over each player's plate as they land (the emote bubbles we already have), but the totals stay
-   hidden until the timer ends. You can change your tap until then.
+2. **Predict (15 s).** The line is revealed on the table. Everyone, the spotlight included,
+   privately predicts how the *rest of the room* will react: **Laugh**, **Groan**, **Gasp** or
+   **Silence**. The table shows who has locked in, not what. (Showing the line here, rather than at
+   the React, is what makes it a read of your friends and not a blind guess.)
+3. **React (8 s).** Everyone taps their real reaction. The table shows who has tapped, but what they
+   tapped and the totals stay hidden until the timer ends. You can change your tap until then.
 4. **Read (6 s).** The bars rise to the final split, predictions flip over on each plate, and points
    land. Then the next player takes the spotlight.
 
@@ -127,7 +128,13 @@ still giving viewers something to do.
 Milestones 1 and 2 can ship to production before any client shows the mode, since nothing reaches
 it until the clients do.
 
-## Open questions
+## Decisions
+
+The open questions below were settled with the plan's defaults: the spotlight builds the line,
+totals stay hidden during the React, a game needs at least 3 players (bots fill seats), and the game
+plays to 12 points.
+
+## Open questions (settled: see Decisions)
 
 - **Who builds the line?** This plan has the spotlight player pick a prompt and an answer. The
   alternative is dealing a ready-made prompt and answer pair, which is faster but takes away the

@@ -39,7 +39,12 @@ export interface PackSummary {
   updatedAt: string;
 }
 
-export type Phase = "lobby" | "choosing" | "submitting" | "judging" | "reveal" | "gameOver";
+/** Classic: choosing → submitting → judging → reveal. Room Temperature: pitch → predict → react → read. */
+export type Phase = "lobby" | "choosing" | "submitting" | "judging" | "reveal" | "gameOver" | TempPhase;
+export type TempPhase = "pitch" | "predict" | "react" | "read";
+
+/** The two ways to play online. Missing means classic (every room from before the mode existed). */
+export type GameMode = "classic" | "temperature";
 
 export interface Player {
   id: string;
@@ -67,6 +72,8 @@ export interface GameSettings {
   allowNsfw?: boolean; // public rooms: 18+ packs are off unless the host turns this on
   /** Private rooms: the music pack the host picked as the room's music. */
   music?: RoomMusic | null;
+  /** Which game this room plays, fixed when the room is made (missing = classic). */
+  mode?: GameMode;
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -298,6 +305,73 @@ export interface GameState {
   /** Reported player-written cards: lowercased text -> who reported it. */
   reports?: Record<string, string[]>;
   seq?: number; // counter for chat/emote ids
+  /** Room Temperature: this round's line, predictions and reactions (czarId is the spotlight). */
+  temp?: TempState;
+}
+
+// ---------------------------------------------------------------- Room Temperature
+
+/** How the room can react to a line. */
+export const TEMP_REACTIONS = ["laugh", "groan", "gasp", "silence"] as const;
+export type TempReaction = (typeof TEMP_REACTIONS)[number];
+export const TEMP_REACTION_LABELS: Record<TempReaction, string> = { laugh: "Laugh", groan: "Groan", gasp: "Gasp", silence: "Silence" };
+/** Room Temperature plays to more points than classic: a round can pay up to 6. */
+export const TEMP_POINTS_TO_WIN = 12;
+
+/** The spotlight's line: a prompt and the answer card(s) they put with it. */
+export interface TempLine {
+  prompt: PromptCard;
+  cards: ResponseCard[];
+}
+
+/** One player's round at the Read. */
+export interface TempResult {
+  id: string;
+  predicted: TempReaction | null;
+  reacted: TempReaction;
+  /** Points scored this round (doubled for the spotlight). */
+  points: number;
+  /** The whole rest of the room reacted as predicted. */
+  clean: boolean;
+}
+
+export interface TempState {
+  line: TempLine | null;
+  /** Secret until the Read: player id -> reaction. */
+  predictions: Record<string, TempReaction>;
+  reactions: Record<string, TempReaction>;
+  /** Audience taps: shown at the Read, never scored. */
+  crowd: Record<string, TempReaction>;
+  /** When each bot predicts or reacts this phase. */
+  botAt: Record<string, number>;
+  /** When the React timer ran out (taps arriving within the grace still count). */
+  reactEnd?: number;
+  /** Filled at the Read. */
+  counts?: Record<TempReaction, number>;
+  crowdCounts?: Record<TempReaction, number>;
+  results?: TempResult[];
+}
+
+/** What everyone may see of a Room Temperature round. */
+export interface TempView {
+  spotlightId: string | null;
+  /** Shown from Predict on. */
+  line: TempLine | null;
+  /** Who has locked in a prediction / tapped a reaction (not what). */
+  predicted: string[];
+  reacted: string[];
+  /** How many audience taps are in. */
+  crowdTaps: number;
+  /** At the Read and after. */
+  counts: Record<TempReaction, number> | null;
+  crowdCounts: Record<TempReaction, number> | null;
+  results: TempResult[] | null;
+}
+
+/** A player's own secret picks this round (only in their snapshot). */
+export interface TempMine {
+  predicted: TempReaction | null;
+  reacted: TempReaction | null;
 }
 
 export interface BotBrain {
@@ -310,7 +384,7 @@ export interface BotBrain {
 export interface CardPointAward {
   playerId: string;
   amount: number;
-  reason: "round" | "game" | "favourite" | "backed" | "time" | "crowd";
+  reason: "round" | "game" | "favourite" | "backed" | "time" | "crowd" | "read";
   seq: number; // increases with every award, so clients can tell repeats apart
 }
 
@@ -375,6 +449,8 @@ export interface PublicView {
   arena?: boolean;
   /** The bot arena after a game: when the next one is dealt (missing until it's set, and from older servers). */
   arenaNextAt?: number | null;
+  /** Room Temperature rooms only. */
+  temperature?: TempView;
 }
 
 export interface RoomInfo {
