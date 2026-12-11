@@ -1,5 +1,5 @@
 extends Node
-## The bot arena: opens it from the home screen's "Bot arena" link, then watches the bots play at the
+## The bot arena: opens it from the home screen's "Bot arena" tile, then watches the bots play at the
 ## game table, read-only. Checks there's nothing to press, the game moves on with only this watcher
 ## ticking it, the results offer only "Stop watching", and leaving lets go of the arena.
 ## Run: tools/run_local.sh res://tools/arena_test.gd /tmp/arena 300
@@ -12,9 +12,9 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(shots)
 	await _until(func(): return Auth.status != Auth.Status.LOADING, 15)
 	await _wait(1.5)
-	var link := _find_link(get_tree().root, "Bot arena")
+	var link := _find_tile(get_tree().root, "arena")
 	if link == null:
-		_fail("no Bot arena link on the home screen")
+		_fail("no Bot arena tile on the home screen")
 		_quit(1)
 		return
 	await shot("00-home")
@@ -153,11 +153,11 @@ func _screen() -> Node:
 	return null
 
 
-func _find_link(n: Node, text: String) -> LinkButton:
-	if n is LinkButton and n.text == text and n.is_visible_in_tree():
+func _find_tile(n: Node, mode: String) -> BaseButton:
+	if n is BaseButton and n.get_meta("mode", "") == mode and n.is_visible_in_tree():
 		return n
 	for c in n.get_children():
-		var f := _find_link(c, text)
+		var f := _find_tile(c, mode)
 		if f:
 			return f
 	return null

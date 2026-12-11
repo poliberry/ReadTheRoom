@@ -32,12 +32,12 @@ export function Avatar({ index, name, size = 40, bot, photo }: { index: number; 
   );
 }
 
-export function Wordmark({ size = 118 }: { size?: number }) {
+export function Wordmark({ size = 118, inline }: { size?: number; inline?: boolean }) {
   return (
-    <div className="wordmark display" style={{ fontSize: size }}>
+    <div className={`wordmark display ${inline ? "inline" : ""}`} style={{ fontSize: size }}>
       Read
       <span className="the">the</span>
-      <br />
+      {inline ? " " : <br />}
       Room
     </div>
   );
