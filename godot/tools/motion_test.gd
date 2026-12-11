@@ -12,6 +12,7 @@ var _errors := 0
 func _ready() -> void:
 	_shots = OS.get_environment("RTR_SHOTS")
 	DirAccess.make_dir_recursive_absolute(_shots)
+	var was: Variant = Prefs.get_value("reduceMotion")
 	Prefs.set_value("reduceMotion", OS.get_environment("RTR_CALM") == "1")
 	var main := get_parent()
 	for c in main.get_children():
@@ -48,6 +49,7 @@ func _ready() -> void:
 	await _film("play", 36)
 	await _check_settled(t, "play", 45)
 	print("MOTION done, errors=%d" % _errors)
+	Prefs.set_value("reduceMotion", was)  # (Prefs are saved: leave the player's setting as it was)
 	get_tree().quit()
 
 

@@ -9,6 +9,7 @@ const TEXTS := [
 	["response", "An unrestrained mood swing!!"],
 	["response", "\"Quotes\", (brackets) & 100% $5 #tag @you; 50/50 — ok… ¿¡"],
 	["response", "Supercalifragilistic expialidocious hyperventilating."],
+	["response", "A very long answer that keeps going well past the space on the card, on and on about nothing in particular, so the end has to be cut off rather than shrunk."],
 ]
 
 
@@ -19,6 +20,7 @@ func _ready() -> void:
 	for c in main.get_children():
 		if c != self and c is CanvasItem:
 			c.visible = false
+	var was: Variant = Prefs.get_value("cardFont")
 	var fonts: Array = OS.get_environment("RTR_FONTS").split(",", false) if OS.get_environment("RTR_FONTS") else Look.CARD_FONTS.keys()
 	for font_id in fonts:
 		Prefs.set_value("cardFont", font_id)
@@ -33,7 +35,7 @@ func _ready() -> void:
 		vp.add_child(root)
 		var cam := Camera3D.new()
 		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-		cam.size = 2.4
+		cam.size = 3.2
 		cam.position = Vector3(0, 0, 5)
 		root.add_child(cam)
 		var env := WorldEnvironment.new()
@@ -45,8 +47,8 @@ func _ready() -> void:
 			var card := Card3D.new(TEXTS[i][0])
 			root.add_child(card)
 			card.set_content(TEXTS[i][1], "base", 1, i == 3, 0)
-			var x := (i % 3 - 1) * 1.0
-			var y := 0.6 - (i / 3) * 1.2
+			var x := (i % 4 - 1.5) * 1.05
+			var y := 0.78 - (i / 4) * 1.5
 			var sc := float(OS.get_environment("RTR_CARD_SCALE")) if OS.get_environment("RTR_CARD_SCALE") else 1.0
 			card.place(Transform3D(Basis(), Vector3(x, y, 0) * sc), sc)
 			card.target = Transform3D(Basis(), Vector3(x, y, 0) * sc)
@@ -57,4 +59,5 @@ func _ready() -> void:
 		print("CARDTEXT ", font_id)
 		vpc.queue_free()
 		await get_tree().process_frame
+	Prefs.set_value("cardFont", was)
 	get_tree().quit()
