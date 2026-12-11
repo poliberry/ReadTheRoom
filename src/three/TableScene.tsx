@@ -3,7 +3,7 @@ import { AdaptiveDpr, useDpr, useShadows } from "./adaptiveDpr";
 import { Canvas, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { useSettings } from "../lib/settings";
-import { Card3D } from "./Card3D";
+import { Card3D, dealClock } from "./Card3D";
 import { backTexture, CARD_H, CARD_W, cardGeometry } from "./cardTextures";
 import { useLook, type Look, type TableTheme } from "./look";
 import { CAM_POS, CAMERA_FOV, computeLayout, PROMPT_DECK, RESPONSE_DECK, seatOrder, seatPoint, type LayoutInput } from "./layout";
@@ -183,19 +183,29 @@ const seatPt = new THREE.Vector3();
  * choices, then round the seats a card at a time, then the table. (All at once, they'd fly through
  * each other.) Returns when each newly dealt card starts, by key; a card keeps its time while it stays.
  */
-function useDeal(specs: CardSpecLite[]): Map<string, number> {
+function useDeal(specs: CardSpecLite[]): { starts: Map<string, number>; leads: Map<string, string> } {
   const reduce = useSettings((s) => s.reduceMotion);
   const starts = useRef(new Map<string, number>());
+  const leads = useRef(new Map<string, string>()); // a seat's packet rides behind its first card
   const known = useRef(new Set<string>());
   const fresh = specs.filter((s) => s.spawn && !s.spawnFromKey && !known.current.has(s.key));
   const keys = new Set(specs.map((s) => s.key));
   for (const k of starts.current.keys()) if (!keys.has(k)) starts.current.delete(k);
+  for (const [k, lead] of leads.current) if (!keys.has(k) || !keys.has(lead)) leads.current.delete(k);
   known.current = keys;
   if (fresh.length >= 2 && !reduce) {
-    const now = performance.now();
+    const now = dealClock.ms;
     for (const [key, ms] of dealSlots(fresh.map((f) => f.key))) starts.current.set(key, now + ms);
+    const first = new Map<string, string>();
+    for (const f of fresh) {
+      if (!f.key.startsWith("seat-")) continue;
+      const who = f.key.slice(0, f.key.lastIndexOf("-"));
+      const lead = first.get(who);
+      if (lead) leads.current.set(f.key, lead);
+      else first.set(who, f.key);
+    }
   }
-  return starts.current;
+  return { starts: starts.current, leads: leads.current };
 }
 type CardSpecLite = { key: string; spawn?: unknown; spawnFromKey?: string };
 
@@ -227,7 +237,7 @@ export function dealSlots(keys: string[]): [string, number][] {
     t += gap;
   }
   for (const who of [...seats.keys()].sort()) {
-    seats.get(who)!.forEach((k, m) => out.push([k, t + m * 10]));
+    for (const k of seats.get(who)!) out.push([k, t]); // together: they fly as one packet
     t += seatGap;
   }
   return out;
@@ -251,7 +261,7 @@ function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void; onSeat
   if (props.view.phase === "submitting")
     for (const p of props.view.players) if (p.id !== props.meId && p.submitted && !order.current.ids.includes(p.id)) order.current.ids.push(p.id);
   const specs = computeLayout({ ...props, aspect, hovered, submitOrder: order.current.ids });
-  const startAt = useDeal(specs);
+  const { starts: startAt, leads } = useDeal(specs);
 
   // where each seat shows on screen (for the name plates), and the cards held up to you
   const seatIds = seatOrder(props.view.players, props.meId).join(",");
@@ -334,6 +344,7 @@ function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void; onSeat
           key={spec.key}
           spec={spec}
           startAt={startAt.get(spec.key)}
+          leadKey={leads.get(spec.key)}
           hovered={hovered === spec.key || (!!hoveredGroup && spec.key.startsWith(hoveredGroup + "-"))}
           onHover={setHovered}
           onClick={(key) => {
