@@ -75,7 +75,7 @@ static func icon_first(b: Button) -> Button:
 ## .kbd: a little outlined key.
 static func kbd(text: String, color := UI.MUTED) -> PanelContainer:
 	var p := PanelContainer.new()
-	var sb := UI.pad(UI.box(Color(0, 0, 0, 0), 5, 2, Color(color, 0.7)), 6, 0)
+	var sb := UI.pad(UI.box(Color(0, 0, 0, 0), 5, 2, Color(color, 0.7)), 6, 2)  # clear of the 2px border
 	p.add_theme_stylebox_override("panel", sb)
 	var l := UI.label(text, 11, 800, Color(color, 0.7))
 	p.add_child(l)

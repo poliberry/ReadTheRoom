@@ -51,7 +51,7 @@ func _scatter() -> void:
 		var text: String = p.text if prompt else str(responses[int(rnd.call() * responses.size())])
 		var x := 3.2 + cos(ang) * rad * 1.2
 		var z := sin(ang) * rad * 0.8
-		var y := 0.02 + i * 0.004
+		var y := 0.02 + i * 0.014  # a card's thickness apart: overlapping cards lie on each other, not through
 		var yaw: float = (rnd.call() - 0.5) * 1.6
 		var card := Card3D.new("prompt" if prompt else "response")
 		add_child(card)

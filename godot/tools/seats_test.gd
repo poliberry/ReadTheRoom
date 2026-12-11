@@ -51,7 +51,7 @@ func _ready() -> void:
 	_check(Room.submitted.size() == 1 and Room.submitted[0].id == key, "double-click played the card")
 	var mine := "pile-%d-m0-0" % int(Room.view.get("round", 0))
 	if Room.phase() == "submitting":
-		_check(t._cards.has(mine) and bool(t._specs[mine].pose.face_up), "the played card is on the table, face up")
+		_check(t._cards.has(mine) and not bool(t._specs[mine].pose.face_up), "the played card is on the table, face down")
 	else:
 		print("SEATSTEST skip: everyone had played, so the round went straight to judging")
 	await _shot("3-played")

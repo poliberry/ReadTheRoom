@@ -91,6 +91,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	UI.toast_top = -1.0
+	UI.toast_max_width = 560.0
 	Room.paused = false
 	# leaving the table: back to the lobby's music, or quiet in the menus (the web's App.tsx)
 	Sfx.set_mood("full")
@@ -251,6 +253,9 @@ func _process(_delta: float) -> void:
 		_reveal.position = Vector2((get_viewport_rect().size.x - _reveal.size.x) / 2, base - _reveal.size.y)
 		base = _reveal.position.y - 12  # the banner sits over the reveal's answer
 	_callout.set_home_y(roundf(base - _callout.get_combined_minimum_size().y))
+	# toasts drop in at the top centre, clear of the hand, the banner, the answer and the cards
+	UI.toast_top = 14.0
+	UI.toast_max_width = 400.0
 
 
 ## The top of your hand as a share of the window's height (the layout's hand: lowered once you've

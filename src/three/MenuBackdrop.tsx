@@ -109,7 +109,7 @@ export function MenuBackdrop({ active = true }: { active?: boolean }) {
         pick: prompt ? p.pick : 1,
         x: 3.2 + Math.cos(ang) * rad * 1.2,
         z: Math.sin(ang) * rad * 0.8,
-        y: 0.02 + i * 0.004,
+        y: 0.02 + i * 0.014, // a card's thickness apart, so overlapping cards lie on each other rather than cut through
         yaw: (rnd() - 0.5) * 1.6,
       });
     }

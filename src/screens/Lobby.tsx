@@ -150,6 +150,7 @@ export function Lobby() {
             {view.audience > 0 && <span className="tag num">{view.audience}</span>}
           </button>
         )}
+        {online && <ChatDock view={view} meId={meId} placement="lobby" />}
         <div className="grow" />
         <TopRight />
       </div>
@@ -377,7 +378,7 @@ export function Lobby() {
         </div>
       </div>
       {writing && <WriteCardModal onClose={() => setWriting(false)} />}
-      {online && <ChatDock view={view} meId={meId} placement="lobby" />}
+
     </div>
   );
 }

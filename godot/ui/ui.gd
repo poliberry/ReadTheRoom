@@ -230,12 +230,19 @@ static func button(text: String, kind := "card", size := "md", icon_name := "") 
 		var iw: int = z[0] + 4
 		var gap := 10
 		var right := icon_name in ICONS_AFTER
+		var alone := text == ""  # an icon with no words: a square button, the icon in the middle
 		for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 			var sb: StyleBox = b.get_theme_stylebox(st)
-			if right:
+			if alone:
+				sb.content_margin_left = z[2]
+				sb.content_margin_right = z[2]
+			elif right:
 				sb.content_margin_right += iw + gap
 			else:
 				sb.content_margin_left += iw + gap
+		if alone:
+			# a Button with no text is only as tall as its padding: size it round the icon
+			b.custom_minimum_size = Vector2(iw + 2 * z[2], iw + 2 * z[2])
 		b.set_meta("icon_name", icon_name)
 		b.draw.connect(func():
 			var f: Font = b.get_theme_font("font")
@@ -252,6 +259,8 @@ static func button(text: String, kind := "card", size := "md", icon_name := "") 
 			elif b.alignment == HORIZONTAL_ALIGNMENT_RIGHT:
 				tx = area_r - tw
 			var ix := tx + tw + gap if right else tx - gap - iw
+			if alone:
+				ix = (b.size.x - iw) / 2.0
 			var cy := sb.content_margin_top + (b.size.y - sb.content_margin_top - sb.content_margin_bottom) / 2.0
 			var col: Color = c[1] if not b.disabled else Color(c[1], 0.6)
 			b.draw_texture_rect(tex, Rect2(ix, cy - iw / 2.0, iw, iw), false, col))
@@ -484,6 +493,13 @@ static func margin(child: Control, l: int, t: int, r: int, b: int) -> MarginCont
 
 
 ## A short message that slides in at the bottom of the screen and fades out.
+## Where toasts drop in: along the bottom (30 up), or, during a game, where the bottom holds your
+## hand, the banner and the reveal and the played cards fill the middle, at the top centre
+## between the buttons (toast_top set to how far down).
+static var toast_top := -1.0
+static var toast_max_width := 560.0  ## narrower at the top of a game, between the buttons
+
+
 static func toast(host: Control, text: String, _error := false) -> void:
 	# the web's .toast: ink, 12px corners, an accent bar on the left, a dark drop, slides up and fades
 	for old in host.get_children():
@@ -507,7 +523,7 @@ static func toast(host: Control, text: String, _error := false) -> void:
 	row.add_child(bar)
 	var l := label(text, 15, 700, CARD)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size.x = minf(l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 2, 520)
+	l.custom_minimum_size.x = minf(l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 2, toast_max_width - 40)
 	row.add_child(l)
 	p.add_child(row)
 	p.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -516,12 +532,13 @@ static func toast(host: Control, text: String, _error := false) -> void:
 		if e is InputEventMouseButton and e.pressed:
 			p.queue_free())
 	host.add_child(p)
-	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_KEEP_SIZE, 30)
+	var at_top := toast_top >= 0
+	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP if at_top else Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_KEEP_SIZE, int(toast_top if at_top else 30.0))
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	p.grow_vertical = Control.GROW_DIRECTION_END if at_top else Control.GROW_DIRECTION_BEGIN
 	Sfx.play("notify")
 	p.modulate.a = 0.0
-	var rise := 20.0
+	var rise := -20.0 if at_top else 20.0  # slides in from the edge it sits by
 	p.offset_top += rise
 	p.offset_bottom += rise
 	var tw := p.create_tween()

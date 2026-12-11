@@ -238,6 +238,7 @@ func _fill_actions(v: Dictionary) -> void:
 	# the web's <CardPointsButton>
 	var cp := CardPointsButton.new()
 	cp.pressed.connect(func(): write.emit())
+	cp.custom_minimum_size.y = menu.get_combined_minimum_size().y  # level with Main menu beside it
 	_actions.add_child(cp)
 	_actions.add_child(UI.spacer())
 	var voting := v.get("rematch") is Array and people.size() > 1

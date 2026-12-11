@@ -240,8 +240,8 @@ export function RoomMusicSetting({ isHost, isPublic }: { isHost: boolean; isPubl
 
   return (
     <div className="col" style={{ gap: 8, padding: "10px 0" }}>
-      <div className="row" style={{ gap: 12 }}>
-        <div className="grow">
+      <div className="row" style={{ gap: 8 }}>
+        <div className="grow" style={{ marginRight: 4 }}>
           <div style={{ fontWeight: 800 }}>Room music</div>
           <div className="muted" style={{ fontSize: 13, fontWeight: 600 }}>
             {isHost ? "Pick a music pack for this room" : "The host can pick a music pack"}
@@ -259,6 +259,16 @@ export function RoomMusicSetting({ isHost, isPublic }: { isHost: boolean; isPubl
         >
           <Icon name="music" size={11} /> {label}
         </span>
+        {isHost && (
+          <button type="button" className="btn sm" disabled={busy} onClick={() => setPicking((x) => !x)} aria-expanded={picking}>
+            Packs
+          </button>
+        )}
+        {isHost && music && (
+          <button type="button" className="btn sm" disabled={busy} onClick={clear}>
+            Clear
+          </button>
+        )}
       </div>
       {music && !on && (
         <div
@@ -274,18 +284,6 @@ export function RoomMusicSetting({ isHost, isPublic }: { isHost: boolean; isPubl
           <button className="btn sm" onClick={() => set({ roomMusic: true })}>
             Turn on
           </button>
-        </div>
-      )}
-      {isHost && (
-        <div className="row" style={{ gap: 8 }}>
-          <button type="button" className="btn sm" disabled={busy} onClick={() => setPicking((x) => !x)} aria-expanded={picking}>
-            Packs
-          </button>
-          {music && (
-            <button type="button" className="btn sm" disabled={busy} onClick={clear}>
-              Clear
-            </button>
-          )}
         </div>
       )}
       {isHost && picking && <MusicPackPicker current={music ? label : null} busy={busy} onPick={pickPack} />}

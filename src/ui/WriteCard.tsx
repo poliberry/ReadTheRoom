@@ -11,10 +11,10 @@ export function useMyCardPoints() {
 }
 
 /** Small "write a card" button showing your Card Points. */
-export function CardPointsButton({ onClick, dark }: { onClick: () => void; dark?: boolean }) {
+export function CardPointsButton({ onClick, dark, small = true }: { onClick: () => void; dark?: boolean; small?: boolean }) {
   const points = useMyCardPoints();
   return (
-    <button className={`btn sm cp-btn ${dark ? "dark" : ""}`} onClick={onClick} title="Write a custom card with Card Points">
+    <button className={`btn ${small ? "sm" : ""} cp-btn ${dark ? "dark" : ""}`} onClick={onClick} title="Write a custom card with Card Points">
       <Icon name="edit" size={16} />
       Write a card
       <span className="cp-count num">{points}</span>

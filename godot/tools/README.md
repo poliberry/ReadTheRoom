@@ -68,10 +68,33 @@ font, to check the words on the cards. `RTR_FONTS` picks fonts (comma-separated)
 
 `seats_test.gd` starts a full table (`RTR_BOTS` bots, default 7) and checks that every other
 player has a fan of cards at their seat, that hovering a hand card spreads its neighbours, and that
-double-clicking a card plays it onto the table face up after others have played:
+double-clicking a card plays it onto the table, face down like everyone else's, after others have played:
 
 ```bash
 tools/run_local.sh res://tools/seats_test.gd /tmp/rtr-seats 300
+```
+
+## Walkthrough
+
+`walkthrough.gd` visits every screen and modal (home, create and join, each settings tab, help,
+profile, hall of fame, the rooms, packs and sound packs pages), then plays a whole game against
+`RTR_BOTS` bots (default 3, first to 2) with the keyboard. It saves a screenshot of each screen and
+phase, films moving frames to `film/`, and checks every frame for cards that cut through the felt,
+the rail or each other, printing `WALK clash` lines and saving a `clip-*.png` of the first of each
+kind. `RTR_ONLY=screens` or `RTR_ONLY=game` runs just one half:
+
+```bash
+RTR_GODOT_ARGS="--fixed-fps 30" tools/run_local.sh res://tools/walkthrough.gd /tmp/rtr-walk 1500
+```
+
+## Fonts
+
+`font_size_test.gd` sets every bundled card font and the installed system fonts it finds in a label
+beside Archivo, and flags any that come out far taller or wider (a font drawing at twice the size),
+saving sheets of samples:
+
+```bash
+tools/run_local.sh res://tools/font_size_test.gd /tmp/rtr-fonts 300
 ```
 
 ## Environment variables
@@ -83,5 +106,6 @@ tools/run_local.sh res://tools/seats_test.gd /tmp/rtr-seats 300
 | `RTR_AUTOTEST` | A script to run after start-up (`res://tools/autotest.gd`) |
 | `RTR_SHOTS` | Where `autotest.gd` saves its screenshots |
 | `RTR_CALM` | `motion_test.gd`: `1` turns on Reduce motion |
-| `RTR_BOTS` | `seats_test.gd`: how many bots to seat (default 7) |
+| `RTR_BOTS` | `seats_test.gd`, `walkthrough.gd`: how many bots to seat (default 7, 3) |
+| `RTR_ONLY` | `walkthrough.gd`: `screens` or `game` |
 | `RTR_LIVE_RENEW_MS` | Renew live-query seals this often (default 40000; tests use less) |

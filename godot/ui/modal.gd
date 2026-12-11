@@ -13,6 +13,7 @@ var body: VBoxContainer  ## put the dialog's contents here
 var closable := true
 var _panel: PanelContainer
 var _scroll: ScrollContainer
+var _inner: MarginContainer  ## a little room inside the scroll area, so nothing at its edges is cut off
 var _wide := false
 
 
@@ -70,14 +71,21 @@ func _init(title := "", eyebrow := "", wide := false, can_close := true) -> void
 			close())
 	add_child(dim)
 
-	_panel = UI.paper(28)
+	# The paper's 28px padding is 22 outside the scroll area and 6 inside it: the scroll area clips,
+	# and a button's lift, a ring round a picked swatch or a focus outline reach past their box.
+	_panel = UI.paper(PAD - INSET)
 	add_child(_panel)
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_panel.add_child(_scroll)
+	_inner = MarginContainer.new()
+	for side in ["left", "top", "right", "bottom"]:
+		_inner.add_theme_constant_override("margin_" + side, INSET)
+	_inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_inner)
 	var col := UI.vbox(0)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scroll.add_child(col)
+	_inner.add_child(col)
 
 	if title != "" or can_close:
 		var head := UI.hbox(12)
@@ -129,12 +137,14 @@ func _layout() -> void:
 	_panel.size.x = w
 	# the scroll area takes the content's height, capped so the dialog fits on screen
 	var content_h: float = _scroll.get_child(0).get_combined_minimum_size().y
-	_scroll.custom_minimum_size.y = minf(content_h, max_h - 56)
+	_scroll.custom_minimum_size.y = minf(content_h, max_h - 2 * (PAD - INSET))
 	_panel.reset_size()
 	_panel.size.x = w
 	_centre()
 
 
+const PAD := 28  ## the paper's padding round the contents
+const INSET := 6  ## the part of it inside the scroll area
 var _deal_dy := 0.0  ## the deal-in's drop below the centre (animates to 0)
 
 
@@ -151,7 +161,11 @@ func _process(_d: float) -> void:
 	# keep fitting as the contents change (tabs, async loads)
 	var content_h: float = _scroll.get_child(0).get_combined_minimum_size().y
 	var vp := get_viewport_rect().size
-	var want := minf(content_h, minf(vp.y * 0.88, vp.y - 24) - 56)
+	var want := minf(content_h, minf(vp.y * 0.88, vp.y - 24) - 2 * (PAD - INSET))
+	# a gap between the contents and the scroll bar when there is one
+	var gutter := INSET + (10 if _scroll.get_v_scroll_bar().visible else 0)
+	if _inner.get_theme_constant("margin_right") != gutter:
+		_inner.add_theme_constant_override("margin_right", gutter)
 	if absf(_scroll.custom_minimum_size.y - want) > 0.5:
 		_layout()
 	_centre()
