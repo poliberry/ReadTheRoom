@@ -13,6 +13,8 @@ const PROMPT_DECK := Vector3(-3.3, 0.05, -0.6)
 const RESPONSE_DECK := Vector3(3.3, 0.05, -0.6)
 const PILE_CENTER := Vector3(0.9, 0.03, -0.2)
 const CAM_POS := Vector3(0, 7.4, 7.6)  ## where Table3D's camera sits
+const SEAT_R := 5.85  ## the others sit out on the rail, clear of the cards in play
+const SEAT_BAND := 0.25  ## the top of the window the seats use: cards held up to you stay below it
 const GOLD := Color("#e9b23a")
 const RED := Color("#e8472b")
 const NONE := Color(0, 0, 0, 0)
@@ -52,7 +54,7 @@ static func seats(players: Array, me_id: String) -> Array:
 
 ## Where seat i of k sits on the table (y = felt), at distance r from the middle. You sit at the
 ## near edge (your hand); the others spread over the far side, left to right.
-static func seat_point(i: int, k: int, r := 5.0) -> Vector3:
+static func seat_point(i: int, k: int, r := SEAT_R) -> Vector3:
 	var span := clampf(40.0 * (k - 1), 0.0, 150.0)
 	var deg := 90.0 + span / 2 - (span * i / float(k - 1) if k > 1 else 0.0)
 	var a := deg_to_rad(deg)
@@ -122,7 +124,8 @@ static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: 
 		var d := 7.0
 		var hw: float = hw_at.call(d)
 		var n := choices.size()
-		var scale := minf(1.5, (hw * 2 * 0.8) / (n * CARD_W * 1.18))
+		var scale := minf(1.3, (hw * 2 * 0.8) / (n * CARD_W * 1.18))
+		var cy := minf(0.55, hh_at.call(d) * (1 - 2 * SEAT_BAND) - CARD_H * scale / 2 - 0.18)  # below the seats
 		var gap := CARD_W * scale * 1.18
 		for i in n:
 			var p: Dictionary = choices[i]
@@ -132,7 +135,7 @@ static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: 
 				"key": "choice-%s" % p.id, "kind": "prompt",
 				"text": p.text if is_czar else "", "pick": int(p.get("pick", 1)),
 				"pack": _pack(view, p.get("packId")) if is_czar else "",
-				"pose": cam(Vector3(t * gap, 0.55 + (0.18 if picked else 0.0), -d + (0.3 if picked else 0.0)), Vector3(0, 0, -t * 0.03), is_czar, scale),
+				"pose": cam(Vector3(t * gap, cy + (0.18 if picked else 0.0), -d + (0.3 if picked else 0.0)), Vector3(0, 0, -t * 0.03), is_czar, scale),
 				"spawn": world_flat(PROMPT_DECK), "interactive": is_czar, "index": i,
 				"glow": GOLD if picked else NONE,
 			})
@@ -144,10 +147,10 @@ static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: 
 		var hw: float = hw_at.call(d)
 		var pose: Dictionary
 		if phase == "submitting":
-			pose = cam(Vector3(-minf(1.5, hw * 0.3), 0.35, -d), Vector3(0, 0.12, 0.02), true, 1.25)
+			pose = cam(Vector3(-minf(1.5, hw * 0.3), minf(0.35, hh * (1 - 2 * SEAT_BAND) - CARD_H * 1.25 / 2), -d), Vector3(0, 0.12, 0.02), true, 1.25)
 		else:
-			var s := 1.25
-			pose = cam(Vector3(-hw + CARD_W * s / 2 + 0.35, hh - CARD_H * s / 2 - 1.05, -d), Vector3(0, 0.18, 0.02), true, s)
+			var s := 1.15
+			pose = cam(Vector3(-hw + CARD_W * s / 2 + 0.35, hh * (1 - 2 * SEAT_BAND) - CARD_H * s / 2, -d), Vector3(0, 0.18, 0.02), true, s)
 		specs.append({
 			"key": "prompt-%s" % prompt.id, "kind": "prompt", "text": prompt.text, "pick": pick,
 			"pack": _pack(view, prompt.get("packId")), "pose": pose,
@@ -193,7 +196,7 @@ static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: 
 		var n := subs.size()
 		var left := -hw + 2.35
 		var right := hw - 0.25
-		var top := hh - 1.0
+		var top := hh * (1 - 2 * SEAT_BAND)  # below the seats
 		var bottom := -hh + 0.25
 		var STEP := 1.05
 		var group_w := func(s: float) -> float: return CARD_W * s * (1 + (pick - 1) * STEP)
