@@ -141,7 +141,6 @@ func _build_hud() -> void:
 	_callout.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_callout.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_hud.add_child(_callout)
-	_callout.set_home_y(16)
 
 	# .action-dock: right, just above your hand (placed each frame)
 	_dock = UI.vbox(8)
@@ -179,7 +178,7 @@ func _build_hud() -> void:
 	write.pressed.connect(_open_write_card)
 	_write_slot.add_child(write)
 
-	# .deck-info: bottom left
+	# .deck-info: the round and the target score, top right beside the timer
 	var info := PanelContainer.new()
 	info.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(10 / 255.0, 14 / 255.0, 20 / 255.0, 0.82), 8), 10, 5))
 	_deck_info = UI.label("", 11, 750, Color(UI.PAPER, 0.7))
@@ -232,17 +231,38 @@ func _process(_delta: float) -> void:
 	# the pause menu steps aside while settings or help are open over it
 	if _pause:
 		_pause.visible = Nav.modals().is_empty()
-	# the big button and the deck info sit just above your hand, clear of the cards
+	# the big button sits just above your hand, clear of the cards
 	var vp := get_viewport_rect().size
-	var hand_top := vp.y * (1.0 - Plates.HAND_TOP)
+	# the phase banner, the big button and your plate sit just above your hand, or at the bottom
+	# while it's put away
+	var line := _hand_line()
+	_plates.hand_line = line
+	var base := vp.y * (1.0 - line) - 14
 	_dock.size = _dock.get_combined_minimum_size()
-	_dock.position = Vector2(vp.x - 26 - _dock.size.x, hand_top - 10 - _dock.size.y).round()
-	_deck_info.get_parent().position = Vector2(18, hand_top - 8 - _deck_info.get_parent().size.y).round()
+	_dock.position = Vector2(vp.x - 26 - _dock.size.x, base - _dock.size.y).round()
+	var info := _deck_info.get_parent() as Control
+	info.size = info.get_combined_minimum_size()
+	var info_right := vp.x - 18 - (58 + 10 if _timer.visible else 0)
+	info.position = Vector2(info_right - info.size.x, 16 + 29 - info.size.y / 2).round()
 	# reveal: as wide as the web's min(720px, 64vw)
 	if _reveal.visible:
 		_reveal.set_width(minf(720.0, get_viewport_rect().size.x * 0.64))
 		_reveal.size.y = 0  # shrink back to the text after a longer answer
-		_reveal.position = Vector2((get_viewport_rect().size.x - _reveal.size.x) / 2, get_viewport_rect().size.y - 28 - _reveal.size.y)
+		_reveal.position = Vector2((get_viewport_rect().size.x - _reveal.size.x) / 2, base - _reveal.size.y)
+		base = _reveal.position.y - 12  # the banner sits over the reveal's answer
+	_callout.set_home_y(roundf(base - _callout.get_combined_minimum_size().y))
+
+
+## The top of your hand as a share of the window's height (the layout's hand: lowered once you've
+## played or while you're the judge, put away while judging and at the reveal).
+func _hand_line() -> float:
+	var phase := Room.phase()
+	var me := Room.me()
+	if (phase != "choosing" and phase != "submitting") or me.is_empty() or me.get("waiting", false) or Room.hand.is_empty():
+		return 0.0
+	if Room.is_judge() or me.get("submitted", false):
+		return 0.0825
+	return 0.21
 
 
 # ---------------------------------------------------------------- keyboard
@@ -474,7 +494,7 @@ func _render() -> void:
 	_reveal.update_view(v, me_id)
 	_effects.update_effects(v.get("effects", []) if v.get("effects") is Array else [], v.get("players", []))
 	var settings: Dictionary = v.get("settings", {})
-	_deck_info.text = "%d prompts    %d answers    First to %d    Round %d" % [int(v.get("promptsLeft", 0)), int(v.get("responsesLeft", 0)), int(settings.get("pointsToWin", 7)), int(v.get("round", 0))]
+	_deck_info.text = "Round %d    First to %d" % [int(v.get("round", 0)), int(settings.get("pointsToWin", 7))]
 	_render_top_left(v)
 	_render_dock()
 	_extras_slot.visible = phase != "gameOver"

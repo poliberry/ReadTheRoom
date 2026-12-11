@@ -5,7 +5,7 @@ extends Control
 ## pop a "+1", and emotes show in a bubble under the plate for a few seconds.
 
 var table: Table3D
-const HAND_TOP := 0.24  ## your hand covers about this much of the window's height, from the bottom
+var hand_line := 0.21  ## the top of your hand as a share of the window's height (set by the game screen)
 var _me := ""
 var _seat_ids := []
 
@@ -81,7 +81,7 @@ func _seat(id: String, wrap: Control) -> void:
 	wrap.size = s
 	var at: Vector2
 	if id == _me or not table or not table.camera:
-		at = Vector2(18, vp.y * (1.0 - HAND_TOP) - 40 - s.y)  # above your hand, over the deck info
+		at = Vector2(18, vp.y * (1.0 - hand_line) - 14 - s.y)  # just above your hand
 	else:
 		# over the foot of their fan, out on the rail
 		var i := _seat_ids.find(id)
@@ -258,7 +258,8 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 	var font := UI.font(800)
 	var name_w := font.get_string_size(nm.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 	var status_w := UI.font(700).get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + (16 if kind != "" else 0)
-	who.custom_minimum_size.x = clampf(maxf(name_w, status_w) + 1, 27, 60)
+	# a full table packs the seats closer: narrower plates
+	who.custom_minimum_size.x = clampf(maxf(name_w, status_w) + 1, 27, 48 if _seat_ids.size() >= 6 else 60)
 
 	# score
 	var pts: PanelContainer = row.get_node("Pts")

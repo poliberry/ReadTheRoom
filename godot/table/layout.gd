@@ -14,7 +14,7 @@ const RESPONSE_DECK := Vector3(3.3, 0.05, -0.6)
 const PILE_CENTER := Vector3(0.9, 0.03, -0.2)
 const CAM_POS := Vector3(0, 7.4, 7.6)  ## where Table3D's camera sits
 const SEAT_R := 5.85  ## the others sit out on the rail, clear of the cards in play
-const SEAT_BAND := 0.25  ## the top of the window the seats use: cards held up to you stay below it
+const SEAT_BAND := 0.3  ## the top of the window the seats use: cards held up to you stay below it
 const GOLD := Color("#e9b23a")
 const RED := Color("#e8472b")
 const NONE := Color(0, 0, 0, 0)
@@ -55,7 +55,7 @@ static func seats(players: Array, me_id: String) -> Array:
 ## Where seat i of k sits on the table (y = felt), at distance r from the middle. You sit at the
 ## near edge (your hand); the others spread over the far side, left to right.
 static func seat_point(i: int, k: int, r := SEAT_R) -> Vector3:
-	var span := clampf(40.0 * (k - 1), 0.0, 150.0)
+	var span := clampf(36.0 * (k - 1), 0.0, 110.0)  # wider, and the side seats drop down among the cards
 	var deg := 90.0 + span / 2 - (span * i / float(k - 1) if k > 1 else 0.0)
 	var a := deg_to_rad(deg)
 	return Vector3(cos(a) * r, 0.02, -sin(a) * r * 0.94 + 0.15)
@@ -197,7 +197,7 @@ static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: 
 		var left := -hw + 2.35
 		var right := hw - 0.25
 		var top := hh * (1 - 2 * SEAT_BAND)  # below the seats
-		var bottom := -hh + 0.25
+		var bottom := -hh + 0.6  # clear of the big button in the corner
 		var STEP := 1.05
 		var group_w := func(s: float) -> float: return CARD_W * s * (1 + (pick - 1) * STEP)
 		var best := {"rows": 1, "per_row": n, "scale": 0.5}
