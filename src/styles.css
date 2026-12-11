@@ -2147,11 +2147,6 @@ body.reduce-motion .nope span {
     font-size: 17px;
     padding: 12px 18px;
   }
-  .plates {
-    max-width: calc(100vw - 150px);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
   .plate {
     min-width: 0;
   }
@@ -3232,4 +3227,82 @@ body.reduce-motion .nope span {
 }
 .sb-pack:hover {
   background: rgba(22, 19, 15, 0.09);
+}
+
+/* ============================================================
+   v0.8.5: seats round the table, the action bar along the top
+   ============================================================ */
+/* the action bar sits in the top-left row, after the room code; pop-outs open below */
+.hud-top-left .side-dock {
+  position: static;
+  transform: none;
+  flex-direction: row;
+  align-items: center;
+  margin-left: 6px;
+}
+.hud-top-left .side-dock .dock-btn {
+  width: 42px;
+  height: 42px;
+}
+.hud-top-left .side-dock :is(.chat-panel, .emote-pop, .extras-pop, .chat-peek) {
+  left: 0;
+  top: calc(100% + 10px);
+  translate: 0 0;
+  max-height: calc(100vh - 90px);
+}
+/* the plates sit at each player's seat (placed by the table), yours by your hand */
+.plates {
+  inset: 0;
+  top: 0;
+  left: 0;
+  transform: none;
+  display: block;
+  z-index: 1;
+}
+.plate {
+  position: absolute;
+  transform: translateX(-50%);
+  min-width: 0;
+  max-width: 150px;
+  gap: 7px;
+  padding: 5px 9px 5px 5px;
+  transition:
+    opacity 0.25s,
+    border-color 0.2s,
+    background 0.2s;
+}
+.plate.judge {
+  transform: translate(-50%, 4px);
+}
+.plate.me {
+  left: 18px;
+  bottom: calc(24vh + 40px);
+  transform: none;
+}
+.plate.me.judge {
+  transform: translateY(4px);
+}
+.plate .pts {
+  min-width: 24px;
+  height: 24px;
+  font-size: 13px;
+}
+/* a plate under the cards held up to you steps back so the cards read */
+.plate.under {
+  opacity: 0.12;
+}
+.callout {
+  top: 16px;
+}
+/* the big button and the deck info sit just above your hand, clear of the cards */
+.action-dock {
+  bottom: calc(24vh + 10px);
+}
+.deck-info {
+  bottom: calc(24vh + 8px);
+}
+@media (max-width: 820px) {
+  .callout {
+    top: 70px;
+  }
 }

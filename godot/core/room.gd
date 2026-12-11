@@ -181,8 +181,47 @@ func judge(index: int) -> void:
 	await run("judge", {"index": index})
 
 
+## Lobby settings show at once (the web's optimistic updateSettings).
 func set_settings(patch: Dictionary) -> void:
-	await run("settings", patch)
+	await _optimistic("settings", patch, func(st: Dictionary) -> bool:
+		var s: Dictionary = st.view.get("settings", {})
+		var changed := false
+		for k in patch:
+			if k == "isPublic":
+				continue  # the room's listing, not a game rule: the server answers for it
+			if s.get(k) != patch[k]:
+				s[k] = patch[k]
+				changed = true
+		st.view.settings = s
+		return changed)
+
+
+## Share one of your packs with the room (it's ticked at once).
+func share_pack(p: Dictionary) -> void:
+	await _optimistic("share", {"packId": p.id}, func(st: Dictionary) -> bool:
+		var ids: Array = st.view.get("settings", {}).get("packIds", [])
+		if ids.has(p.id):
+			return false
+		ids.append(p.id)
+		var mine := me()
+		var shared: Array = st.view.get("sharedPacks", [])
+		shared.append({"id": p.id, "name": p.get("name", ""), "nsfw": p.get("nsfw", false),
+			"promptCount": p.get("promptCount", 0), "responseCount": p.get("responseCount", 0),
+			"isPublic": p.get("isPublic", false), "sharedBy": Auth.my_id(), "sharedByName": mine.get("name", "")})
+		st.view.sharedPacks = shared
+		return true)
+
+
+## Take a shared pack back out of the room.
+func unshare_pack(pack_id: String) -> void:
+	await _optimistic("unshare", {"packId": pack_id}, func(st: Dictionary) -> bool:
+		var s: Dictionary = st.view.get("settings", {})
+		var ids: Array = s.get("packIds", [])
+		if not ids.has(pack_id):
+			return false
+		s.packIds = ids.filter(func(x): return x != pack_id)
+		st.view.sharedPacks = (st.view.get("sharedPacks", []) as Array).filter(func(x): return x.id != pack_id)
+		return true)
 
 
 func chat(text: String) -> void:

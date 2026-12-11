@@ -5,7 +5,7 @@ import { serverOffset, watchLink } from "../lib/api";
 import { useSettings } from "../lib/settings";
 import { useAuth } from "../lib/auth";
 import { useUI } from "../lib/ui";
-import { TableScene, type PileTag } from "../three/TableScene";
+import { TableScene, type PileTag, type Seats } from "../three/TableScene";
 import { Avatar, Modal } from "../ui/common";
 import { Confetti } from "../ui/Confetti";
 import { Icon } from "../ui/icons";
@@ -159,6 +159,7 @@ export function Game() {
         onHandDoubleClick={(id) => settings.doubleClickPlay && pick === 1 && canPlay && playCards([id])}
         onJudgeClick={chooseSubmission}
         onJudgeDoubleClick={(i) => settings.doubleClickPlay && (canJudge || canChoose) && crown(i)}
+        renderSeats={(seats) => <Plates view={view} meId={meId} seats={seats} />}
         renderTags={(tags) => (
           <PileTags
             tags={tags}
@@ -199,8 +200,15 @@ export function Game() {
               <Icon name="eye" size={13} /> {view.audience}
             </span>
           )}
+          {/* the action bar: each button's pop-out opens below it */}
+          <div className="side-dock">
+            <ChatDock view={view} meId={meId} />
+            <EmoteButton />
+            {view.phase !== "gameOver" && <ExtrasButton />}
+            {view.phase !== "gameOver" && <WriteCardButton onClick={() => setWriting(true)} />}
+            <SoundboardButton />
+          </div>
         </div>
-        <Plates view={view} meId={meId} />
         <EffectsLayer effects={view.effects} players={view.players} />
         <div className="hud-top-right">
           <Timer deadline={view.deadline} phase={view.phase} />
@@ -222,19 +230,19 @@ export function Game() {
               </div>
             )}
             {canPlay && (
-              <button data-sfx="none" className="btn primary xl" disabled={selected.length !== pick || busy} onClick={() => playCards()}>
+              <button data-sfx="none" className="btn primary lg" disabled={selected.length !== pick || busy} onClick={() => playCards()}>
                 {pick > 1 ? `Play ${pick} cards` : "Play card"}
                 <Icon name="play" size={20} />
               </button>
             )}
             {canChoose && (
-              <button data-sfx="none" className="btn mustard xl" disabled={judgePick === null || busy} onClick={() => crown()}>
+              <button data-sfx="none" className="btn mustard lg" disabled={judgePick === null || busy} onClick={() => crown()}>
                 <Icon name="play" size={20} />
                 Use this prompt
               </button>
             )}
             {canJudge && (
-              <button data-sfx="none" className="btn mustard xl" disabled={judgePick === null || busy} onClick={() => crown()}>
+              <button data-sfx="none" className="btn mustard lg" disabled={judgePick === null || busy} onClick={() => crown()}>
                 <Icon name="crown" size={22} />
                 Crown winner
               </button>
@@ -249,13 +257,6 @@ export function Game() {
 
         {view.phase === "reveal" && view.winningIndex !== null && view.prompt && <Reveal view={view} meId={meId} />}
 
-        <div className="side-dock">
-          <ChatDock view={view} meId={meId} />
-          <EmoteButton />
-          {view.phase !== "gameOver" && <ExtrasButton />}
-          {view.phase !== "gameOver" && <WriteCardButton onClick={() => setWriting(true)} />}
-          <SoundboardButton />
-        </div>
 
         <div className="deck-info">
           <span>{view.promptsLeft} prompts</span>
@@ -308,7 +309,7 @@ export function Game() {
 
 /* ---------------------------------------------------------------- plates */
 
-function Plates({ view, meId }: { view: PublicView; meId: string }) {
+function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: Seats }) {
   // remember scores to show +1 pops
   const prevScores = useRef<Record<string, number>>({});
   const [pops, setPops] = useState<Record<string, number>>({});
@@ -352,6 +353,14 @@ function Plates({ view, meId }: { view: PublicView; meId: string }) {
   return (
     <div className="plates">
       {view.players.map((p) => {
+        // each plate sits at the player's seat, in front of their fan of cards; yours sits by your hand
+        const spot = seats.spots.find((x) => x.id === p.id);
+        const me = p.id === meId;
+        if (!me && !spot) return null;
+        const x = spot ? Math.min(Math.max(spot.x, 90), window.innerWidth - 90) : 0;
+        const y = spot ? Math.max(spot.y + 2, 70) : 0;
+        // a plate under the cards held up to you steps back so the cards read
+        const under = !me && seats.blockers.some(([bx, by, bw, bh]) => x + 70 > bx && x - 70 < bx + bw && y + 44 > by && y < by + bh);
         const judge = p.id === view.czarId && view.phase !== "gameOver";
         const won = (view.phase === "reveal" || view.phase === "gameOver") && view.roundWinnerId === p.id;
         let status: React.ReactNode = "";
@@ -381,14 +390,18 @@ function Plates({ view, meId }: { view: PublicView; meId: string }) {
         if (p.waiting && !judge) status = "Next round";
         const em = latest[p.id] && nowServer - latest[p.id].at < EMOTE_SHOW_MS ? latest[p.id] : null;
         return (
-          <div key={p.id} className={`plate ${p.id === meId ? "me" : ""} ${judge ? "judge" : ""} ${won ? "won" : ""} ${p.connected ? "" : "away"}`}>
+          <div
+            key={p.id}
+            className={`plate ${me ? "me" : ""} ${judge ? "judge" : ""} ${won ? "won" : ""} ${p.connected ? "" : "away"} ${under ? "under" : ""}`}
+            style={me ? undefined : { left: x, top: y }}
+          >
             {judge && (
               <span className="tag accent judge-tab">
                 <Icon name="crown" size={11} strokeWidth={2.6} />
                 Judge
               </span>
             )}
-            <Avatar index={p.avatar} name={p.name} photo={p.photo} size={34} bot={p.isBot} />
+            <Avatar index={p.avatar} name={p.name} photo={p.photo} size={28} bot={p.isBot} />
             <div className="who">
               <div className="nm">{p.id === meId ? "You" : p.name}</div>
               <div className={`st ${done ? "done" : ""}`}>{status}</div>

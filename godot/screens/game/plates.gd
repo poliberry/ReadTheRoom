@@ -1,7 +1,13 @@
-extends HBoxContainer
-## The web's <Plates> (src/screens/Game.tsx): a chip per player along the top of the table with
-## their avatar, name, what they're doing (judge / played / choosing…) and score. Scores that go
-## up pop a "+1", and emotes show in a bubble under the plate for a few seconds.
+extends Control
+## The web's <Plates> (src/screens/Game.tsx): a chip per player with their avatar, name, what
+## they're doing (judge / played / choosing…) and score. Each sits at the player's seat round the
+## table, by the fan of cards they hold; yours sits bottom left, by your hand. Scores that go up
+## pop a "+1", and emotes show in a bubble under the plate for a few seconds.
+
+var table: Table3D
+const HAND_TOP := 0.24  ## your hand covers about this much of the window's height, from the bottom
+var _me := ""
+var _seat_ids := []
 
 const EMOTE_SHOW_MS := 3500
 const EMOTE_LABELS := {"👋": "Hi!", "⏰": "Hurry up!", "😂": "Haha", "🔥": "Nice one", "🤔": "Hmm…", "😤": "Rigged!", "🫡": "Respect", "GG": "Good game"}
@@ -14,13 +20,14 @@ var _emote_shown := {}  ## player id -> key of the emote bubble showing
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 8)
-	alignment = BoxContainer.ALIGNMENT_CENTER
+	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 func update_view(v: Dictionary, me_id: String) -> void:
 	var players: Array = v.get("players", [])
+	_me = me_id
+	_seat_ids = TableLayout.seats(players, me_id)
 	var ids := players.map(func(p): return p.id)
 	for id in _plates.keys():
 		if not ids.has(id):
@@ -53,7 +60,6 @@ func update_view(v: Dictionary, me_id: String) -> void:
 			_plates[p.id] = plate
 			add_child(plate)
 			_rise(plate)
-		move_child(plate, i)
 		_fill(plate, p, v, me_id)
 	_update_emotes(v)
 
@@ -63,7 +69,32 @@ func _process(_d: float) -> void:
 	if not _emote_shown.is_empty():
 		_update_emotes(Room.view)
 	for id in _plates:
+		_seat(id, _plates[id])
 		_place_overlays(_plates[id])
+
+
+## Puts a plate at its seat: just past the far edge of the player's fan, kept clear of the
+## top bar and inside the window.
+func _seat(id: String, wrap: Control) -> void:
+	var vp := get_viewport_rect().size
+	var s := wrap.get_combined_minimum_size()
+	wrap.size = s
+	var at: Vector2
+	if id == _me or not table or not table.camera:
+		at = Vector2(18, vp.y * (1.0 - HAND_TOP) - 40 - s.y)  # above your hand, over the deck info
+	else:
+		# in front of their fan, like a name card on the table
+		var i := _seat_ids.find(id)
+		var world := TableLayout.seat_point(i, _seat_ids.size())
+		var pt := table.camera.unproject_position(world)
+		at = Vector2(pt.x - s.x / 2, pt.y + 2)
+		at.x = clampf(at.x, 12, vp.x - 12 - s.x)
+		at.y = clampf(at.y, 70, vp.y - 12 - s.y)
+	wrap.position = at.round()
+	# a plate under the cards in play (judging, the prompt) steps back so the cards read
+	var panel: Control = wrap.get_node("Panel")
+	var goal := 0.12 if id != _me and table and table.covers(Rect2(at, s).grow(-4)) else 1.0
+	panel.modulate.a = move_toward(panel.modulate.a, goal, get_process_delta_time() * 5.0)
 
 
 ## Puts the judge tab, ×2 tag and emote bubble around their plate. The overlay layer covers the
@@ -103,12 +134,12 @@ func _make_plate() -> Control:
 	panel.name = "Panel"
 	panel.mouse_filter = Control.MOUSE_FILTER_PASS
 	wrap.add_child(panel)
-	var row := UI.hbox(9)
+	var row := UI.hbox(7)
 	row.name = "Row"
 	panel.add_child(row)
 	var av_slot := Control.new()
 	av_slot.name = "Avatar"
-	av_slot.custom_minimum_size = Vector2(34, 34)
+	av_slot.custom_minimum_size = Vector2(28, 28)
 	av_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(av_slot)
 	var who := UI.vbox(0)
@@ -127,9 +158,9 @@ func _make_plate() -> Control:
 	row.add_child(who)
 	var pts := PanelContainer.new()
 	pts.name = "Pts"
-	pts.custom_minimum_size = Vector2(28, 28)
+	pts.custom_minimum_size = Vector2(24, 24)
 	pts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var pl := UI.label("0", 15, 900, UI.INK)
+	var pl := UI.label("0", 13, 900, UI.INK)
 	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	pts.add_child(pl)
@@ -160,8 +191,8 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 	if judge and won:
 		sb.border_color = UI.MUSTARD
 	# padding 7px 10px 7px 7px inside a 2px border (the border is drawn inside the margins here)
-	UI.pad(sb, 9, 9)
-	sb.content_margin_right = 12
+	UI.pad(sb, 7, 7)
+	sb.content_margin_right = 9
 	if judge:
 		sb.content_margin_bottom = 13  # the ink lift under the judge's plate sits below the content
 	panel.add_theme_stylebox_override("panel", sb)
@@ -177,7 +208,7 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 		av_slot.set_meta("key", av_key)
 		for c in av_slot.get_children():
 			c.queue_free()
-		av_slot.add_child(UI.avatar(p, 34))
+		av_slot.add_child(UI.avatar(p, 28))
 
 	# name + status
 	var who: VBoxContainer = row.get_node("Who")
@@ -227,7 +258,7 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 	var font := UI.font(800)
 	var name_w := font.get_string_size(nm.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 	var status_w := UI.font(700).get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + (16 if kind != "" else 0)
-	who.custom_minimum_size.x = clampf(maxf(name_w, status_w) + 1, 27, 67)
+	who.custom_minimum_size.x = clampf(maxf(name_w, status_w) + 1, 27, 60)
 
 	# score
 	var pts: PanelContainer = row.get_node("Pts")

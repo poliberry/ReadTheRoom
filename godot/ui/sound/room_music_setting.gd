@@ -69,9 +69,14 @@ func _build() -> void:
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.add_child(hint)
 	head.add_child(text)
+	# what's on, and (for the host) the buttons to change it, down the right-hand side
+	var side := UI.vbox(6)
+	side.alignment = BoxContainer.ALIGNMENT_BEGIN
+	side.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var tag := SoundUI.icon_tag("music", label, "mustard" if not music.is_empty() else "outline", 180)
-	tag.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	head.add_child(UI.margin(tag, 0, 4, 0, 0))
+	tag.size_flags_horizontal = Control.SIZE_SHRINK_END
+	side.add_child(tag)
+	head.add_child(side)
 	add_child(head)
 
 	if not music.is_empty() and not Prefs.get_value("roomMusic"):
@@ -89,6 +94,7 @@ func _build() -> void:
 
 	if host:
 		var form := UI.hbox(8)
+		form.alignment = BoxContainer.ALIGNMENT_END
 		var packs_b := SoundUI.sm_button("Packs")
 		packs_b.disabled = _busy
 		packs_b.pressed.connect(func():
@@ -103,7 +109,7 @@ func _build() -> void:
 			clear.disabled = _busy
 			clear.pressed.connect(clear_music)
 			form.add_child(clear)
-		add_child(form)
+		side.add_child(form)
 		if picking:
 			add_child(_picker("" if music.is_empty() else label))
 	if _err != "":

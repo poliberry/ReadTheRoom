@@ -2,7 +2,7 @@ class_name DockPop
 extends Control
 ## A DockButton with a pop-out beside it (the web's .pop-wrap): the base of ChatDock, EmoteButton
 ## and ExtrasButton. Subclasses build the pop-out in _build_pop(). In the game's side dock
-## ("hud") it opens to the right of the button, centred on it; in the lobby it opens above.
+## ("hud", the bar along the top) it opens below the button; in the lobby it opens above.
 ## The node itself is just the button's size, so it drops into a VBox slot.
 
 var button: DockButton
@@ -52,14 +52,14 @@ func _opened(_now_open: bool) -> void:
 	pass
 
 
-## Puts the pop-out beside the button (hud: left 56px, centred; lobby: above, right-aligned),
+## Puts the pop-out by the button (hud: below, left-aligned; lobby: above, right-aligned),
 ## kept inside the window.
 func _place() -> void:
 	if not is_instance_valid(_pop):
 		return
 	var s := _pop.size
 	var b := custom_minimum_size
-	var p := Vector2(b.x + 10, (b.y - s.y) / 2) if placement == "hud" else Vector2(b.x - s.x, -12 - s.y)
+	var p := Vector2(0, b.y + 10) if placement == "hud" else Vector2(b.x - s.x, -12 - s.y)
 	# stay 20px inside the window
 	var vp := get_viewport_rect().size
 	var g := global_position + p
@@ -75,7 +75,7 @@ func _rise(c: Control, dur := 0.18) -> void:
 		return
 	c.modulate.a = 0.0
 	var y := c.position.y
-	c.position.y = y + 14
+	c.position.y = y + (-10 if placement == "hud" else 14)  # out of the button
 	var tw := c.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(c, "modulate:a", 1.0, dur)
 	tw.tween_property(c, "position:y", y, dur)
