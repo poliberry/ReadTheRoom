@@ -7,7 +7,8 @@ import { waitUntil } from "@neon/functions";
 import type { BotPlan, BotWork } from "../../shared/bots";
 import { brainEnabled, think } from "./brain";
 import * as engine from "../../shared/engine";
-import type { GameSettings, GameState, PackData, PublicView, Purchase, ResponseCard, RoomInfo, Tally } from "../../shared/types";
+import * as temperature from "../../shared/temperature";
+import type { GameMode, GameSettings, GameState, PackData, PublicView, Purchase, ResponseCard, RoomInfo, Tally, TempMine, TempReaction } from "../../shared/types";
 import { createHash, randomBytes } from "node:crypto";
 import { loadPackData, pool, tx } from "./db";
 import { photoPath } from "./photos";
@@ -28,6 +29,17 @@ export interface Snapshot {
   view: PublicView;
   hand: ResponseCard[];
   submitted: ResponseCard[];
+  /** Room Temperature: your own secret prediction and tap this round. */
+  temp?: TempMine;
+}
+
+/** The mode a request asked for (anything else is classic). */
+export const modeOf = (m: unknown): GameMode => (m === "temperature" ? "temperature" : "classic");
+
+/** The private parts of a snapshot: your hand, what you played, and (Room Temperature) your picks. */
+function mine(s: GameState, userId: string) {
+  const temp = temperature.tempMine(s, userId);
+  return { hand: s.hands[userId] ?? [], submitted: engine.playedBy(s, userId), ...(temp ? { temp } : {}) };
 }
 
 function makeCode() {
@@ -303,7 +315,7 @@ const roomMeta = new WeakMap<GameState, { id: string; code: string; isPublic: bo
 export function snapshotOf(s: GameState, userId: string): Snapshot {
   const room = roomMeta.get(s);
   if (!room) throw new Error("snapshotOf: state was not loaded by mutate");
-  return { room, view: engine.toPublicView(s), hand: s.hands[userId] ?? [], submitted: engine.playedBy(s, userId) };
+  return { room, view: engine.toPublicView(s), ...mine(s, userId) };
 }
 
 export async function snapshot(roomId: string, userId: string): Promise<Snapshot> {
@@ -318,8 +330,7 @@ export async function snapshot(roomId: string, userId: string): Promise<Snapshot
   return {
     room: { id: r.id, code: r.code, isPublic: r.is_public },
     view: engine.toPublicView(s),
-    hand: s.hands[userId] ?? [],
-    submitted: engine.playedBy(s, userId),
+    ...mine(s, userId),
   };
 }
 
@@ -331,8 +342,10 @@ async function leaveAll(user: AuthUser, exceptRoomId?: string) {
 
 export async function createRoom(user: AuthUser, body: { isPublic?: boolean; settings?: Partial<GameSettings> }) {
   await leaveAll(user);
-  const settings = { ...body.settings };
-  const s = engine.createGame(user.id);
+  const { mode: asked, ...settings } = { ...body.settings };
+  const mode = modeOf(asked);
+  // the mode is fixed here, when the room is made (Room Temperature also plays to more points)
+  const s = engine.createGame(user.id, mode === "temperature" ? { mode } : {});
   asGameError(() => engine.updateSettings(s, user.id, settings));
   // validate packs are visible to this user
   let packs = await loadPackData(s.settings.packIds, user.id);
@@ -533,6 +546,13 @@ export const actions = {
     mutate(roomId, user.id, (s) => asGameError(() => engine.react(s, user.id, Number(index), emoji))),
   favourite: (roomId: string, user: AuthUser, index: number) =>
     mutate(roomId, user.id, (s) => asGameError(() => engine.favourite(s, user.id, Number(index)))),
+  // Room Temperature
+  pitch: (roomId: string, user: AuthUser, promptIndex: number, cardIds: string[]) =>
+    mutate(roomId, user.id, (s) => asGameError(() => temperature.pitch(s, user.id, Number(promptIndex), cardIds))),
+  predict: (roomId: string, user: AuthUser, reaction: string) =>
+    mutate(roomId, user.id, (s) => asGameError(() => temperature.predict(s, user.id, reaction as TempReaction))),
+  tap: (roomId: string, user: AuthUser, reaction: string) =>
+    mutate(roomId, user.id, (s) => asGameError(() => temperature.tempReact(s, user.id, reaction as TempReaction))),
   tick: (roomId: string, user: AuthUser) => mutate(roomId, user.id, () => {}),
   say: (roomId: string, user: AuthUser, text: string) => mutate(roomId, user.id, (s) => asGameError(() => engine.say(s, user.id, text))),
   emote: (roomId: string, user: AuthUser, e: string) => mutate(roomId, user.id, (s) => asGameError(() => engine.emote(s, user.id, e))),
@@ -579,6 +599,7 @@ export async function listPublicRooms(): Promise<RoomInfo[]> {
   const { rows } = await pool.query(
     `SELECT r.id, r.code, r.is_public, r.host_id, r.player_count, r.max_players, r.status, r.pack_names, r.nsfw,
             coalesce(p.name, 'Someone') AS host_name
+            , coalesce(r.state->'settings'->>'mode', 'classic') AS mode
      FROM rooms r LEFT JOIN profiles p ON p.user_id = r.host_id
      WHERE r.is_public AND r.updated_at > now() - interval '30 minutes' AND r.player_count < r.max_players
      ORDER BY (r.status = 'lobby') DESC, r.updated_at DESC LIMIT 50`,
@@ -594,17 +615,20 @@ export async function listPublicRooms(): Promise<RoomInfo[]> {
     status: r.status,
     packNames: r.pack_names,
     nsfw: r.nsfw,
+    mode: modeOf(r.mode),
   }));
 }
 
-export async function quickMatch(user: AuthUser) {
+/** Join an open public room of the mode asked for, or open one. You only ever land in the kind of game you picked. */
+export async function quickMatch(user: AuthUser, mode: GameMode = "classic") {
   const { rows } = await pool.query(
     `SELECT id FROM rooms WHERE is_public AND NOT nsfw AND status = 'lobby' AND player_count < max_players
-       AND updated_at > now() - interval '10 minutes'
+       AND updated_at > now() - interval '10 minutes' AND coalesce(state->'settings'->>'mode', 'classic') = $1
      ORDER BY player_count DESC, updated_at DESC LIMIT 1`,
+    [mode],
   );
   if (rows[0]) return joinRoom(user, rows[0].id);
-  return createRoom(user, { isPublic: true, settings: { packIds: ["base"] } });
+  return createRoom(user, { isPublic: true, settings: { packIds: ["base"], mode } });
 }
 
 export async function currentRoom(user: AuthUser): Promise<string | null> {
@@ -674,6 +698,10 @@ export async function audienceView(roomId: string): Promise<{ room: { id: string
 
 export const crowdVote = (roomId: string, audienceId: string, index: number) =>
   mutate(roomId, null, (s) => asGameError(() => engine.crowdVote(s, audienceId, index)), { requireMember: false });
+
+/** Room Temperature: the audience taps a reaction (shown at the Read as the crowd, never scored). */
+export const crowdTap = (roomId: string, audienceId: string, reaction: string) =>
+  mutate(roomId, null, (s) => asGameError(() => temperature.crowdReact(s, audienceId, reaction as TempReaction)), { requireMember: false });
 
 export async function sealAudience(roomId: string, audienceId: string) {
   const r = realtime();

@@ -469,6 +469,15 @@ app.post("/watch/:id/vote", async (c) => {
   return c.json(await rooms.audienceView(id));
 });
 
+/** Room Temperature: the audience taps along. */
+app.post("/watch/:id/tap", async (c) => {
+  const id = c.req.param("id");
+  const aid = await rooms.audienceOf(id, c.req.header("x-audience"));
+  const b = await body<{ reaction?: string }>(c);
+  await rooms.crowdTap(id, aid, String(b.reaction ?? ""));
+  return c.json(await rooms.audienceView(id));
+});
+
 /** The bot arena: a bots-only game anyone can watch. Answers with its room code, for POST /watch. */
 app.post("/arena", async (c) => {
   const ip = (c.req.header("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
@@ -511,7 +520,8 @@ app.post("/rooms/join", async (c) => {
 
 app.post("/rooms/quick", async (c) => {
   const u = await auth.requireUser(c);
-  const id = await rooms.quickMatch(u);
+  const b = c.req.header("content-type")?.includes("json") ? await body<{ mode?: string }>(c) : {};
+  const id = await rooms.quickMatch(u, rooms.modeOf(b.mode));
   return c.json(await rooms.snapshot(id, u.id));
 });
 
@@ -569,6 +579,16 @@ app.post("/rooms/:id/:action", async (c) => {
       break;
     case "favourite":
       state = await rooms.actions.favourite(id, u, Number(b.index));
+      break;
+    // Room Temperature: the spotlight's line, a secret prediction, and a tap
+    case "pitch":
+      state = await rooms.actions.pitch(id, u, Number(b.promptIndex), Array.isArray(b.cardIds) ? b.cardIds.map(String) : []);
+      break;
+    case "predict":
+      state = await rooms.actions.predict(id, u, String(b.reaction ?? ""));
+      break;
+    case "tap":
+      state = await rooms.actions.tap(id, u, String(b.reaction ?? ""));
       break;
     case "tick":
       state = await rooms.actions.tick(id, u);

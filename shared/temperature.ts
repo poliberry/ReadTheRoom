@@ -345,5 +345,7 @@ export function tempView(s: S): TempView | undefined {
 /** A player's own prediction and tap this round, for their snapshot only. */
 export function tempMine(s: S, playerId: string): TempMine | undefined {
   if (!isTemperature(s) || !s.temp) return undefined;
-  return { predicted: s.temp.predictions[playerId] ?? null, reacted: s.temp.reactions[playerId] ?? null };
+  const mine: TempMine = { predicted: s.temp.predictions[playerId] ?? null, reacted: s.temp.reactions[playerId] ?? null };
+  if (s.phase === "pitch" && s.czarId === playerId) mine.choices = s.promptChoices ?? [];
+  return mine;
 }
