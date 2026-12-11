@@ -37,7 +37,7 @@ export function Wordmark({ size = 118, inline }: { size?: number; inline?: boole
     <div className={`wordmark display ${inline ? "inline" : ""}`} style={{ fontSize: size }}>
       Read
       <span className="the">the</span>
-      {inline ? " " : <br />}
+      {!inline && <br />}
       Room
     </div>
   );

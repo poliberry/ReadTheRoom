@@ -3413,6 +3413,21 @@ body.pad-input :focus {
 .wordmark.inline {
   white-space: nowrap;
 }
+/* one line: THE sits midway between READ and ROOM, level with the letters */
+.wordmark.inline .the {
+  margin: 0 0.12em;
+  transform: rotate(-4deg) translateY(-0.06em);
+}
+/* the 3D table keeps moving behind the home screen, softly out of focus */
+.backdrop-layer .backdrop {
+  transition:
+    filter 0.4s ease,
+    transform 0.4s ease;
+}
+body:has(.home) .backdrop-layer .backdrop {
+  filter: blur(10px) brightness(0.85);
+  transform: scale(1.06);
+}
 .home {
   position: relative;
   z-index: 1;
