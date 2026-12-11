@@ -372,6 +372,8 @@ export interface TempView {
 export interface TempMine {
   predicted: TempReaction | null;
   reacted: TempReaction | null;
+  /** The spotlight, during the Pitch: the three prompts to build the line from. */
+  choices?: PromptCard[];
 }
 
 export interface BotBrain {
@@ -464,6 +466,8 @@ export interface RoomInfo {
   status: Phase;
   packNames: string[];
   nsfw?: boolean;
+  /** Missing from older servers (classic). */
+  mode?: GameMode;
 }
 
 // Print-ink player colours (index = Player.avatar)

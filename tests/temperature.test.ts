@@ -85,6 +85,10 @@ describe("Room Temperature rounds", () => {
     const v = E.toPublicView(s);
     expect(v.temperature?.spotlightId).toBe(s.czarId);
     expect(v.temperature?.line).toBeNull(); // nobody sees the line yet
+    // only the spotlight is shown the prompts
+    expect(v.promptChoices).toEqual([]);
+    expect(T.tempMine(s, s.czarId!)?.choices).toHaveLength(3);
+    expect(T.tempMine(s, s.players.find((p) => p.id !== s.czarId)!.id)?.choices).toBeUndefined();
   });
 
   it("only lets the spotlight pitch, with the right number of cards", () => {
