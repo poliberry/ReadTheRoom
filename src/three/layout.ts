@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import type { PublicView, ResponseCard } from "../../shared/types";
 import type { CardPose, CardSpec, V3 } from "./Card3D";
 import { CARD_H, CARD_W } from "./cardTextures";
@@ -9,6 +10,8 @@ const TAN = Math.tan(((CAMERA_FOV / 2) * Math.PI) / 180);
 export const PROMPT_DECK: V3 = [-3.3, 0.05, -0.6];
 export const RESPONSE_DECK: V3 = [3.3, 0.05, -0.6];
 const PILE_CENTER: V3 = [0.9, 0.03, -0.2];
+/** where the table's camera sits */
+export const CAM_POS: V3 = [0, 7.4, 7.6];
 
 export interface LayoutInput {
   view: PublicView;
@@ -18,6 +21,10 @@ export interface LayoutInput {
   selected: string[]; // selected hand card ids, in order
   judgePick: number | null;
   aspect: number;
+  /** the hand card under the pointer: its neighbours make room */
+  hovered?: string | null;
+  /** the others who've played this round, in the order they did (their cards fly from their seat) */
+  submitOrder?: string[];
 }
 
 function hash(str: string) {
@@ -34,11 +41,58 @@ const worldFlat = (pos: V3, yaw = 0, faceUp = false, scale = 1): CardPose => ({
   scale,
 });
 
+/** The other players, in seat order: clockwise round the table from your left. */
+export function seatOrder(players: { id: string }[], meId: string): string[] {
+  const ids = players.map((p) => p.id);
+  const at = ids.indexOf(meId);
+  if (at < 0) return ids;
+  return ids.slice(at + 1).concat(ids.slice(0, at));
+}
+
+/**
+ * Where seat i of k sits on the table (y = felt), at distance r from the middle. You sit at the
+ * near edge (your hand); the others spread over the far side, left to right.
+ */
+export function seatPoint(i: number, k: number, r = 5): V3 {
+  const span = Math.min(150, Math.max(0, 40 * (k - 1)));
+  const deg = 90 + span / 2 - (k > 1 ? (span * i) / (k - 1) : 0);
+  const a = (deg * Math.PI) / 180;
+  return [Math.cos(a) * r, 0.02, -Math.sin(a) * r * 0.94 + 0.15];
+}
+
+const _x = new THREE.Vector3();
+const _y = new THREE.Vector3();
+const _z = new THREE.Vector3();
+const _m = new THREE.Matrix4();
+const _e = new THREE.Euler();
+const _q = new THREE.Quaternion();
+const _fan = new THREE.Quaternion();
+/** A card held in a fan at a seat, its back to you. (Held upright they'd show you a sliver from up here, so the fan turns to face the camera.) */
+function held(seat: V3, i: number, n: number): CardPose {
+  _z.set(seat[0] - CAM_POS[0], seat[1] + 0.3 - CAM_POS[1], seat[2] - CAM_POS[2]).normalize(); // the face looks away from you
+  _x.set(0, 1, 0).cross(_z).normalize();
+  _y.copy(_z).cross(_x).normalize(); // up the card, and so up the screen
+  const spread = Math.min(0.15, 1.2 / Math.max(n, 1));
+  const a = (i - (n - 1) / 2) * spread;
+  _m.makeBasis(_x, _y, _z);
+  _q.setFromRotationMatrix(_m).multiply(_fan.setFromAxisAngle(new THREE.Vector3(0, 0, 1), -a));
+  _e.setFromQuaternion(_q, "XYZ");
+  const s = 0.46;
+  const r = CARD_H * s * 0.75; // the cards turn about a point below their middle, like a held fan
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(_q);
+  const pos: V3 = [
+    seat[0] - _y.x * r + up.x * r - _z.x * i * 0.004,
+    seat[1] + 0.25 - _y.y * r + up.y * r - _z.y * i * 0.004,
+    seat[2] - _y.z * r + up.z * r - _z.z * i * 0.004,
+  ];
+  return { space: "world", pos, rot: [_e.x, _e.y, _e.z], faceUp: true, scale: s };
+}
+
 /** The name of the pack a card came from (shown small on the card's face). */
 const packOf = (view: PublicView, packId: string | undefined) => (packId ? view.packNames?.[packId] : undefined);
 
 export function computeLayout(inp: LayoutInput): CardSpec[] {
-  const { view, hand, meId, mySubmitted, selected, judgePick, aspect } = inp;
+  const { view, hand, meId, mySubmitted, selected, judgePick, aspect, hovered, submitOrder = [] } = inp;
   const specs: CardSpec[] = [];
   const isCzar = view.czarId === meId;
   const pick = view.prompt?.pick ?? 1;
@@ -49,6 +103,24 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
   // camera-space helpers
   const hhAt = (d: number) => d * TAN;
   const hwAt = (d: number) => d * TAN * aspect;
+
+  // ---- the others' hands: a fan of card backs at each seat ----
+  const handSize = view.settings.handSize ?? 10;
+  const seatIds = seatOrder(view.players, meId);
+  const heldCount: Record<string, number> = {};
+  if (phase !== "lobby" && phase !== "gameOver") {
+    for (const p of view.players) {
+      if (p.id === meId) continue;
+      let n = handSize;
+      if ((phase === "submitting" || phase === "judging" || phase === "reveal") && p.submitted && p.id !== view.czarId)
+        n -= pick * (view.doubles?.includes(p.id) ? 2 : 1);
+      n = Math.max(0, Math.min(12, n));
+      heldCount[p.id] = n;
+      const seat = seatPoint(seatIds.indexOf(p.id), seatIds.length);
+      for (let c = 0; c < n; c++)
+        specs.push({ key: `seat-${p.id}-${c}`, kind: "response", text: "", pose: held(seat, c, n), spawn: worldFlat(RESPONSE_DECK, 0, false) });
+    }
+  }
 
   // ---- prompt choices (the judge picks this round's prompt) ----
   if (phase === "choosing" && view.promptChoices.length) {
@@ -87,7 +159,7 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
     const hw = hwAt(d);
     let pose: CardPose;
     if (phase === "submitting") {
-      pose = { space: "camera", pos: [-Math.min(1.5, hw * 0.3), 0.35, -d], rot: [0, 0.12, 0.02], scale: 1.45, faceUp: true };
+      pose = { space: "camera", pos: [-Math.min(1.5, hw * 0.3), 0.35, -d], rot: [0, 0.12, 0.02], scale: 1.25, faceUp: true };
     } else {
       // judging / reveal: pinned on the left
       const s = 1.25;
@@ -120,24 +192,29 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
         1.05,
       );
     };
-    // your own answers face up (two piles if you bought a second answer)
+    // your own answers face up (two piles if you bought a second answer). They have their own keys:
+    // the others' face-down cards keep theirs as you play, so yours flies out of your hand instead
+    // of taking over a card someone else already put down.
     const minePiles = mySubmitted.length ? Math.max(1, Math.round(mySubmitted.length / pick)) : 0;
     mySubmitted.forEach((c, j) =>
       specs.push({
-        key: `pile-${round}-${Math.floor(j / pick)}-${j % pick}`,
+        key: `pile-${round}-m${Math.floor(j / pick)}-${j % pick}`,
         spawnFromKey: c.id,
         kind: "response",
         text: c.text,
         pack: packOf(view, c.packId),
-        pose: pileSlot(j % pick, Math.floor(j / pick)),
+        pose: { ...pileSlot(j % pick, Math.floor(j / pick)), faceUp: true },
       }),
     );
     slot = minePiles;
     const others = view.submissions.length - minePiles;
     for (let s = 0; s < others; s++, slot++) {
+      // from the hand of whoever played it (the cards leaving their fan are the last ones)
+      const by = submitOrder[s];
       for (let j = 0; j < pick; j++) {
         specs.push({
-          key: `pile-${round}-${slot}-${j}`,
+          key: `pile-${round}-${s}-${j}`,
+          spawnFromKey: by ? `seat-${by}-${(heldCount[by] ?? 0) + j}` : undefined,
           kind: "response",
           text: "",
           pose: pileSlot(j, slot),
@@ -203,6 +280,7 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
             scale: sc,
           },
           spawn: worldFlat(PILE_CENTER, 0, false),
+          spawnFromKey: `pile-${round}-m0-${j}`,
           interactive: phase === "judging" && isCzar,
           glow: won ? "#e9b23a" : picked ? "#e8472b" : null,
           dim: lose,
@@ -219,13 +297,18 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
     const away = phase === "judging" || phase === "reveal";
     const lowered = isCzar || iSubmitted || away;
     const n = hand.length;
-    const scale = Math.min(1, (hh * 2 * 0.36) / CARD_H);
-    const spacing = Math.min(CARD_W * scale * 0.82, (hw * 2 * 0.86) / Math.max(n, 1));
+    const scale = Math.min(0.85, (hh * 2 * 0.29) / CARD_H);
+    const spacing = Math.min(CARD_W * scale * 0.8, (hw * 2 * 0.8) / Math.max(n, 1));
+    // the hovered card's neighbours lean away so it shows in full: the ones on top of it (to its
+    // right) by the whole overlap, the ones under it by a little
+    const hov = lowered || !hovered ? -1 : hand.findIndex((h) => h.id === hovered);
+    const overlap = Math.max(0, CARD_W * scale * 1.08 - spacing);
     hand.forEach((c, i) => {
       const t = i - (n - 1) / 2;
       const selIdx = selected.indexOf(c.id);
       const sel = selIdx >= 0;
-      const baseY = -hh + CARD_H * scale * 0.36 - (lowered ? (away ? 1.2 : 0.55) : 0);
+      const push = hov >= 0 && i !== hov ? overlap * (i > hov ? 0.75 : -0.35) : 0;
+      const baseY = -hh + CARD_H * scale * 0.22 - (lowered ? (away ? 1.0 : 0.45) : 0);
       specs.push({
         key: c.id,
         kind: "response",
@@ -233,7 +316,7 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
         pack: packOf(view, c.packId),
         pose: {
           space: "camera",
-          pos: [t * spacing, baseY - t * t * 0.012 + (sel ? 0.42 : 0), -d + i * 0.004 + (sel ? 0.1 : 0)],
+          pos: [t * spacing + push, baseY - t * t * 0.012 + (sel ? 0.36 : 0), -d + i * 0.004 + (sel ? 0.1 : 0)],
           rot: [0, 0, -t * 0.035],
           faceUp: true,
           scale,

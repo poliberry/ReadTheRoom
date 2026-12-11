@@ -259,18 +259,19 @@ func _back_logo() -> Node3D:
 	var read := _text3d(ink, 900, 75, PX)
 	read.text = "READ"
 	read.font_size = 132
-	read.position = Vector3(0, 0.176, 0.003)
+	read.position = Vector3(0, 0.188, 0.003)
 	var room := _text3d(ink, 900, 75, PX)
 	room.text = "ROOM"
 	room.font_size = 132
-	room.position = Vector3(0, -0.18, 0.003)
+	room.position = Vector3(0, -0.204, 0.003)
 	var the := _text3d(ink, 900, 75, PX)
 	the.text = "THE"
-	the.font_size = 44
-	the.position = Vector3(0, -0.012, 0.003)
-	var stamp_w: float = (font.get_string_size("THE", HORIZONTAL_ALIGNMENT_LEFT, -1, 44).x + 26) * PX
-	var stamp := _flat(CardMesh.face(stamp_w, 52 * PX, 8 * PX), stamp_color, 0.002)
-	stamp.position.y = -0.012
+	# THE on its stamp, with room to breathe between READ and ROOM
+	the.font_size = 50
+	the.position = Vector3(0, -0.014, 0.003)
+	var stamp_w: float = (font.get_string_size("THE", HORIZONTAL_ALIGNMENT_LEFT, -1, 50).x + 30) * PX
+	var stamp := _flat(CardMesh.face(stamp_w, 60 * PX, 9 * PX), stamp_color, 0.002)
+	stamp.position.y = -0.014
 	for node in [stamp, read, the, room]:
 		mark.add_child(node)
 	return n
@@ -309,6 +310,8 @@ func _flat(mesh: Mesh, color: Color, lift: float) -> MeshInstance3D:
 
 ## Sets what the card says. pick > 1 shows "PICK n" on prompt cards; pack names the card's pack.
 func set_content(text: String, pack := "", pick := 1, narrow := false, order := 0) -> void:
+	if _label and text == _text and pack == _pack and pick == _pick and order == _order and narrow == _narrow:
+		return  # the table lays out again as the pointer moves: skip the text layout when nothing changed
 	_text = text
 	_pack = pack
 	_pick = pick

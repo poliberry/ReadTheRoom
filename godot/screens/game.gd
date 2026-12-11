@@ -41,7 +41,7 @@ var _dock_pips: HBoxContainer
 var _dock_count: Label
 
 # the table extras: other parts of the port fill these
-var _side_dock: VBoxContainer
+var _side_dock: HBoxContainer
 var _chat_slot: Control
 var _emote_slot: Control
 var _extras_slot: Control
@@ -55,7 +55,7 @@ var _selected: Array = []
 var _judge_pick := -1
 var _busy := false
 var _round_key := ""
-var _last_click := {"key": "", "at": 0}
+var _last_click := {"key": "", "at": 0, "pos": Vector2.ZERO}
 
 # useSounds / awards / confetti bookkeeping
 var _prev := {}
@@ -124,11 +124,9 @@ func _build_hud() -> void:
 	tl.add_child(_audience_tag)
 	_hud.add_child(tl)
 
-	# .plates: the players, top middle
+	# .plates: the players, each at their seat round the table
 	_plates = Plates.new()
-	_plates.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_plates.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_plates.position.y = 14
+	_plates.table = _table
 	_hud.add_child(_plates)
 
 	# .hud-top-right: the clock
@@ -143,14 +141,10 @@ func _build_hud() -> void:
 	_callout.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_callout.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_hud.add_child(_callout)
-	_callout.set_home_y(98)
+	_callout.set_home_y(16)
 
-	# .action-dock: bottom right
+	# .action-dock: right, just above your hand (placed each frame)
 	_dock = UI.vbox(8)
-	_dock.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_dock.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_dock.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_dock.position = Vector2(-26, -26)
 	_dock.alignment = BoxContainer.ALIGNMENT_END
 	_hud.add_child(_dock)
 
@@ -162,14 +156,16 @@ func _build_hud() -> void:
 	_reveal.visible = false
 	_hud.add_child(_reveal)
 
-	# .side-dock: left edge, middle. The table extras from src/ui/TableExtras.tsx and
-	# src/ui/Soundboard.tsx go here, top to bottom, each a 46px round .dock-btn with its own pop-out:
-	_side_dock = UI.vbox(8)
-	_side_dock.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	_side_dock.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_side_dock.position.x = 18
+	# .side-dock: the action bar, along the top after the room code. The table extras from
+	# src/ui/TableExtras.tsx and src/ui/Soundboard.tsx go here, left to right, each a round .dock-btn
+	# whose pop-out opens below it:
+	_side_dock = UI.hbox(8)
 	_side_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud.add_child(_side_dock)
+	var gap := Control.new()
+	gap.custom_minimum_size.x = 6
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tl.add_child(gap)
+	tl.add_child(_side_dock)
 	_chat_slot = _dock_slot("ChatSlot")  # <ChatDock>: the chat button (unread badge) and chat panel
 	_emote_slot = _dock_slot("EmoteSlot")  # <EmoteButton>: quick emotes (Room.emote)
 	_extras_slot = _dock_slot("ExtrasSlot")  # <ExtrasButton>: Card Point purchases and effects (Room.buy, Room.effect); hidden at game over
@@ -188,11 +184,6 @@ func _build_hud() -> void:
 	info.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(10 / 255.0, 14 / 255.0, 20 / 255.0, 0.82), 8), 10, 5))
 	_deck_info = UI.label("", 11, 750, Color(UI.PAPER, 0.7))
 	info.add_child(_deck_info)
-	info.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	info.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	info.offset_left = 18
-	info.offset_top = -16
-	info.offset_bottom = -16
 	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(info)
 
@@ -241,6 +232,12 @@ func _process(_delta: float) -> void:
 	# the pause menu steps aside while settings or help are open over it
 	if _pause:
 		_pause.visible = Nav.modals().is_empty()
+	# the big button and the deck info sit just above your hand, clear of the cards
+	var vp := get_viewport_rect().size
+	var hand_top := vp.y * (1.0 - Plates.HAND_TOP)
+	_dock.size = _dock.get_combined_minimum_size()
+	_dock.position = Vector2(vp.x - 26 - _dock.size.x, hand_top - 10 - _dock.size.y).round()
+	_deck_info.get_parent().position = Vector2(18, hand_top - 8 - _deck_info.get_parent().size.y).round()
 	# reveal: as wide as the web's min(720px, 64vw)
 	if _reveal.visible:
 		_reveal.set_width(minf(720.0, get_viewport_rect().size.x * 0.64))
@@ -358,8 +355,15 @@ func _on_card(spec: Dictionary) -> void:
 		return
 	var key: String = spec.get("key", "")
 	var now := Time.get_ticks_msec()
-	var double: bool = _last_click.key == key and now - int(_last_click.at) < DOUBLE_CLICK_MS
-	_last_click = {"key": "" if double else key, "at": now}
+	var mouse := get_viewport().get_mouse_position()
+	# The first click lifts the card, so the second can land on its neighbour or the lifted card's
+	# old spot: a second click where the first one was still counts, on the first card.
+	var recent: bool = _last_click.key != "" and now - int(_last_click.at) < DOUBLE_CLICK_MS
+	var double: bool = recent and (_last_click.key == key or mouse.distance_to(_last_click.pos) < 12)
+	if double:
+		key = _last_click.key
+		spec = _table.spec_for(key)
+	_last_click = {"key": "" if double else key, "at": now, "pos": mouse}
 	var dbl_play: bool = Prefs.get_value("doubleClickPlay")
 	if key.begins_with("choice-") or key.begins_with("pile-"):
 		var i := int(spec.get("index", -1))
@@ -521,14 +525,14 @@ func _render_dock() -> void:
 			row.size_flags_horizontal = Control.SIZE_SHRINK_END
 			_dock.add_child(row)
 		if can_play:
-			_dock_button = UI.button("Play %d cards" % pick if pick > 1 else "Play card", "primary", "xl", "play")
+			_dock_button = UI.button("Play %d cards" % pick if pick > 1 else "Play card", "primary", "lg", "play")
 			_dock_button.pressed.connect(func(): _play_cards(_selected))
 		elif can_choose:
-			_dock_button = UI.button("Use this prompt", "mustard", "xl", "play")
+			_dock_button = UI.button("Use this prompt", "mustard", "lg", "play")
 			_dock_button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			_dock_button.pressed.connect(func(): _crown(_judge_pick))
 		else:
-			_dock_button = UI.button("Crown winner", "mustard", "xl", "crown")
+			_dock_button = UI.button("Crown winner", "mustard", "lg", "crown")
 			_dock_button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			_dock_button.add_theme_constant_override("icon_max_width", 26)
 			_dock_button.pressed.connect(func(): _crown(_judge_pick))
@@ -548,7 +552,6 @@ func _render_dock() -> void:
 		_dock_button.add_theme_stylebox_override("disabled", normal)
 		_dock_button.add_theme_color_override("font_disabled_color", _dock_button.get_theme_color("font_color"))
 		_dock_button.add_theme_color_override("icon_disabled_color", _dock_button.get_theme_color("font_color"))
-		_dock.add_child(_dock_button)
 		if Prefs.get_value("tableHints"):
 			var hint := PanelContainer.new()
 			hint.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(10 / 255.0, 14 / 255.0, 20 / 255.0, 0.82), 8), 9, 4))
@@ -561,6 +564,7 @@ func _render_dock() -> void:
 			hint.add_child(hr)
 			hint.size_flags_horizontal = Control.SIZE_SHRINK_END
 			_dock.add_child(hint)
+		_dock.add_child(_dock_button)
 		# rise in
 		if not Prefs.get_value("reduceMotion"):
 			_dock.modulate.a = 0

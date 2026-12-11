@@ -257,16 +257,17 @@ export function backTexture(kind: CardKind): THREE.CanvasTexture {
   ctx.translate(TEX_W / 2, TEX_H / 2);
   ctx.rotate(-0.06);
   ctx.font = `900 132px ${FONT}`;
-  ctx.fillText("READ", 0, -40);
-  ctx.font = `900 44px ${FONT}`;
-  const tw = ctx.measureText("THE").width + 26;
+  ctx.fillText("READ", 0, -46);
+  // THE on its stamp, with room to breathe between READ and ROOM
+  ctx.font = `900 50px ${FONT}`;
+  const tw = ctx.measureText("THE").width + 30;
   ctx.fillStyle = stamp === bg ? t.backAccent : stamp;
-  roundRect(ctx, -tw / 2, -20, tw, 52, 8);
+  roundRect(ctx, -tw / 2, -23, tw, 60, 9);
   ctx.fill();
   ctx.fillStyle = fg;
-  ctx.fillText("THE", 0, 22);
+  ctx.fillText("THE", 0, 25);
   ctx.font = `900 132px ${FONT}`;
-  ctx.fillText("ROOM", 0, 138);
+  ctx.fillText("ROOM", 0, 150);
   ctx.restore();
 
   // corner pips

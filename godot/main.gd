@@ -15,8 +15,25 @@ var _page := ""
 var _backdrop: MenuBackdrop  ## the 3D table behind the menus; out of the scene during games
 
 
+## The interface is laid out for 1280x800. "canvas_items" stretching would blow it up with the window
+## (1.35x on a 1080p screen); past that size it grows at under half the rate, so a big window gives
+## the table more room instead of bigger buttons. Smaller windows still shrink to fit.
+func _fit_ui_scale() -> void:
+	var w := get_window()
+	var size := Vector2(w.size)
+	var auto := minf(size.x / 1280.0, size.y / 800.0)
+	if auto <= 0:
+		return
+	var dpi := maxf(1.0, DisplayServer.screen_get_scale(w.current_screen))
+	var logical := auto / dpi
+	var goal := auto if logical <= 1.0 else dpi * (1.0 + (logical - 1.0) * 0.4)
+	w.content_scale_factor = goal / auto
+
+
 func _ready() -> void:
 	theme = UI.theme()
+	get_window().size_changed.connect(_fit_ui_scale)
+	_fit_ui_scale()
 	# deferred: code usually sets a node's font and size just after adding it
 	get_tree().node_added.connect(func(n: Node): UI.fix_text_metrics.call_deferred(n))
 	mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -50,6 +50,11 @@ var _rail_mat: StandardMaterial3D
 var _felt_mat: ShaderMaterial
 var _cards := {}  ## key -> Card3D
 var _specs := {}  ## key -> spec, for clicks
+var _state := []  ## show_state's last arguments, to lay the hand out again as the pointer moves
+var _hovered_key := ""
+var _submit_order := []  ## the others who've played this round, in the order they did (their cards fly from their seat)
+var _submit_round := -1
+var _unhover_at := 0  ## when the pointer left a card (ms): the hand closes up a moment later
 var _prompt_deck: Node3D
 var _response_deck: Node3D
 
@@ -282,9 +287,11 @@ func _set_deck_count(deck: Node3D, count: int) -> void:
 
 ## Lays the table out for this game state.
 func show_state(view: Dictionary, hand: Array, me_id: String, my_submitted: Array, selected: Array, judge_pick: int) -> void:
+	_state = [view, hand, me_id, my_submitted, selected, judge_pick]
+	_track_submits(view, me_id)
 	var vp := get_viewport().get_visible_rect().size
 	var aspect := vp.x / maxf(vp.y, 1.0)
-	var specs := TableLayout.compute(view, hand, me_id, my_submitted, selected, judge_pick, aspect)
+	var specs := TableLayout.compute(view, hand, me_id, my_submitted, selected, judge_pick, aspect, _hovered_key, _submit_order)
 	_set_deck_count(_prompt_deck, int(view.get("promptsLeft", 80)))
 	_set_deck_count(_response_deck, int(view.get("responsesLeft", 80)))
 	var seen := {}
@@ -298,6 +305,7 @@ func show_state(view: Dictionary, hand: Array, me_id: String, my_submitted: Arra
 			card.key = key
 			add_child(card)
 			card.clicked.connect(func(c: Card3D): card_clicked.emit(_specs.get(c.key, {})))
+			card.hovered.connect(_on_hover)
 			var from: Card3D = _cards.get(spec.get("spawn_from", ""))
 			if from:
 				card.place(from.global_transform, from.target_scale)
@@ -320,7 +328,44 @@ func show_state(view: Dictionary, hand: Array, me_id: String, my_submitted: Arra
 
 
 func _process(_delta: float) -> void:
+	if _unhover_at and Time.get_ticks_msec() - _unhover_at > 90:
+		_unhover_at = 0
+		_set_hovered("")
 	_update_targets()
+
+
+func _track_submits(view: Dictionary, me_id: String) -> void:
+	var r := int(view.get("round", 0))
+	if r != _submit_round or view.get("phase") != "submitting":
+		_submit_round = r
+		_submit_order.clear()
+	if view.get("phase") != "submitting":
+		return
+	for p in view.get("players", []):
+		if p.id != me_id and bool(p.get("submitted", false)) and not _submit_order.has(p.id):
+			_submit_order.append(p.id)
+
+
+## The hand spreads around the card under the pointer.
+func _on_hover(card: Card3D, on: bool) -> void:
+	if on:
+		_unhover_at = 0
+		_set_hovered(card.key)
+	elif card.key == _hovered_key:
+		_unhover_at = Time.get_ticks_msec()  # wait a beat: the pointer is likely on its way to the next card
+
+
+func _set_hovered(key: String) -> void:
+	if key == _hovered_key:
+		return
+	_hovered_key = key
+	if _state.size() == 6:
+		show_state.callv(_state)
+
+
+## The spec a card was laid out with (empty when it's gone).
+func spec_for(key: String) -> Dictionary:
+	return _specs.get(key, {})
 
 
 ## Camera-space poses follow the camera (and the window's shape), so recompute every frame.
@@ -342,6 +387,19 @@ func _pose_transform(pose: Dictionary) -> Transform3D:
 	if pose.space == "camera" and camera:
 		return camera.global_transform * t
 	return t
+
+
+## Whether a card in play (the prompt, a choice, a played card) covers this part of the screen.
+func covers(r: Rect2) -> bool:
+	for key in _cards:
+		if not (key.begins_with("pile-") or key.begins_with("prompt-") or key.begins_with("choice-")):
+			continue
+		if _specs[key].pose.space != "camera":
+			continue  # lying on the table, under the plates
+		var cr = card_screen_rect(key)
+		if cr is Rect2 and cr.intersects(r):
+			return true
+	return false
 
 
 ## The card's outline on screen (in this viewport's pixels), or null when it's behind the camera.

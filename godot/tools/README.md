@@ -64,6 +64,16 @@ xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --fixed-fps 30
 font, to check the words on the cards. `RTR_FONTS` picks fonts (comma-separated) and
 `RTR_CARD_SCALE` zooms in.
 
+## Seats, hover and double-click
+
+`seats_test.gd` starts a full table (`RTR_BOTS` bots, default 7) and checks that every other
+player has a fan of cards at their seat, that hovering a hand card spreads its neighbours, and that
+double-clicking a card plays it onto the table face up after others have played:
+
+```bash
+tools/run_local.sh res://tools/seats_test.gd /tmp/rtr-seats 300
+```
+
 ## Environment variables
 
 | Variable | Use |
@@ -73,4 +83,5 @@ font, to check the words on the cards. `RTR_FONTS` picks fonts (comma-separated)
 | `RTR_AUTOTEST` | A script to run after start-up (`res://tools/autotest.gd`) |
 | `RTR_SHOTS` | Where `autotest.gd` saves its screenshots |
 | `RTR_CALM` | `motion_test.gd`: `1` turns on Reduce motion |
+| `RTR_BOTS` | `seats_test.gd`: how many bots to seat (default 7) |
 | `RTR_LIVE_RENEW_MS` | Renew live-query seals this often (default 40000; tests use less) |

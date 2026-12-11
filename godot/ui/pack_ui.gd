@@ -57,7 +57,8 @@ static func tag(text: String, kind := "") -> PanelContainer:
 	var c: Array = colors.get(kind, colors[""])
 	var p := PanelContainer.new()
 	var edge := 2 if kind in ["outline", "nsfw"] else 0
-	p.add_theme_stylebox_override("panel", UI.pad(UI.box(c[0], 6, edge, c[1]), 7, 3))
+	# the border is drawn inside the padding, so bordered tags pad by its width too
+	p.add_theme_stylebox_override("panel", UI.pad(UI.box(c[0], 6, edge, c[1]), 7 + edge, 3 + edge))
 	var l := Label.new()
 	l.text = text.to_upper()
 	l.add_theme_font_override("font", UI.font(850, 100, 1))

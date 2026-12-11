@@ -244,7 +244,10 @@ func _toggle(p: Dictionary) -> void:
 	var on := ids.has(p.id)
 	var sp: Dictionary = _shared().get(p.id, {})
 	if _mine(p) and (not on or sp.get("sharedBy") == _me()):
-		await Room.run("unshare" if on else "share", {"packId": p.id})
+		if on:
+			await Room.unshare_pack(p.id)
+		else:
+			await Room.share_pack(p)
 		return
 	if not Room.is_host():
 		if not _mine(p):
@@ -254,7 +257,7 @@ func _toggle(p: Dictionary) -> void:
 		UI.toast_main(self, "You need at least one pack.")
 		return
 	if not sp.is_empty() and on:
-		await Room.run("unshare", {"packId": p.id})
+		await Room.unshare_pack(p.id)
 		return
 	var next := ids.filter(func(x): return x != p.id) if on else ids + [p.id]
 	await Room.set_settings({"packIds": next})

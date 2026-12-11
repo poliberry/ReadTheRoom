@@ -252,8 +252,25 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
         v.deadline = null; // the server sets the round timer
         v.lastEvent = { type: "promptChosen", round: v.round };
       }),
-    sharePack: (pack) => run("share", { packId: pack.id }),
-    unsharePack: (packId) => run("unshare", { packId }),
+    // shared packs tick at once
+    sharePack: (pack) =>
+      optimistic("share", { packId: pack.id }, (st) => {
+        const v = st.view;
+        if (v.settings.packIds.includes(pack.id)) throw new Error("already shared");
+        const me = v.players.find((p) => p.id === meId);
+        v.settings = { ...v.settings, packIds: [...v.settings.packIds, pack.id] };
+        v.sharedPacks = [
+          ...v.sharedPacks,
+          { id: pack.id, name: pack.name, nsfw: pack.nsfw, promptCount: pack.promptCount, responseCount: pack.responseCount, isPublic: pack.isPublic, sharedBy: meId, sharedByName: me?.name ?? "" },
+        ];
+      }),
+    unsharePack: (packId) =>
+      optimistic("unshare", { packId }, (st) => {
+        const v = st.view;
+        if (!v.settings.packIds.includes(packId)) throw new Error("not shared");
+        v.settings = { ...v.settings, packIds: v.settings.packIds.filter((x) => x !== packId) };
+        v.sharedPacks = v.sharedPacks.filter((x) => x.id !== packId);
+      }),
     writeCard: (kind, text) => run("write", { kind, text }),
     react: (index, emoji) => {
       let want: string | null | undefined; // fixed on the first run, so a re-run can't toggle it back

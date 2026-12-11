@@ -3,7 +3,7 @@ extends DockPop
 ## The web's <ChatDock> (src/ui/TableExtras.tsx): a round chat button with an unread count that
 ## opens the room chat. The newest message from someone else peeks out beside the button for a
 ## few seconds. Follows Room by itself.
-##   ChatDock.new()          # "hud": in the game's side dock; the panel opens to the right
+##   ChatDock.new()          # "hud": in the game's top bar; the panel opens below
 ##   ChatDock.new("lobby")   # fixed to the screen's bottom-right corner; the panel opens above
 
 const PEEK_SECONDS := 5.0
@@ -204,11 +204,11 @@ func _show_peek(m: Dictionary) -> void:
 	b.reset_size()
 	var s := b.size
 	var bs := custom_minimum_size
-	# hud: left 56px, centred; lobby: right 68px, bottom 8px
-	b.position = Vector2(bs.x + 10, (bs.y - s.y) / 2).round() if placement == "hud" else Vector2(-12 - s.x, bs.y - 8 - s.y)
+	# hud: under the button; lobby: right 68px, bottom 8px
+	b.position = Vector2(0, bs.y + 10).round() if placement == "hud" else Vector2(-12 - s.x, bs.y - 8 - s.y)
 	_peek = b
 	# peek-in (0.32s spring from 85%), then peek-out (fade from 4.6s)
-	b.pivot_offset = Vector2(0, s.y) if placement == "hud" else s
+	b.pivot_offset = Vector2.ZERO if placement == "hud" else s
 	if not Prefs.get_value("reduceMotion"):
 		b.modulate.a = 0
 		b.scale = Vector2(0.85, 0.85)

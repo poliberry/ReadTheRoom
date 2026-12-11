@@ -112,7 +112,8 @@ function badgeTexture(n: number) {
 interface Props {
   spec: CardSpec;
   hovered: boolean;
-  onHover?: (key: string | null) => void;
+  /** the card under the pointer, or null (with the card it left) */
+  onHover?: (key: string | null, left?: string) => void;
   onClick?: (key: string, e: ThreeEvent<MouseEvent>) => void;
   onDoubleClick?: (key: string) => void;
 }
@@ -247,7 +248,7 @@ export function Card3D({ spec, hovered, onHover, onClick, onDoubleClick }: Props
           document.body.style.cursor = "pointer";
         },
         onPointerOut: () => {
-          onHover?.(null);
+          onHover?.(null, spec.key);
           document.body.style.cursor = "";
         },
         onClick: (e: ThreeEvent<MouseEvent>) => {

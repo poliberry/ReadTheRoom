@@ -44,7 +44,6 @@ func _ready() -> void:
 	Room.failed.connect(func(msg): UI.toast_main(self, msg, true))
 	_refresh()
 	_deal_in([players, _rules.get_parent(), _picker])
-	add_child(ChatDock.new("lobby"))
 
 
 # ---------------------------------------------------------------- top bar
@@ -118,6 +117,10 @@ func _top_bar() -> Control:
 		DisplayServer.clipboard_set(Api.WEB_URL + "?watch=" + Room.code.uri_encode())
 		UI.toast_main(self, "Audience link copied. Anyone with it can watch and vote from their phone."))
 	bar.add_child(audience)
+	# the chat sits in the bar (its panel opens below), clear of the cards underneath
+	var chat := ChatDock.new()
+	chat.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(chat)
 	_audience_count = UI.label("", 11, 850, UI.CARD)
 	bar.add_child(UI.spacer())
 	bar.add_child(TopRight.new())

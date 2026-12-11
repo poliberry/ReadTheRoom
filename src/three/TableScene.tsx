@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AdaptiveDpr, useDpr, useShadows } from "./adaptiveDpr";
 import { Canvas, useThree } from "@react-three/fiber";
 import * as THREE from "three";
@@ -6,7 +6,7 @@ import { useSettings } from "../lib/settings";
 import { Card3D } from "./Card3D";
 import { backTexture, CARD_H, CARD_W, cardGeometry } from "./cardTextures";
 import { useLook, type Look, type TableTheme } from "./look";
-import { CAMERA_FOV, computeLayout, PROMPT_DECK, RESPONSE_DECK, type LayoutInput } from "./layout";
+import { CAM_POS, CAMERA_FOV, computeLayout, PROMPT_DECK, RESPONSE_DECK, seatOrder, seatPoint, type LayoutInput } from "./layout";
 
 function SceneColors() {
   const bg = useLook((l) => l.table.bg);
@@ -159,18 +159,75 @@ export interface PileTag {
   width: number;
 }
 
-export interface TableSceneProps extends Omit<LayoutInput, "aspect"> {
+/** Where a player's seat is (in CSS pixels of the table view), and the cards in play to keep clear of. */
+export interface Seats {
+  spots: { id: string; x: number; y: number }[];
+  /** screen rects (x, y, w, h) of the cards held up to you: the prompt, choices, played cards */
+  blockers: [number, number, number, number][];
+}
+
+export interface TableSceneProps extends Omit<LayoutInput, "aspect" | "hovered" | "submitOrder"> {
   onHandClick: (cardId: string) => void;
   onHandDoubleClick: (cardId: string) => void;
   onJudgeClick: (index: number) => void;
   onJudgeDoubleClick: (index: number) => void;
 }
 
-function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void }) {
+// the table's camera, for placing seats without waiting on the scene's own
+const seatCam = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.1, 100);
+seatCam.position.set(...CAM_POS);
+const seatPt = new THREE.Vector3();
+
+function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void; onSeats: (s: Seats) => void }) {
   const size = useThree((s) => s.size);
-  const [hovered, setHovered] = useState<string | null>(null);
+  const [hovered, setHoveredNow] = useState<string | null>(null);
+  // the hand closes up a beat after the pointer leaves a card: it's likely on its way to the next
+  const unhover = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const setHovered = (key: string | null, left?: string) => {
+    clearTimeout(unhover.current);
+    if (key) setHoveredNow(key);
+    else unhover.current = setTimeout(() => setHoveredNow((h) => (h === left ? null : h)), 90);
+  };
+  useEffect(() => () => clearTimeout(unhover.current), []);
   const aspect = size.width / Math.max(1, size.height);
-  const specs = computeLayout({ ...props, aspect });
+  // the others who've played this round, in the order they did: their cards fly from their seat
+  const order = useRef<{ round: number; ids: string[] }>({ round: -1, ids: [] });
+  if (order.current.round !== props.view.round || props.view.phase !== "submitting") order.current = { round: props.view.round, ids: [] };
+  if (props.view.phase === "submitting")
+    for (const p of props.view.players) if (p.id !== props.meId && p.submitted && !order.current.ids.includes(p.id)) order.current.ids.push(p.id);
+  const specs = computeLayout({ ...props, aspect, hovered, submitOrder: order.current.ids });
+
+  // where each seat shows on screen (for the name plates), and the cards held up to you
+  const seatIds = seatOrder(props.view.players, props.meId).join(",");
+  const blockKey = specs
+    .filter((s) => s.pose.space === "camera" && /^(pile|prompt|choice)-/.test(s.key))
+    .map((s) => `${s.pose.pos.join(",")}:${s.pose.scale}`)
+    .join("|");
+  useLayoutEffect(() => {
+    seatCam.aspect = aspect;
+    seatCam.updateProjectionMatrix();
+    seatCam.lookAt(0, -0.2, 0.2);
+    seatCam.updateMatrixWorld();
+    const ids = seatIds ? seatIds.split(",") : [];
+    const spots = ids.map((id, i) => {
+      seatPt.set(...seatPoint(i, ids.length)).project(seatCam);
+      return { id, x: ((seatPt.x + 1) / 2) * size.width, y: ((1 - seatPt.y) / 2) * size.height };
+    });
+    const tan = Math.tan(((CAMERA_FOV / 2) * Math.PI) / 180);
+    const blockers: [number, number, number, number][] = [];
+    for (const s of specs) {
+      if (s.pose.space !== "camera" || !/^(pile|prompt|choice)-/.test(s.key)) continue;
+      const sc = s.pose.scale ?? 1;
+      const [x, y, z] = s.pose.pos;
+      const d = -z;
+      const w = ((CARD_W * sc) / (d * tan * aspect)) * (size.width / 2);
+      const h = ((CARD_H * sc) / (d * tan)) * (size.height / 2);
+      const cx = ((x / (d * tan * aspect) + 1) / 2) * size.width;
+      const cy = ((1 - y / (d * tan)) / 2) * size.height;
+      blockers.push([cx - w / 2, cy - h / 2, w, h]);
+    }
+    props.onSeats({ spots, blockers });
+  }, [seatIds, size.width, size.height, blockKey]);
 
   // Played cards get a tag: reactions while judging, plus who played it once the judge picks.
   const { phase } = props.view;
@@ -238,11 +295,12 @@ function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void }) {
   );
 }
 
-export function TableScene(props: TableSceneProps & { renderTags?: (tags: PileTag[]) => ReactNode }) {
+export function TableScene(props: TableSceneProps & { renderTags?: (tags: PileTag[]) => ReactNode; renderSeats?: (seats: Seats) => ReactNode }) {
   const quality = useSettings((s) => s.quality);
   const dpr = useDpr();
   const shadows = useShadows(quality !== "low");
   const [tags, setTags] = useState<PileTag[]>([]);
+  const [seats, setSeats] = useState<Seats>({ spots: [], blockers: [] });
   return (
     <>
     <Canvas
@@ -260,8 +318,9 @@ export function TableScene(props: TableSceneProps & { renderTags?: (tags: PileTa
       <Table />
       <DeckPile pos={PROMPT_DECK} kind="prompt" count={props.view.promptsLeft} />
       <DeckPile pos={RESPONSE_DECK} kind="response" count={props.view.responsesLeft} />
-      <Cards {...props} onTags={setTags} />
+      <Cards {...props} onTags={setTags} onSeats={setSeats} />
     </Canvas>
+    {props.renderSeats?.(seats)}
     {tags.length > 0 && props.renderTags?.(tags)}
     </>
   );
