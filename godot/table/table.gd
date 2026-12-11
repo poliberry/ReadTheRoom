@@ -336,11 +336,23 @@ func show_state(view: Dictionary, hand: Array, me_id: String, my_submitted: Arra
 func _deal(cards: Array) -> void:
 	if cards.size() < 2 or Card3D._calm():
 		return
-	var now := Time.get_ticks_msec()
+	var now := Card3D.deal_clock
 	for slots in Table3D.deal_slots(cards.map(func(c: Card3D) -> String: return c.key)):
 		for s in slots:
 			var c: Card3D = cards[s[0]]
 			c.hold(now + int(s[1]))
+	# each seat's hand flies as one packet behind its first card
+	var packets := {}
+	for c: Card3D in cards:
+		if c.key.begins_with("seat-"):
+			var who := c.key.substr(0, c.key.rfind("-"))
+			if not packets.has(who):
+				packets[who] = []
+			packets[who].append(c)
+	for who in packets:
+		var p: Array = packets[who]
+		if p.size() > 1:
+			(p[0] as Card3D).lead_packet(p)
 
 
 ## Cards dealt together leave their deck one after another, each far enough behind the last
@@ -383,10 +395,8 @@ static func deal_slots(keys: Array) -> Array:
 	var order := seats.keys()
 	order.sort()
 	for who in order:
-		var m := 0
 		for i in seats[who]:
-			a.append([i, t + m * 10.0])
-			m += 1
+			a.append([i, t])  # together: they fly as one packet
 		t += seat_gap
 	out.append(a)
 	var r := []
@@ -396,7 +406,8 @@ static func deal_slots(keys: Array) -> Array:
 	return out
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	Card3D.deal_clock += int(minf(delta, 0.1) * 1000.0)  # as far as the cards move in a frame
 	if _unhover_at and Time.get_ticks_msec() - _unhover_at > 90:
 		_unhover_at = 0
 		_set_hovered("")

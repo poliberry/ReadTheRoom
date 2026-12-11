@@ -408,7 +408,10 @@ func _on_input(_cam: Node, event: InputEvent, _pos: Vector3, _normal: Vector3, _
 		clicked.emit(self)
 
 
-var _held_until := 0  ## (msec) waiting in the deck to be dealt: unseen and still till then
+var _held_until := 0  ## (msec of deal_clock) waiting in the deck to be dealt: unseen and still till then
+## Game time for dealing, in msec: it advances by the frames drawn, not the wall clock, so a slow
+## or hitched frame can't let several cards out of the deck at once.
+static var deal_clock := 0
 
 
 ## Keep the card unseen where it was placed (in the deck) until then, ms on the ticks clock.
@@ -451,8 +454,14 @@ func _goal_scale() -> float:
 
 
 func _process(delta: float) -> void:
+	if _lead:
+		if is_instance_valid(_lead) and _lead.is_inside_tree() and _lead._followers.has(self):
+			return  # flying in its leader's packet: placed by the leader
+		_lead = null
+		visible = true
+		_held_until = 0
 	if _held_until:
-		if Time.get_ticks_msec() < _held_until:
+		if deal_clock < _held_until:
 			return
 		_held_until = 0
 		visible = true
@@ -477,6 +486,7 @@ func _process(delta: float) -> void:
 			lean_goal = Vector3.UP.cross(flat).normalized() * -angle
 		_lean = _lean.lerp(lean_goal, 1.0 - exp(-delta * 10.0))
 	_keep_above_table()
+	_carry()
 	var k := 1.0 - exp(-delta * (60.0 if _calm() else 12.0))
 	# dimming and the halo fade rather than switch
 	var dim_goal := 1.0 if dim else 0.0
@@ -517,10 +527,19 @@ func _clearance(goal: Transform3D) -> float:
 ## table (leaving a deck, landing on a pile, swinging up into a seat's fan) is held up by however
 ## far its turn reaches below its centre.
 func _keep_above_table() -> void:
+	var d := _below_table()
+	if d > 0.0:
+		global_transform.origin.y += d
+		if _vel.y < 0:
+			_vel.y = 0.0
+
+
+## How far the card's lowest corner is down through the baize or the rail (0 when clear).
+func _below_table() -> float:
 	var o := global_transform.origin
 	var r := Vector2(o.x, o.z).length()
 	if r > 6.75 or o.y > 2.0:
-		return
+		return 0.0
 	var b := global_transform.basis.orthonormalized()
 	var a := _lean.length()
 	if a > 0.0001:
@@ -534,12 +553,68 @@ func _keep_above_table() -> void:
 	var near := clampf(6.35, r - span, r + span)
 	if absf(near - 6.35) < 0.2:
 		top = 0.03 + sqrt(0.04 - pow(near - 6.35, 2))
-	var low := top + 0.002 + reach
-	if o.y < low:
-		o.y = low
-		global_transform.origin = o
-		if _vel.y < 0:
-			_vel.y = 0.0
+	return maxf(0.0, top + 0.002 + reach - o.y)
+
+
+## A seat's hand is dealt as one packet: the first card flies and the others ride with it,
+## each where it will sit in the finished fan relative to the first, but closed up while far
+## off and opening out as the packet arrives. They're only ever turned within their own plane
+## and kept a card's thickness apart along it, so however the packet swings they never cross.
+var _lead: Card3D = null  ## riding in this card's packet
+var _followers: Array = []
+
+
+func lead_packet(cards: Array) -> void:
+	for c: Card3D in cards:
+		if c != self:
+			c._lead = self
+			_followers.append(c)
+
+
+func _carry() -> void:
+	if _followers.is_empty():
+		return
+	var rest := Transform3D(target.basis.orthonormalized(), target.origin)
+	var inv := rest.affine_inverse()
+	var dist := global_transform.origin.distance_to(rest.origin)
+	var p := smoothstep(1.6, 0.12, dist)  # 0 far off, 1 arriving
+	var me := Transform3D(global_transform.basis.orthonormalized(), global_transform.origin)
+	var k := _scale / maxf(target_scale, 0.001)
+	var tip := Basis.IDENTITY
+	if _lean.length() > 0.0001:
+		tip = Basis(_lean.normalized(), _lean.length())
+	var cards: Array = []
+	var lowest := 0.0
+	for c in _followers.duplicate():
+		if not is_instance_valid(c) or not c.is_inside_tree():
+			_followers.erase(c)
+			continue
+		var rel := inv * Transform3D(c.target.basis.orthonormalized(), c.target.origin)
+		var turn := atan2(rel.basis.x.y, rel.basis.x.x)
+		var off := Vector3(rel.origin.x * p, rel.origin.y * p, rel.origin.z)
+		c.global_transform = Transform3D(me.basis * Basis(Vector3(0, 0, 1), turn * p), me.origin + tip * (me.basis * (off * k)))
+		c._lean = _lean
+		c._scale = _scale * c.target_scale / maxf(target_scale, 0.001)
+		c._scale_vel = _scale_vel
+		c._vel = _vel
+		c._spin = Vector3.ZERO
+		c._held_until = 0
+		c.visible = visible
+		lowest = maxf(lowest, c._below_table())
+		cards.append(c)
+	# the packet stays up off the table as a whole
+	if lowest > 0.0:
+		global_transform.origin.y += lowest
+		for c: Card3D in cards:
+			c.global_transform.origin.y += lowest
+		_vel.y = maxf(_vel.y, 0.0)
+	for c: Card3D in cards:
+		c._apply_body()
+	# landed: each settles the last hair on its own
+	if p >= 1.0 and dist < 0.02 and _vel.length() < 0.05:
+		for c: Card3D in cards:
+			c._lead = null
+		_followers.clear()
 
 
 ## Reduce motion: glide straight there, no give, arc or tip.

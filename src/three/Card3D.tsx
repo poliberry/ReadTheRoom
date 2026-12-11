@@ -61,6 +61,8 @@ function dip(q: THREE.Quaternion, s: number): number {
 }
 
 const axisX = new THREE.Vector3();
+const restPos = new THREE.Vector3();
+const restQuat = new THREE.Quaternion();
 const axisY = new THREE.Vector3();
 /**
  * Whatever the motion, no corner goes through the baize or the rail: a card turning near the table
@@ -68,8 +70,16 @@ const axisY = new THREE.Vector3();
  * turn reaches below its centre. Returns whether it had to lift the card.
  */
 function keepAboveTable(p: THREE.Vector3, q: THREE.Quaternion, s: number): boolean {
+  const d = belowTable(p, q, s);
+  if (d <= 0) return false;
+  p.y += d;
+  return true;
+}
+
+/** How far a card's lowest corner is down through the baize or the rail (0 when clear). */
+function belowTable(p: THREE.Vector3, q: THREE.Quaternion, s: number): number {
   const r = Math.hypot(p.x, p.z);
-  if (r > 6.75 || p.y > 2) return false;
+  if (r > 6.75 || p.y > 2) return 0;
   axisX.set(1, 0, 0).applyQuaternion(q);
   axisY.set(0, 1, 0).applyQuaternion(q);
   const reach = dip(q, s) + 0.006 * s;
@@ -77,10 +87,71 @@ function keepAboveTable(p: THREE.Vector3, q: THREE.Quaternion, s: number): boole
   const span = ((Math.abs(axisX.x) + Math.abs(axisX.z)) * CARD_W * s) / 2 + ((Math.abs(axisY.x) + Math.abs(axisY.z)) * CARD_H * s) / 2;
   const near = THREE.MathUtils.clamp(6.35, r - span, r + span);
   const top = Math.abs(near - 6.35) < 0.2 ? 0.03 + Math.sqrt(0.04 - (near - 6.35) ** 2) : 0.005;
-  const low = top + 0.002 + reach;
-  if (p.y >= low) return false;
-  p.y = low;
-  return true;
+  return Math.max(0, top + 0.002 + reach - p.y);
+}
+
+/**
+ * A seat's hand is dealt as one packet: the first card flies and the others ride with it, each
+ * where it will sit in the finished fan relative to the first, closed up while far off and opening
+ * out as the packet arrives. They're only ever turned within their own plane and kept a card's
+ * thickness apart along it, so however the packet swings they never cross. Riders by leader key.
+ */
+interface Rider {
+  group: THREE.Group;
+  rest: THREE.Vector3; // where it will sit
+  restQuat: THREE.Quaternion;
+  scale: number;
+  free: boolean; // landed: settles the last hair on its own
+  carried: boolean; // the leader has placed it (till then it waits unseen in the deck)
+}
+const packets = new Map<string, Set<Rider>>();
+
+/**
+ * Game time for dealing, in ms: it advances by the frames drawn (a long one counts as 50ms), not
+ * the wall clock, so a slow or hitched frame can't let several cards out of the deck at once.
+ */
+export const dealClock = { ms: 0, frame: -1 };
+export function tickDealClock(frame: number, dt: number) {
+  if (dealClock.frame === frame) return;
+  dealClock.frame = frame;
+  dealClock.ms += Math.min(dt, 0.05) * 1000;
+}
+const _inv = new THREE.Quaternion();
+const _rel = new THREE.Quaternion();
+const _turn = new THREE.Quaternion();
+const _off = new THREE.Vector3();
+const Z = new THREE.Vector3(0, 0, 1);
+
+/** The leader places its riders; returns whether it's still carrying any. */
+function carry(riders: Set<Rider>, g: THREE.Group, rest: THREE.Vector3, restQuat: THREE.Quaternion, scale: number): boolean {
+  const dist = g.position.distanceTo(rest);
+  const p = THREE.MathUtils.smoothstep(1.6 - dist, 0, 1.48); // 0 far off, 1 arriving (within 0.12)
+  _inv.copy(restQuat).invert();
+  const k = g.scale.x / Math.max(scale, 0.001);
+  let lowest = 0;
+  let carrying = false;
+  for (const r of riders) {
+    if (r.free) continue;
+    carrying = true;
+    _rel.copy(_inv).multiply(r.restQuat);
+    axisX.set(1, 0, 0).applyQuaternion(_rel);
+    const turn = Math.atan2(axisX.y, axisX.x);
+    _off.copy(r.rest).sub(rest).applyQuaternion(_inv);
+    _off.set(_off.x * p, _off.y * p, _off.z).multiplyScalar(k).applyQuaternion(g.quaternion);
+    r.group.quaternion.copy(g.quaternion).multiply(_turn.setFromAxisAngle(Z, turn * p));
+    r.group.position.copy(g.position).add(_off);
+    r.group.scale.setScalar((g.scale.x * r.scale) / Math.max(scale, 0.001));
+    r.group.visible = g.visible;
+    r.carried = true;
+    lowest = Math.max(lowest, belowTable(r.group.position, r.group.quaternion, r.group.scale.x));
+  }
+  // the packet stays up off the table as a whole
+  if (lowest > 0) {
+    g.position.y += lowest;
+    for (const r of riders) if (!r.free) r.group.position.y += lowest;
+  }
+  if (carrying && p >= 1 && dist < 0.02) for (const r of riders) r.free = true;
+  return carrying;
 }
 
 /**
@@ -153,6 +224,8 @@ interface Props {
   spec: CardSpec;
   /** when to come out of the deck (performance.now() ms): hidden until then */
   startAt?: number;
+  /** dealt in this card's packet: rides with it until it lands */
+  leadKey?: string;
   hovered: boolean;
   /** the card under the pointer, or null (with the card it left) */
   onHover?: (key: string | null, left?: string) => void;
@@ -160,7 +233,7 @@ interface Props {
   onDoubleClick?: (key: string) => void;
 }
 
-export function Card3D({ spec, startAt, hovered, onHover, onClick, onDoubleClick }: Props) {
+export function Card3D({ spec, startAt, leadKey, hovered, onHover, onClick, onDoubleClick }: Props) {
   const group = useRef<THREE.Group>(null);
   const glowMat = useRef<THREE.MeshBasicMaterial>(null);
   const faceMat = useRef<THREE.MeshStandardMaterial>(null);
@@ -183,6 +256,21 @@ export function Card3D({ spec, startAt, hovered, onHover, onClick, onDoubleClick
   const glow = spec.glow === "#e8472b" ? look.theme.glow : spec.glow;
   const targetPos = useRef(new THREE.Vector3());
   const targetQuat = useRef(new THREE.Quaternion());
+  const rider = useRef<Rider | null>(null);
+  // riding in a leader's packet: it places this card until the packet lands
+  useEffect(() => {
+    if (!leadKey || !group.current) return;
+    const r: Rider = { group: group.current, rest: new THREE.Vector3(), restQuat: new THREE.Quaternion(), scale: 1, free: false, carried: false };
+    rider.current = r;
+    let set = packets.get(leadKey);
+    if (!set) packets.set(leadKey, (set = new Set()));
+    set.add(r);
+    return () => {
+      set.delete(r);
+      if (!set.size && packets.get(leadKey) === set) packets.delete(leadKey);
+      rider.current = null;
+    };
+  }, [leadKey]);
 
   // The table renders on demand: wake it whenever this card's target changes.
   useEffect(() => invalidate());
@@ -199,10 +287,24 @@ export function Card3D({ spec, startAt, hovered, onHover, onClick, onDoubleClick
     mounted.add(spec.key);
   }, [spec.key]);
 
-  useFrame((_, dt) => {
+  useFrame((state, dt) => {
+    tickDealClock(state.gl.info.render.frame, dt);
     const g = group.current;
     if (!g) return;
-    if (!initialized.current && startAt !== undefined && performance.now() < startAt) {
+    const r = rider.current;
+    if (r && !r.free && leadKey && packets.get(leadKey)?.has(r) && mounted.has(leadKey)) {
+      resolvePose(spec.pose, camera, r.rest, r.restQuat);
+      r.scale = spec.pose.scale ?? 1;
+      if (!r.carried) g.visible = false;
+      initialized.current = true; // carries on from wherever the packet leaves it
+      invalidate();
+      return;
+    }
+    if (r && !r.free) {
+      r.free = true; // the leader's gone: fly on alone
+      initialized.current = true;
+    }
+    if (!initialized.current && startAt !== undefined && dealClock.ms < startAt) {
       g.visible = false;
       invalidate();
       return;
@@ -211,6 +313,8 @@ export function Card3D({ spec, startAt, hovered, onHover, onClick, onDoubleClick
     const pose = spec.pose;
     resolvePose(pose, camera, targetPos.current, targetQuat.current);
     let scale = pose.scale ?? 1;
+    restPos.copy(targetPos.current);
+    restQuat.copy(targetQuat.current);
 
     // hover lift (towards the camera and up)
     if (hovered && spec.interactive) {
@@ -222,12 +326,12 @@ export function Card3D({ spec, startAt, hovered, onHover, onClick, onDoubleClick
     }
 
     // dealt off a deck: lift clear of it first, turning slowly, so the next card off it isn't cut through
-    const sinceDeal = dealtAt.current ? performance.now() - dealtAt.current : Infinity;
+    const sinceDeal = dealtAt.current ? dealClock.ms - dealtAt.current : Infinity;
     if (sinceDeal < 220) targetPos.current.y += 0.5 * (1 - sinceDeal / 220);
 
     if (!initialized.current) {
       initialized.current = true;
-      if (startAt !== undefined && spec.spawn) dealtAt.current = performance.now();
+      if (startAt !== undefined && spec.spawn) dealtAt.current = Math.max(1, dealClock.ms);
       const from = spec.spawnFromKey ? lastPose.get(spec.spawnFromKey) : undefined;
       if (from) {
         g.position.copy(from.pos);
@@ -266,6 +370,8 @@ export function Card3D({ spec, startAt, hovered, onHover, onClick, onDoubleClick
     } else g.scale.setScalar(scale);
 
     if (keepAboveTable(g.position, g.quaternion, g.scale.x)) moving = true;
+    const riders = packets.get(spec.key);
+    if (riders && carry(riders, g, restPos, restQuat, scale)) moving = true;
 
     const dimTarget = spec.dim ? 0.45 : 1;
     for (const m of [faceMat.current, backMat.current]) {
