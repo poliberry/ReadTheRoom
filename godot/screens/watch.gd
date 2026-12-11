@@ -40,7 +40,7 @@ var _body: VBoxContainer
 var _scroll: ScrollContainer
 var _timer: Timer
 var _live: LiveQuery
-var _live_tag: Control  ## "Syncing", or "Live" with its green dot
+var _live_tag: ConnDot  ## the connection, as a dot (green live, amber syncing)
 
 
 func _ready() -> void:
@@ -236,7 +236,7 @@ func _build() -> void:
 	_head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	titles.add_child(_head)
 	row.add_child(titles)
-	_live_tag = _ghost_tag("Syncing")
+	_live_tag = ConnDot.new()
 	row.add_child(_live_tag)
 	_show_live()
 	top.add_child(row)
@@ -491,38 +491,10 @@ func _answer(sub: Dictionary, i: int, won: bool, dim: bool, voted: bool, open: b
 	return card
 
 
-## .tag.ghost / .tag.ghost.live
+## The connection dot: green once the live connection is up.
 func _show_live() -> void:
-	if not is_instance_valid(_live_tag):
-		return
-	var live := _live != null and _live.is_live()
-	var row: HBoxContainer = _live_tag.get_child(0)
-	(row.get_child(-1) as Label).text = "LIVE" if live else "SYNCING"
-	row.get_child(0).visible = live
-
-
-func _ghost_tag(text: String) -> Control:
-	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(UI.PAPER, 0.12), 6), 7, 3))
-	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var row := UI.hbox(6)
-	var dot := Panel.new()  # .tag.live::before
-	dot.custom_minimum_size = Vector2(6, 6)
-	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var ds := UI.box(Color("#5bd17a"), 3)
-	ds.shadow_color = Color(91 / 255.0, 209 / 255.0, 122 / 255.0, 0.25)
-	ds.shadow_size = 3
-	dot.add_theme_stylebox_override("panel", ds)
-	dot.visible = false
-	row.add_child(dot)
-	var l := Label.new()
-	l.text = text.to_upper()
-	l.add_theme_font_override("font", UI.font(850, 100, 1))
-	l.add_theme_font_size_override("font_size", 10)
-	l.add_theme_color_override("font_color", UI.PAPER)
-	row.add_child(l)
-	p.add_child(row)
-	return p
+	if is_instance_valid(_live_tag):
+		_live_tag.state = "live" if _live != null and _live.is_live() else "polling"
 
 
 func _style(bg: Color, radius: int, l: float, t: float, r: float, b: float, border := 0, border_color := UI.INK, lift := 0) -> StyleBoxFlat:

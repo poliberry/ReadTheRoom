@@ -11,7 +11,8 @@ import { Confetti } from "../ui/Confetti";
 import { Icon } from "../ui/icons";
 import { EffectsLayer } from "../ui/Effects";
 import { sfx } from "../ui/sound";
-import { CardPointsButton, WriteCardModal } from "../ui/WriteCard";
+import { CardPointsButton, WriteCardButton, WriteCardModal } from "../ui/WriteCard";
+import { ConnDot } from "../ui/ConnDot";
 import { ChatDock, EmoteButton, ExtrasButton, ReportModal, ShareButton } from "../ui/TableExtras";
 import { SoundboardButton } from "../ui/Soundboard";
 
@@ -192,17 +193,12 @@ export function Game() {
               {room.code}
             </span>
           )}
-          {ctl.mode === "online" && (
-            <span className={`tag ${connection === "reconnecting" ? "accent" : "ghost"} ${connection === "live" ? "live" : ""}`} style={{ padding: "6px 9px" }}>
-              {connection === "live" ? "Live" : connection === "reconnecting" ? "Reconnecting…" : "Syncing"}
-            </span>
-          )}
+          {ctl.mode === "online" && <ConnDot state={connection} />}
           {view.audience > 0 && (
             <span className="tag ghost" style={{ padding: "6px 9px" }} title="People watching by link">
               <Icon name="eye" size={13} /> {view.audience}
             </span>
           )}
-          {view.phase !== "gameOver" && <CardPointsButton dark onClick={() => setWriting(true)} />}
         </div>
         <Plates view={view} meId={meId} />
         <EffectsLayer effects={view.effects} players={view.players} />
@@ -257,6 +253,7 @@ export function Game() {
           <ChatDock view={view} meId={meId} />
           <EmoteButton />
           {view.phase !== "gameOver" && <ExtrasButton />}
+          {view.phase !== "gameOver" && <WriteCardButton onClick={() => setWriting(true)} />}
           <SoundboardButton />
         </div>
 

@@ -22,6 +22,17 @@ export function CardPointsButton({ onClick, dark }: { onClick: () => void; dark?
   );
 }
 
+/** The table dock's round "write a card" button, with your Card Points on its badge. */
+export function WriteCardButton({ onClick }: { onClick: () => void }) {
+  const points = useMyCardPoints();
+  return (
+    <button className="dock-btn" onClick={onClick} title={`Write a card with Card Points (you have ${points})`} aria-label="Write a card">
+      <Icon name="edit" size={20} />
+      <span className="badge cp num">{points}</span>
+    </button>
+  );
+}
+
 export function WriteCardModal({ onClose }: { onClose: () => void }) {
   const points = useMyCardPoints();
   const phase = useGame((g) => g.view?.phase);

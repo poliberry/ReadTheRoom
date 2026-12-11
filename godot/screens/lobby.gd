@@ -15,7 +15,7 @@ var _switches := {}  # setting key -> Switch
 var _nsfw_row: Control
 var _visibility_row: Control
 var _visibility: Seg
-var _conn: PanelContainer
+var _conn: ConnDot  ## the connection, as a dot
 var _audience_count: Label
 var _picker: Control
 var _shown := ""  # what the players grid shows, so it only rebuilds on change
@@ -101,8 +101,7 @@ func _top_bar() -> Control:
 		UI.toast_main(self, "Room code %s copied" % Room.code))
 	bar.add_child(UI.margin(code, 4, 0, 0, 0))
 
-	_conn = PanelContainer.new()
-	_conn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_conn = ConnDot.new()
 	bar.add_child(_conn)
 
 	var invite := UI.button("Invite link", "card", "sm", "send")
@@ -126,27 +125,7 @@ func _top_bar() -> Control:
 
 
 func _connection_tag() -> void:
-	for c in _conn.get_children():
-		c.queue_free()
-	var live := Room.connection == "live"
-	var reconnecting := Room.connection == "reconnecting"
-	var bg := UI.ACCENT if reconnecting else Color(UI.PAPER, 0.12)
-	_conn.add_theme_stylebox_override("panel", UI.pad(UI.box(bg, 6), 7, 3))
-	var row := UI.hbox(6)
-	if live:
-		var dot := Panel.new()
-		dot.custom_minimum_size = Vector2(6, 6)
-		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		dot.add_theme_stylebox_override("panel", UI.box(Color("#5bd17a"), 3))
-		row.add_child(dot)
-	var l := Label.new()
-	# the web's Lobby: "Live" on the push connection, "Syncing" while polling
-	l.text = "LIVE" if live else ("RECONNECTING…" if reconnecting else "SYNCING")
-	l.add_theme_font_override("font", UI.font(850, 100, 1))
-	l.add_theme_font_size_override("font_size", 10)
-	l.add_theme_color_override("font_color", UI.PAPER)
-	row.add_child(l)
-	_conn.add_child(row)
+	_conn.state = Room.connection
 
 
 # ---------------------------------------------------------------- players

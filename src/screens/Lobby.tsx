@@ -13,6 +13,7 @@ import { sfx } from "../ui/sound";
 import { TopRight } from "./Home";
 import { CardPointsButton, WriteCardModal } from "../ui/WriteCard";
 import { ChatDock } from "../ui/TableExtras";
+import { ConnDot } from "../ui/ConnDot";
 import { RoomMusicSetting } from "../ui/RoomMusic";
 
 export function usePackChoices() {
@@ -120,9 +121,7 @@ export function Lobby() {
           </button>
         )}
         {online && (
-          <span className={`tag ${connection === "reconnecting" ? "accent" : "ghost"} ${connection === "live" ? "live" : ""}`}>
-            {connection === "live" ? "Live" : connection === "reconnecting" ? "Reconnecting…" : "Syncing"}
-          </span>
+          <ConnDot state={connection} />
         )}
         {online && room && (
           <button

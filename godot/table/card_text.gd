@@ -6,14 +6,18 @@ class_name CardText
 const ELLIPSIS := "\u2026"
 const HYPHEN := "-"
 
-static var _punct_re: RegEx
+const MIN_HEAD := 2
+const MIN_TAIL := 3
+
+static var _letters_re: RegEx
 static var _alnum_re: RegEx
 
 
-static func _punct() -> RegEx:
-	if not _punct_re:
-		_punct_re = RegEx.create_from_string("(*UCP)^[\\p{P}\\p{S}]+$")
-	return _punct_re
+## How many letters and digits a piece has.
+static func _letters(piece: String) -> int:
+	if not _letters_re:
+		_letters_re = RegEx.create_from_string("(*UCP)[\\p{L}\\p{N}]")
+	return _letters_re.search_all(piece).size()
 
 
 static func _alnum_end() -> RegEx:
@@ -59,14 +63,15 @@ static func layout_with(text: String, measure: Callable, max_width: float, max_l
 				continue
 			if line:
 				lines.append(line)
-			# a piece wider than the card: break it with a hyphen where it reaches the edge, never
-			# leaving only its punctuation to go on the next line
+			# a piece wider than the card: break it with a hyphen where it reaches the edge
 			var rest := part
 			while measure.call(rest) > max_width and rest.length() > 1:
 				var n := rest.length() - 1
 				while n > 1 and measure.call(rest.left(n) + HYPHEN) > max_width:
 					n -= 1
-				while n > 1 and _punct().search(rest.substr(n)) != null:
+				# as a typesetter would: at least 2 letters before the hyphen and 3 after it
+				# (not counting punctuation), so no "personalit-y."
+				while n > MIN_HEAD and _letters(rest.substr(n)) < MIN_TAIL and _letters(rest) >= MIN_HEAD + MIN_TAIL:
 					n -= 1
 				var piece := rest.left(n)
 				lines.append(piece + HYPHEN if n > 1 and _alnum_end().search(piece) != null else piece)
