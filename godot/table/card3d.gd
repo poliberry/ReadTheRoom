@@ -408,6 +408,15 @@ func _on_input(_cam: Node, event: InputEvent, _pos: Vector3, _normal: Vector3, _
 		clicked.emit(self)
 
 
+var _held_until := 0  ## (msec) waiting in the deck to be dealt: unseen and still till then
+
+
+## Keep the card unseen where it was placed (in the deck) until then, ms on the ticks clock.
+func hold(until_ms: int) -> void:
+	_held_until = until_ms
+	visible = false
+
+
 ## Snap straight to a pose (new cards appear at their spawn point).
 func place(t: Transform3D, s: float) -> void:
 	global_transform = t
@@ -442,6 +451,14 @@ func _goal_scale() -> float:
 
 
 func _process(delta: float) -> void:
+	if _held_until:
+		if Time.get_ticks_msec() < _held_until:
+			return
+		_held_until = 0
+		visible = true
+		# lifted off the deck before it turns, clear of the next card coming off it
+		if not _calm():
+			_vel.y = maxf(_vel.y, 3.0)
 	delta = minf(delta, 0.1)  # after a hitch, carry on rather than leap
 	var goal := _goal()
 	var goal_scale := _goal_scale()
@@ -459,6 +476,7 @@ func _process(delta: float) -> void:
 			var angle := minf(flat.length() * LEAN, LEAN_MAX)
 			lean_goal = Vector3.UP.cross(flat).normalized() * -angle
 		_lean = _lean.lerp(lean_goal, 1.0 - exp(-delta * 10.0))
+	_keep_above_table()
 	var k := 1.0 - exp(-delta * (60.0 if _calm() else 12.0))
 	# dimming and the halo fade rather than switch
 	var dim_goal := 1.0 if dim else 0.0
@@ -474,6 +492,54 @@ func _process(delta: float) -> void:
 		_glow_now = glow_goal if near else g
 		_draw_glow()
 	_apply_body()
+
+
+## Coming down onto a pile or a deck: how far to hold the card up so it can't cut through the
+## cards it lands on. A card lying flat dips no lower than its centre, but one still turning or
+## tipped reaches down by a corner: it keeps that much higher until it has turned flat, and so
+## drops onto the pile rather than slicing into it. Cards headed anywhere but flat on the table
+## (your hand, the seats, cards held up to you) need none.
+func _lands_flat(goal: Transform3D) -> bool:
+	return absf(goal.basis.z.normalized().y) >= 0.9 and goal.origin.y <= 1.5
+
+
+func _clearance(goal: Transform3D) -> float:
+	if not _lands_flat(goal):
+		return 0.0
+	var b: Basis = _body.global_transform.basis if _body else global_transform.basis
+	var dip := absf(b.x.y) * W / 2 + absf(b.y.y) * H / 2 + absf(b.z.y) * THICK / 2
+	var g := goal.basis.scaled(Vector3.ONE * target_scale)
+	var rest := absf(g.x.y) * W / 2 + absf(g.y.y) * H / 2 + absf(g.z.y) * THICK / 2
+	return maxf(0.0, dip - rest)
+
+
+## Whatever the motion, no corner goes through the baize or the rail: a card turning near the
+## table (leaving a deck, landing on a pile, swinging up into a seat's fan) is held up by however
+## far its turn reaches below its centre.
+func _keep_above_table() -> void:
+	var o := global_transform.origin
+	var r := Vector2(o.x, o.z).length()
+	if r > 6.75 or o.y > 2.0:
+		return
+	var b := global_transform.basis.orthonormalized()
+	var a := _lean.length()
+	if a > 0.0001:
+		b = Basis(_lean / a, a) * b
+	b = b.scaled(Vector3.ONE * _scale)
+	var reach := absf(b.x.y) * W / 2 + absf(b.y.y) * H / 2 + absf(b.z.y) * THICK / 2
+	# the rail is a tube of radius 0.2 round r = 6.35, centred 0.03 up; a card's corner can reach
+	# past its centre by up to its own half-size, so take the highest surface it could be over
+	var span := (absf(b.x.x) + absf(b.x.z)) * W / 2 + (absf(b.y.x) + absf(b.y.z)) * H / 2
+	var top := 0.005
+	var near := clampf(6.35, r - span, r + span)
+	if absf(near - 6.35) < 0.2:
+		top = 0.03 + sqrt(0.04 - pow(near - 6.35, 2))
+	var low := top + 0.002 + reach
+	if o.y < low:
+		o.y = low
+		global_transform.origin = o
+		if _vel.y < 0:
+			_vel.y = 0.0
 
 
 ## Reduce motion: glide straight there, no give, arc or tip.
@@ -508,8 +574,17 @@ func _spring(dt: float, goal: Transform3D, goal_scale: float) -> void:
 	var across := Vector2(to.x, to.z).length()
 	var flatness := across / maxf(to.length(), 0.0001)
 	var aim := goal.origin + Vector3.UP * minf(across * ARC, ARC_MAX) * flatness * flatness
+	var lift := _clearance(goal)
+	aim.y += lift
 	_vel += ((aim - cur.origin) * STIFFNESS - _vel * DAMPING) * dt
 	var pos := cur.origin + _vel * dt
+	# landing flat on the table or a pile, the spring's give mustn't carry it down into the
+	# cards beneath: it settles onto its place from above
+	if _lands_flat(goal) and Vector2(pos.x - goal.origin.x, pos.z - goal.origin.z).length() < 1.5:
+		var floor_y := goal.origin.y + lift
+		if pos.y < floor_y:
+			pos.y = floor_y
+			_vel.y = maxf(_vel.y, 0.0)
 	# turning: the same spring, on the angle still to go
 	var q := Quaternion(cur.basis.orthonormalized())
 	var err := Quaternion(goal.basis.orthonormalized()) * q.inverse()

@@ -84,10 +84,22 @@ function held(seat: V3, i: number, n: number): CardPose {
   const s = 0.46;
   const r = CARD_H * s * 0.75; // the cards turn about a point below their middle, like a held fan
   const up = new THREE.Vector3(0, 1, 0).applyQuaternion(_q);
+  // held up clear of the felt: the outer cards of a wide fan reach down by a corner
+  const pivotY = seat[1] + 0.25 - _y.y * r;
+  _m.makeBasis(_x, _y, _z);
+  const base = new THREE.Quaternion().setFromRotationMatrix(_m);
+  let low = Infinity;
+  for (const k of n > 1 ? [0, n - 1] : [0]) {
+    const qk = base.clone().multiply(_fan.setFromAxisAngle(new THREE.Vector3(0, 0, 1), -(k - (n - 1) / 2) * spread));
+    const ky = new THREE.Vector3(0, 1, 0).applyQuaternion(qk);
+    const kx = new THREE.Vector3(1, 0, 0).applyQuaternion(qk);
+    low = Math.min(low, pivotY + ky.y * r - (Math.abs(kx.y) * CARD_W * s) / 2 - (Math.abs(ky.y) * CARD_H * s) / 2);
+  }
+  const lift = Math.max(0, 0.04 - low);
   const pos: V3 = [
-    seat[0] - _y.x * r + up.x * r - _z.x * i * 0.004,
-    seat[1] + 0.25 - _y.y * r + up.y * r - _z.y * i * 0.004,
-    seat[2] - _y.z * r + up.z * r - _z.z * i * 0.004,
+    seat[0] - _y.x * r + up.x * r - _z.x * i * 0.007,
+    pivotY + lift + up.y * r - _z.y * i * 0.007,
+    seat[2] - _y.z * r + up.z * r - _z.z * i * 0.007,
   ];
   return { space: "world", pos, rot: [_e.x, _e.y, _e.z], faceUp: true, scale: s };
 }
@@ -191,13 +203,14 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
       const angle = s * 2.2 + r;
       const rad = 0.25 + (s % 3) * 0.28;
       return worldFlat(
-        [PILE_CENTER[0] + Math.cos(angle) * rad + j * 0.18, PILE_CENTER[1] + s * 0.006 + j * 0.003, PILE_CENTER[2] + Math.sin(angle) * rad * 0.7 + j * 0.05],
+        [PILE_CENTER[0] + Math.cos(angle) * rad + j * 0.18, PILE_CENTER[1] + (s * pick + j) * 0.014, PILE_CENTER[2] + Math.sin(angle) * rad * 0.7 + j * 0.05],
         (r - 0.5) * 1.4 + j * 0.15,
         false,
         1.05,
       );
     };
-    // your own answers face up (two piles if you bought a second answer). They have their own keys:
+    // your own answers face down like everyone's until the reveal (two piles if you bought a second
+    // answer). They have their own keys:
     // the others' face-down cards keep theirs as you play, so yours flies out of your hand instead
     // of taking over a card someone else already put down.
     const minePiles = mySubmitted.length ? Math.max(1, Math.round(mySubmitted.length / pick)) : 0;
@@ -208,7 +221,7 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
         kind: "response",
         text: c.text,
         pack: packOf(view, c.packId),
-        pose: { ...pileSlot(j % pick, Math.floor(j / pick)), faceUp: true },
+        pose: pileSlot(j % pick, Math.floor(j / pick)),
       }),
     );
     slot = minePiles;

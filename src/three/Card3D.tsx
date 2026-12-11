@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import { useLook } from "./look";
-import { backTexture, cardGeometry, faceKey, faceTexture, releaseFace, retainFace, type CardKind } from "./cardTextures";
+import { CARD_H, CARD_W, backTexture, cardGeometry, faceKey, faceTexture, releaseFace, retainFace, type CardKind } from "./cardTextures";
 
 export type V3 = [number, number, number];
 
@@ -51,6 +51,46 @@ const toColor = (c: string) => {
 
 const mounted = new Set<string>();
 const tmpPos = new THREE.Vector3();
+const axis = new THREE.Vector3();
+
+/** How far a card at this rotation and scale reaches below its centre (half its vertical extent). */
+function dip(q: THREE.Quaternion, s: number): number {
+  const x = Math.abs(axis.set(1, 0, 0).applyQuaternion(q).y);
+  const y = Math.abs(axis.set(0, 1, 0).applyQuaternion(q).y);
+  return ((x * CARD_W) / 2 + (y * CARD_H) / 2) * s;
+}
+
+const axisX = new THREE.Vector3();
+const axisY = new THREE.Vector3();
+/**
+ * Whatever the motion, no corner goes through the baize or the rail: a card turning near the table
+ * (leaving a deck, landing on a pile, swinging up into a seat's fan) is held up by however far its
+ * turn reaches below its centre. Returns whether it had to lift the card.
+ */
+function keepAboveTable(p: THREE.Vector3, q: THREE.Quaternion, s: number): boolean {
+  const r = Math.hypot(p.x, p.z);
+  if (r > 6.75 || p.y > 2) return false;
+  axisX.set(1, 0, 0).applyQuaternion(q);
+  axisY.set(0, 1, 0).applyQuaternion(q);
+  const reach = dip(q, s) + 0.006 * s;
+  // the rail is a tube of radius 0.2 round r = 6.35, 0.03 up: take the highest surface a corner could be over
+  const span = ((Math.abs(axisX.x) + Math.abs(axisX.z)) * CARD_W * s) / 2 + ((Math.abs(axisY.x) + Math.abs(axisY.z)) * CARD_H * s) / 2;
+  const near = THREE.MathUtils.clamp(6.35, r - span, r + span);
+  const top = Math.abs(near - 6.35) < 0.2 ? 0.03 + Math.sqrt(0.04 - (near - 6.35) ** 2) : 0.005;
+  const low = top + 0.002 + reach;
+  if (p.y >= low) return false;
+  p.y = low;
+  return true;
+}
+
+/**
+ * A card landing flat near the table turns on the way down, and a tilted card reaches lower than
+ * a flat one: keep it high enough that its lowest corner clears where it will finally rest.
+ */
+function clearance(target: THREE.Quaternion, targetPos: THREE.Vector3, current: THREE.Quaternion, scaleNow: number, scaleGoal: number): number {
+  if (targetPos.y > 1.5 || Math.abs(axis.set(0, 0, 1).applyQuaternion(target).y) < 0.9) return 0;
+  return Math.max(0, dip(current, scaleNow) - dip(target, scaleGoal));
+}
 const tmpEuler = new THREE.Euler();
 const FLIP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 
@@ -111,6 +151,8 @@ function badgeTexture(n: number) {
 
 interface Props {
   spec: CardSpec;
+  /** when to come out of the deck (performance.now() ms): hidden until then */
+  startAt?: number;
   hovered: boolean;
   /** the card under the pointer, or null (with the card it left) */
   onHover?: (key: string | null, left?: string) => void;
@@ -118,12 +160,13 @@ interface Props {
   onDoubleClick?: (key: string) => void;
 }
 
-export function Card3D({ spec, hovered, onHover, onClick, onDoubleClick }: Props) {
+export function Card3D({ spec, startAt, hovered, onHover, onClick, onDoubleClick }: Props) {
   const group = useRef<THREE.Group>(null);
   const glowMat = useRef<THREE.MeshBasicMaterial>(null);
   const faceMat = useRef<THREE.MeshStandardMaterial>(null);
   const backMat = useRef<THREE.MeshStandardMaterial>(null);
   const initialized = useRef(false);
+  const dealtAt = useRef(0); // dealt from a deck: rises off it before it turns
   const wasMoving = useRef(false);
   const camera = useThree((s) => s.camera);
   const invalidate = useThree((s) => s.invalidate);
@@ -159,6 +202,12 @@ export function Card3D({ spec, hovered, onHover, onClick, onDoubleClick }: Props
   useFrame((_, dt) => {
     const g = group.current;
     if (!g) return;
+    if (!initialized.current && startAt !== undefined && performance.now() < startAt) {
+      g.visible = false;
+      invalidate();
+      return;
+    }
+    g.visible = true;
     const pose = spec.pose;
     resolvePose(pose, camera, targetPos.current, targetQuat.current);
     let scale = pose.scale ?? 1;
@@ -172,8 +221,13 @@ export function Card3D({ spec, hovered, onHover, onClick, onDoubleClick }: Props
       }
     }
 
+    // dealt off a deck: lift clear of it first, turning slowly, so the next card off it isn't cut through
+    const sinceDeal = dealtAt.current ? performance.now() - dealtAt.current : Infinity;
+    if (sinceDeal < 220) targetPos.current.y += 0.5 * (1 - sinceDeal / 220);
+
     if (!initialized.current) {
       initialized.current = true;
+      if (startAt !== undefined && spec.spawn) dealtAt.current = performance.now();
       const from = spec.spawnFromKey ? lastPose.get(spec.spawnFromKey) : undefined;
       if (from) {
         g.position.copy(from.pos);
@@ -189,6 +243,8 @@ export function Card3D({ spec, hovered, onHover, onClick, onDoubleClick }: Props
       }
     }
 
+    targetPos.current.y += clearance(targetQuat.current, targetPos.current, g.quaternion, g.scale.x, scale);
+
     // The table only renders while something moves, so R3F's delta for the first frame after a
     // pause is the whole idle gap. Start each animation with one normal frame's step instead of a
     // jump; once moving, follow real time (up to 1/4s) so slow machines don't play in slow motion.
@@ -201,13 +257,15 @@ export function Card3D({ spec, hovered, onHover, onClick, onDoubleClick }: Props
       moving = true;
     } else g.position.copy(targetPos.current);
     if (1 - Math.abs(g.quaternion.dot(targetQuat.current)) > SETTLE_ROT) {
-      g.quaternion.slerp(targetQuat.current, k);
+      g.quaternion.slerp(targetQuat.current, sinceDeal < 120 ? k * 0.35 : k);
       moving = true;
     } else g.quaternion.copy(targetQuat.current);
     if (Math.abs(g.scale.x - scale) > SETTLE_SCALE) {
       g.scale.setScalar(THREE.MathUtils.lerp(g.scale.x, scale, k));
       moving = true;
     } else g.scale.setScalar(scale);
+
+    if (keepAboveTable(g.position, g.quaternion, g.scale.x)) moving = true;
 
     const dimTarget = spec.dim ? 0.45 : 1;
     for (const m of [faceMat.current, backMat.current]) {

@@ -68,13 +68,20 @@ static func _held(seat: Vector3, i: int, n: int) -> Dictionary:
 	var x := Vector3.UP.cross(z).normalized()
 	var y := z.cross(x).normalized()  # up the card, and so up the screen
 	var spread := minf(0.15, 1.2 / maxf(n, 1))
-	var a := (i - (n - 1) / 2.0) * spread
 	var held := Basis(x, y, z)
-	var b := held * Basis(Vector3(0, 0, 1), -a)
 	var s := 0.46
 	var r := CARD_H * s * 0.75  # the cards turn about a point below their middle, like a held fan
 	var pivot := seat + Vector3(0, 0.25, 0) - y * r
-	var pos := pivot + b.y * r - z * (i * 0.004)
+	# held up clear of the felt: the outer cards of a wide fan reach down by a corner
+	var low := INF
+	for k in ([0, n - 1] if n > 1 else [0]):
+		var bk := held * Basis(Vector3(0, 0, 1), -(k - (n - 1) / 2.0) * spread)
+		var c := pivot + bk.y * r
+		low = minf(low, c.y - absf(bk.x.y) * CARD_W * s / 2 - absf(bk.y.y) * CARD_H * s / 2)
+	pivot.y += maxf(0.0, 0.04 - low)
+	var a := (i - (n - 1) / 2.0) * spread
+	var b := held * Basis(Vector3(0, 0, 1), -a)
+	var pos := pivot + b.y * r - z * (i * 0.007)  # a card's thickness apart: the fan turns them in their own plane, so they never cross
 	return {"space": "world", "pos": pos, "rot": b.get_euler(EULER_ORDER_XYZ), "face_up": true, "scale": s}
 
 
@@ -164,15 +171,15 @@ static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: 
 			var r := hash01("%d-%d" % [round_n, s])
 			var angle := s * 2.2 + r
 			var rad := 0.25 + (s % 3) * 0.28
-			return world_flat(Vector3(PILE_CENTER.x + cos(angle) * rad + j * 0.18, PILE_CENTER.y + s * 0.006 + j * 0.013, PILE_CENTER.z + sin(angle) * rad * 0.7 + j * 0.05), (r - 0.5) * 1.4 + j * 0.15, false, 1.05)
+			return world_flat(Vector3(PILE_CENTER.x + cos(angle) * rad + j * 0.18, PILE_CENTER.y + (s * pick + j) * 0.014, PILE_CENTER.z + sin(angle) * rad * 0.7 + j * 0.05), (r - 0.5) * 1.4 + j * 0.15, false, 1.05)
 		var mine_piles := maxi(1, roundi(my_submitted.size() / float(pick))) if my_submitted.size() else 0
-		# Your own answers lie face up in the first slots. They have their own keys: the others' face-down
+		# Your own answers lie face down in the first slots, like everyone's until the reveal (the
+		# card you played stays named in the banner). They have their own keys: the others' face-down
 		# cards keep theirs as you play, so yours flies out of your hand instead of taking over a card
 		# someone else already put down.
 		for j in my_submitted.size():
 			var c: Dictionary = my_submitted[j]
 			var mine := pile_slot.call(j % pick, j / pick) as Dictionary
-			mine.face_up = true
 			specs.append({
 				"key": "pile-%d-m%d-%d" % [round_n, j / pick, j % pick], "spawn_from": c.id, "kind": "response",
 				"text": c.text, "pack": _pack(view, c.get("packId")), "pose": mine,

@@ -295,6 +295,7 @@ func show_state(view: Dictionary, hand: Array, me_id: String, my_submitted: Arra
 	_set_deck_count(_prompt_deck, int(view.get("promptsLeft", 80)))
 	_set_deck_count(_response_deck, int(view.get("responsesLeft", 80)))
 	var seen := {}
+	var dealt := []  ## new cards coming out of a deck, dealt one after another below
 	for spec in specs:
 		var key: String = spec.key
 		seen[key] = true
@@ -311,6 +312,7 @@ func show_state(view: Dictionary, hand: Array, me_id: String, my_submitted: Arra
 				card.place(from.global_transform, from.target_scale)
 			elif spec.has("spawn"):
 				card.place(_pose_transform(spec.spawn), float(spec.spawn.scale))
+				dealt.append(card)
 			else:
 				card.place(_pose_transform(spec.pose), float(spec.pose.scale))
 			_cards[key] = card
@@ -319,12 +321,79 @@ func show_state(view: Dictionary, hand: Array, me_id: String, my_submitted: Arra
 		card.hover_lift = bool(spec.get("hover_lift", false))
 		card.glow = spec.get("glow", TableLayout.NONE)
 		card.dim = bool(spec.get("dim", false))
+	_deal(dealt)
 	for key in _cards.keys():
 		if not seen.has(key):
 			_cards[key].queue_free()
 			_cards.erase(key)
 			_specs.erase(key)
 	_update_targets()
+
+
+## Cards leaving a deck together go one after another, as a dealer would: your hand first, then
+## the prompts to choose from, then round the seats a card each at a time. Each waits unseen in
+## the deck for its turn, so none of them pass through each other on the way out.
+func _deal(cards: Array) -> void:
+	if cards.size() < 2 or Card3D._calm():
+		return
+	var now := Time.get_ticks_msec()
+	for slots in Table3D.deal_slots(cards.map(func(c: Card3D) -> String: return c.key)):
+		for s in slots:
+			var c: Card3D = cards[s[0]]
+			c.hold(now + int(s[1]))
+
+
+## Cards dealt together leave their deck one after another, each far enough behind the last
+## that it's clear of the deck before the next turns out of it (sooner, and they'd turn through
+## each other). Each deck deals at once: the prompt deck its prompts, the answer deck your hand
+## card by card and then each seat's hand as one packet, fanning out as it lands. Returns, per
+## deck, [index into keys, delay in ms] pairs.
+static func deal_slots(keys: Array) -> Array:
+	var prompts := []  # [index]
+	var hand := []
+	var seats := {}  # seat -> [index]
+	var rest := []
+	for i in keys.size():
+		var k: String = keys[i]
+		if k.begins_with("choice-") or k.begins_with("prompt-"):
+			prompts.append(i)
+		elif k.begins_with("seat-"):
+			var who := k.substr(0, k.rfind("-"))
+			if not seats.has(who):
+				seats[who] = []
+			seats[who].append(i)
+		elif k.begins_with("pile-"):
+			rest.append(i)
+		else:
+			hand.append(i)
+	var out := []
+	var p := []
+	for n in prompts.size():
+		p.append([prompts[n], n * 190.0])
+	out.append(p)
+	# the answer deck: your hand, card by card, then round the seats
+	var gap := clampf(900.0 / maxf(hand.size(), 1), 45.0, 90.0)
+	var a := []
+	var t := 0.0
+	for i in hand:
+		a.append([i, t])
+		t += gap
+	# each seat's packet well clear of the last before it turns off toward another seat
+	var seat_gap := clampf(1300.0 / maxf(seats.size(), 1), 120.0, 200.0)
+	var order := seats.keys()
+	order.sort()
+	for who in order:
+		var m := 0
+		for i in seats[who]:
+			a.append([i, t + m * 10.0])
+			m += 1
+		t += seat_gap
+	out.append(a)
+	var r := []
+	for n in rest.size():
+		r.append([rest[n], n * 60.0])
+	out.append(r)
+	return out
 
 
 func _process(_delta: float) -> void:
@@ -392,8 +461,8 @@ func _pose_transform(pose: Dictionary) -> Transform3D:
 ## Whether a card in play (the prompt, a choice, a played card) covers this part of the screen.
 func covers(r: Rect2) -> bool:
 	for key in _cards:
-		if not (key.begins_with("pile-") or key.begins_with("prompt-") or key.begins_with("choice-")):
-			continue
+		if key.begins_with("seat-") or not _cards[key].visible:
+			continue  # the fans the plates belong to (a picked hand card lifted over yours counts)
 		if _specs[key].pose.space != "camera":
 			continue  # lying on the table, under the plates
 		var cr = card_screen_rect(key)

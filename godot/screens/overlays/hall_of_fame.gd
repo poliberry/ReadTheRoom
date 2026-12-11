@@ -189,7 +189,13 @@ func _row(i: int, h: Dictionary) -> Control:
 			UI.toast_main(self, msg))
 	row.add_child(share)
 	if Auth.signed_in():
-		var flag := Kit.small_icon_button("flag", "Report")
+		# the same raised square as share beside it
+		var flag := UI.button("", "card", "sm", "flag")
+		flag.tooltip_text = "Report"
+		flag.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		flag.add_theme_constant_override("h_separation", 0)
+		flag.add_theme_constant_override("icon_max_width", 15)
+		flag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		flag.pressed.connect(func(): _report(h))
 		row.add_child(flag)
 	t.add_child(row)

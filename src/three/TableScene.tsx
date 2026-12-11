@@ -178,6 +178,61 @@ const seatCam = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.1, 100);
 seatCam.position.set(...CAM_POS);
 const seatPt = new THREE.Vector3();
 
+/**
+ * Cards dealt out of a deck together leave it one after another: your hand first, then the prompt
+ * choices, then round the seats a card at a time, then the table. (All at once, they'd fly through
+ * each other.) Returns when each newly dealt card starts, by key; a card keeps its time while it stays.
+ */
+function useDeal(specs: CardSpecLite[]): Map<string, number> {
+  const reduce = useSettings((s) => s.reduceMotion);
+  const starts = useRef(new Map<string, number>());
+  const known = useRef(new Set<string>());
+  const fresh = specs.filter((s) => s.spawn && !s.spawnFromKey && !known.current.has(s.key));
+  const keys = new Set(specs.map((s) => s.key));
+  for (const k of starts.current.keys()) if (!keys.has(k)) starts.current.delete(k);
+  known.current = keys;
+  if (fresh.length >= 2 && !reduce) {
+    const now = performance.now();
+    for (const [key, ms] of dealSlots(fresh.map((f) => f.key))) starts.current.set(key, now + ms);
+  }
+  return starts.current;
+}
+type CardSpecLite = { key: string; spawn?: unknown; spawnFromKey?: string };
+
+/**
+ * Each deck deals its cards one after another, each far enough behind the last that it's clear of
+ * the deck before the next turns out of it (sooner, and they'd turn through each other): the
+ * prompt deck its prompts; the answer deck your hand card by card, then each seat's hand as one
+ * packet that fans out as it lands. Returns each card's delay in ms.
+ */
+export function dealSlots(keys: string[]): [string, number][] {
+  const out: [string, number][] = [];
+  const prompts = keys.filter((k) => k.startsWith("choice-") || k.startsWith("prompt-"));
+  const piles = keys.filter((k) => k.startsWith("pile-"));
+  const seatKeys = keys.filter((k) => k.startsWith("seat-"));
+  const hand = keys.filter((k) => !prompts.includes(k) && !piles.includes(k) && !seatKeys.includes(k));
+  const seats = new Map<string, string[]>();
+  for (const k of seatKeys) {
+    const who = k.slice(0, k.lastIndexOf("-"));
+    seats.set(who, [...(seats.get(who) ?? []), k]);
+  }
+  prompts.forEach((k, n) => out.push([k, n * 190]));
+  piles.forEach((k, n) => out.push([k, n * 60]));
+  const gap = Math.min(90, Math.max(45, 900 / Math.max(1, hand.length)));
+  // each seat's packet well clear of the last before it turns off toward another seat
+  const seatGap = Math.min(200, Math.max(120, 1300 / Math.max(1, seats.size)));
+  let t = 0;
+  for (const k of hand) {
+    out.push([k, t]);
+    t += gap;
+  }
+  for (const who of [...seats.keys()].sort()) {
+    seats.get(who)!.forEach((k, m) => out.push([k, t + m * 10]));
+    t += seatGap;
+  }
+  return out;
+}
+
 function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void; onSeats: (s: Seats) => void }) {
   const size = useThree((s) => s.size);
   const [hovered, setHoveredNow] = useState<string | null>(null);
@@ -196,11 +251,12 @@ function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void; onSeat
   if (props.view.phase === "submitting")
     for (const p of props.view.players) if (p.id !== props.meId && p.submitted && !order.current.ids.includes(p.id)) order.current.ids.push(p.id);
   const specs = computeLayout({ ...props, aspect, hovered, submitOrder: order.current.ids });
+  const startAt = useDeal(specs);
 
   // where each seat shows on screen (for the name plates), and the cards held up to you
   const seatIds = seatOrder(props.view.players, props.meId).join(",");
   const blockKey = specs
-    .filter((s) => s.pose.space === "camera" && /^(pile|prompt|choice)-/.test(s.key))
+    .filter((s) => s.pose.space === "camera" && !s.key.startsWith("seat-"))
     .map((s) => `${s.pose.pos.join(",")}:${s.pose.scale}`)
     .join("|");
   useLayoutEffect(() => {
@@ -216,7 +272,7 @@ function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void; onSeat
     const tan = Math.tan(((CAMERA_FOV / 2) * Math.PI) / 180);
     const blockers: [number, number, number, number][] = [];
     for (const s of specs) {
-      if (s.pose.space !== "camera" || !/^(pile|prompt|choice)-/.test(s.key)) continue;
+      if (s.pose.space !== "camera" || s.key.startsWith("seat-")) continue;
       const sc = s.pose.scale ?? 1;
       const [x, y, z] = s.pose.pos;
       const d = -z;
@@ -277,6 +333,7 @@ function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void; onSeat
         <Card3D
           key={spec.key}
           spec={spec}
+          startAt={startAt.get(spec.key)}
           hovered={hovered === spec.key || (!!hoveredGroup && spec.key.startsWith(hoveredGroup + "-"))}
           onHover={setHovered}
           onClick={(key) => {

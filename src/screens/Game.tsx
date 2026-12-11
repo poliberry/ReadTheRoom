@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useToastsAtTop } from "../lib/toastsAtTop";
 import { EMOTE_LABELS, REACTIONS, type CardPointAward, type PublicView, type ResponseCard } from "../../shared/types";
 import { act, useGame } from "../game/store";
 import { serverOffset, watchLink } from "../lib/api";
@@ -151,6 +152,7 @@ export function Game() {
   // away while judging and at the reveal)
   const handUp = (view.phase === "choosing" || view.phase === "submitting") && !!me && !me.waiting && hand.length > 0;
   const handLine = !handUp ? 0 : isJudge || me?.submitted ? 0.0825 : 0.21;
+  useToastsAtTop();
 
   return (
     <div className="screen" style={{ ["--hand-line" as string]: `${handLine * 100}vh` }}>
@@ -316,6 +318,13 @@ export function Game() {
 /* ---------------------------------------------------------------- plates */
 
 function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: Seats }) {
+  // your plate sits by your hand: it steps back too when a card you lift comes over it
+  const mePlate = useRef<HTMLDivElement>(null);
+  const [meUnder, setMeUnder] = useState(false);
+  useLayoutEffect(() => {
+    const r = mePlate.current?.getBoundingClientRect();
+    setMeUnder(!!r && seats.blockers.some(([bx, by, bw, bh]) => r.right > bx && r.left < bx + bw && r.bottom > by && r.top < by + bh));
+  }, [seats.blockers]);
   // remember scores to show +1 pops
   const prevScores = useRef<Record<string, number>>({});
   const [pops, setPops] = useState<Record<string, number>>({});
@@ -366,7 +375,7 @@ function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: 
         const x = spot ? Math.min(Math.max(spot.x, 90), window.innerWidth - 90) : 0;
         const y = spot ? Math.max(spot.y - 16, 64) : 0; // over the foot of their fan, out on the rail
         // a plate under the cards held up to you steps back so the cards read
-        const under = !me && seats.blockers.some(([bx, by, bw, bh]) => x + 70 > bx && x - 70 < bx + bw && y + 44 > by && y < by + bh);
+        const under = me ? meUnder : seats.blockers.some(([bx, by, bw, bh]) => x + 70 > bx && x - 70 < bx + bw && y + 44 > by && y < by + bh);
         const judge = p.id === view.czarId && view.phase !== "gameOver";
         const won = (view.phase === "reveal" || view.phase === "gameOver") && view.roundWinnerId === p.id;
         let status: React.ReactNode = "";
@@ -400,6 +409,7 @@ function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: 
             key={p.id}
             className={`plate ${me ? "me" : ""} ${seats.spots.length >= 6 ? "packed" : ""} ${judge ? "judge" : ""} ${won ? "won" : ""} ${p.connected ? "" : "away"} ${under ? "under" : ""}`}
             style={me ? undefined : { left: x, top: y }}
+            ref={me ? mePlate : undefined}
           >
             {judge && (
               <span className="tag accent judge-tab">
@@ -877,7 +887,7 @@ function Results({ view, meId, onLeave, onWrite }: { view: PublicView; meId: str
               <Icon name="back" size={18} />
               Main menu
             </button>
-            <CardPointsButton onClick={onWrite} />
+            <CardPointsButton onClick={onWrite} small={false} />
             <div className="grow" />
             {online && view.rematch && people.length > 1 && (
               <span className="muted num" style={{ fontWeight: 750, fontSize: 13 }} title={votes.map((id) => view.players.find((p) => p.id === id)?.name).join(", ")}>

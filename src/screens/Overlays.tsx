@@ -574,10 +574,10 @@ function HallOfFame({ onClose }: { onClose: () => void }) {
                 {h.nsfw && <span className="tag nsfw" style={{ marginLeft: 6 }}>18+</span>}
               </div>
             </div>
-            <ShareButton round={{ prompt: h.prompt, answers: h.answers, winnerName: h.winnerName, judgeName: h.judgeName }} label="" />
+            <ShareButton round={{ prompt: h.prompt, answers: h.answers, winnerName: h.winnerName, judgeName: h.judgeName }} label="" className="btn sm square" />
             {signedIn && (
-              <button className="icon-btn sm" title="Report" onClick={() => setReporting(h)}>
-                <Icon name="flag" size={14} />
+              <button className="btn sm square" title="Report" aria-label="Report" onClick={() => setReporting(h)}>
+                <Icon name="flag" size={15} />
               </button>
             )}
           </div>
