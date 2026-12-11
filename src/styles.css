@@ -3276,7 +3276,7 @@ body.reduce-motion .nope span {
 }
 .plate.me {
   left: 18px;
-  bottom: calc(24vh + 40px);
+  bottom: calc(var(--hand-line, 0px) + 14px);
   transform: none;
 }
 .plate.me.judge {
@@ -3287,22 +3287,58 @@ body.reduce-motion .nope span {
   height: 24px;
   font-size: 13px;
 }
+/* a full table packs the seats closer: narrower plates */
+.plate.packed {
+  max-width: 128px;
+}
 /* a plate under the cards held up to you steps back so the cards read */
 .plate.under {
   opacity: 0.12;
 }
-.callout {
-  top: 16px;
+/* the phase banner (and the reveal's answer) sit just above your hand, or at the bottom */
+.bottom-stack {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--hand-line, 0px) + 14px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
 }
-/* the big button and the deck info sit just above your hand, clear of the cards */
+.bottom-stack .callout {
+  position: static;
+  transform: none;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 8px;
+  animation: rise 0.35s var(--ease);
+}
+.bottom-stack .reveal {
+  position: static;
+  transform: none;
+  pointer-events: auto;
+}
+/* the help line, over the banner, gets a dark pill so it reads over the table */
+.callout .small {
+  margin: 0;
+  padding: 3px 10px 4px;
+  border-radius: 8px;
+  background: rgba(22, 19, 15, 0.86);
+}
+/* the big button sits just above your hand, clear of the cards */
 .action-dock {
-  bottom: calc(24vh + 10px);
+  bottom: calc(var(--hand-line, 0px) + 14px);
 }
-.deck-info {
-  bottom: calc(24vh + 8px);
+/* in game: the round and the target score, beside the timer */
+.hud-top-right .deck-info {
+  position: static;
 }
 @media (max-width: 820px) {
-  .callout {
-    top: 70px;
+  .bottom-stack .callout {
+    width: auto;
+    max-width: 46vw;
   }
 }

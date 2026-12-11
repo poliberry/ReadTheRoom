@@ -146,8 +146,14 @@ export function Game() {
 
   if (!view || !ctl) return null;
 
+  // the top of your hand, as a share of the window's height: the banner, the big button and your
+  // plate sit just above it (the layout's hand: lowered once you've played or while you judge, put
+  // away while judging and at the reveal)
+  const handUp = (view.phase === "choosing" || view.phase === "submitting") && !!me && !me.waiting && hand.length > 0;
+  const handLine = !handUp ? 0 : isJudge || me?.submitted ? 0.0825 : 0.21;
+
   return (
-    <div className="screen">
+    <div className="screen" style={{ ["--hand-line" as string]: `${handLine * 100}vh` }}>
       <TableScene
         view={view}
         hand={hand}
@@ -211,9 +217,12 @@ export function Game() {
         </div>
         <EffectsLayer effects={view.effects} players={view.players} />
         <div className="hud-top-right">
+          <div className="deck-info">
+            <span>Round {view.round}</span>
+            <span>First to {view.settings.pointsToWin}</span>
+          </div>
           <Timer deadline={view.deadline} phase={view.phase} />
         </div>
-        <Callout view={view} meId={meId} pick={pick} hints={settings.tableHints} mineCount={mySubmitted.length} />
 
         {(canPlay || canJudge || canChoose) && (
           <div className="action-dock" key={view.phase}>
@@ -228,6 +237,11 @@ export function Game() {
                   ))}
                 </div>
               </div>
+            )}
+            {settings.tableHints && (
+              <span className="hint">
+                <span className="kbd">Enter</span> to confirm
+              </span>
             )}
             {canPlay && (
               <button data-sfx="none" className="btn primary lg" disabled={selected.length !== pick || busy} onClick={() => playCards()}>
@@ -247,23 +261,15 @@ export function Game() {
                 Crown winner
               </button>
             )}
-            {settings.tableHints && (
-              <span className="hint">
-                <span className="kbd">Enter</span> to confirm
-              </span>
-            )}
           </div>
         )}
 
-        {view.phase === "reveal" && view.winningIndex !== null && view.prompt && <Reveal view={view} meId={meId} />}
-
-
-        <div className="deck-info">
-          <span>{view.promptsLeft} prompts</span>
-          <span>{view.responsesLeft} answers</span>
-          <span>First to {view.settings.pointsToWin}</span>
-          <span>Round {view.round}</span>
+        {/* the phase banner sits just above your hand (or at the bottom), over the reveal's answer */}
+        <div className="bottom-stack">
+          <Callout view={view} meId={meId} pick={pick} hints={settings.tableHints} mineCount={mySubmitted.length} />
+          {view.phase === "reveal" && view.winningIndex !== null && view.prompt && <Reveal view={view} meId={meId} />}
         </div>
+
       </div>
 
       {view.phase === "gameOver" && !writing && <Results view={view} meId={meId} onLeave={leave} onWrite={() => setWriting(true)} />}
@@ -358,7 +364,7 @@ function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: 
         const me = p.id === meId;
         if (!me && !spot) return null;
         const x = spot ? Math.min(Math.max(spot.x, 90), window.innerWidth - 90) : 0;
-        const y = spot ? Math.max(spot.y + 2, 70) : 0;
+        const y = spot ? Math.max(spot.y - 16, 64) : 0; // over the foot of their fan, out on the rail
         // a plate under the cards held up to you steps back so the cards read
         const under = !me && seats.blockers.some(([bx, by, bw, bh]) => x + 70 > bx && x - 70 < bx + bw && y + 44 > by && y < by + bh);
         const judge = p.id === view.czarId && view.phase !== "gameOver";
@@ -392,7 +398,7 @@ function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: 
         return (
           <div
             key={p.id}
-            className={`plate ${me ? "me" : ""} ${judge ? "judge" : ""} ${won ? "won" : ""} ${p.connected ? "" : "away"} ${under ? "under" : ""}`}
+            className={`plate ${me ? "me" : ""} ${seats.spots.length >= 6 ? "packed" : ""} ${judge ? "judge" : ""} ${won ? "won" : ""} ${p.connected ? "" : "away"} ${under ? "under" : ""}`}
             style={me ? undefined : { left: x, top: y }}
           >
             {judge && (

@@ -1,10 +1,11 @@
 extends VBoxContainer
-## The web's <Callout> (src/screens/Game.tsx): the big phase banner under the plates ("Play a
-## card", "You're the judge"…), with a line of help under it when the tableHints setting is on.
+## The web's <Callout> (src/screens/Game.tsx): the big phase banner just above your hand ("Play a
+## card", "You're the judge"…), with a line of help over it when the tableHints setting is on.
 
 var _big: PanelContainer
 var _big_label: Label
 var _small: Label
+var _small_box: PanelContainer
 var _shown := ""
 var _tw: Tween
 
@@ -27,7 +28,19 @@ func _ready() -> void:
 	_small.add_theme_constant_override("shadow_offset_x", 0)
 	_small.add_theme_constant_override("shadow_offset_y", 1)
 	_small.add_theme_constant_override("shadow_outline_size", 2)
-	add_child(_small)
+	# a dark pill behind the help line, so it reads over the seats at the top of the table
+	_small_box = PanelContainer.new()
+	_small_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_small_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pill := UI.box(Color(UI.INK, 0.86), 8)
+	pill.content_margin_left = 10
+	pill.content_margin_right = 10
+	pill.content_margin_top = 3
+	pill.content_margin_bottom = 4
+	_small_box.add_theme_stylebox_override("panel", pill)
+	_small_box.add_child(_small)
+	add_child(_small_box)
+	move_child(_small_box, 0)  # over the banner, which sits just above your hand
 
 
 ## pick: the prompt's blanks. mine_count: how many cards I've played this round.
@@ -82,7 +95,7 @@ func update_view(v: Dictionary, me_id: String, pick: int, hints: bool, mine_coun
 
 	visible = big != ""
 	_small.text = small if hints else ""
-	_small.visible = _small.text != ""
+	_small_box.visible = _small.text != ""
 	if big == _shown:
 		return
 	_shown = big
@@ -109,31 +122,38 @@ func update_view(v: Dictionary, me_id: String, pick: int, hints: bool, mine_coun
 	sb.content_margin_bottom = 7 + border
 	_big.add_theme_stylebox_override("panel", sb)
 	_big_label.add_theme_color_override("font_color", fg)
-	# drop-in: a new banner slides down into place
+	# a new banner rises into place
 	if _tw and _tw.is_valid():
 		_tw.kill()
 	if visible and not Prefs.get_value("reduceMotion"):
 		modulate.a = 0
-		position.y = _home_y - 18
+		_rise = 14.0
+		position.y = _home_y + _rise
 		# and lands with a little bounce, the banner popping up from a touch smaller
 		_big.pivot_offset = _big.get_combined_minimum_size() / 2.0
 		_big.scale = Vector2(0.88, 0.88)
 		_tw = create_tween().set_parallel().set_ease(Tween.EASE_OUT)
 		_tw.tween_property(self, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_SINE)
-		_tw.tween_property(self, "position:y", _home_y, 0.5).set_trans(Tween.TRANS_BACK)
+		_tw.tween_property(self, "_rise", 0.0, 0.4).set_trans(Tween.TRANS_BACK)
 		_tw.tween_property(_big, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK)
 	else:
 		modulate.a = 1
+		_rise = 0.0
 		position.y = _home_y
 		_big.scale = Vector2.ONE
 
 
 var _home_y := 98.0
+var _rise := 0.0:  ## a new banner rises this far into place
+	set(r):
+		_rise = r
+		position.y = _home_y + r
 
 
+## The game screen places the banner every frame: just above your hand, or over the reveal.
 func set_home_y(y: float) -> void:
 	_home_y = y
-	position.y = y
+	position.y = y + _rise
 
 
 func _find(players: Array, id: Variant) -> Dictionary:

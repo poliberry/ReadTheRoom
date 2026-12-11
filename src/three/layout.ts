@@ -12,6 +12,10 @@ export const RESPONSE_DECK: V3 = [3.3, 0.05, -0.6];
 const PILE_CENTER: V3 = [0.9, 0.03, -0.2];
 /** where the table's camera sits */
 export const CAM_POS: V3 = [0, 7.4, 7.6];
+/** the others sit out on the rail, clear of the cards in play */
+const SEAT_R = 5.85;
+/** the top of the window the seats use: cards held up to you stay below it */
+const SEAT_BAND = 0.3;
 
 export interface LayoutInput {
   view: PublicView;
@@ -53,8 +57,8 @@ export function seatOrder(players: { id: string }[], meId: string): string[] {
  * Where seat i of k sits on the table (y = felt), at distance r from the middle. You sit at the
  * near edge (your hand); the others spread over the far side, left to right.
  */
-export function seatPoint(i: number, k: number, r = 5): V3 {
-  const span = Math.min(150, Math.max(0, 40 * (k - 1)));
+export function seatPoint(i: number, k: number, r = SEAT_R): V3 {
+  const span = Math.min(110, Math.max(0, 36 * (k - 1))); // wider, and the side seats drop down among the cards
   const deg = 90 + span / 2 - (k > 1 ? (span * i) / (k - 1) : 0);
   const a = (deg * Math.PI) / 180;
   return [Math.cos(a) * r, 0.02, -Math.sin(a) * r * 0.94 + 0.15];
@@ -127,7 +131,8 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
     const d = 7;
     const hw = hwAt(d);
     const n = view.promptChoices.length;
-    const scale = Math.min(1.5, (hw * 2 * 0.8) / (n * CARD_W * 1.18));
+    const scale = Math.min(1.3, (hw * 2 * 0.8) / (n * CARD_W * 1.18));
+    const cy = Math.min(0.55, hhAt(d) * (1 - 2 * SEAT_BAND) - (CARD_H * scale) / 2 - 0.18); // below the seats
     const gap = CARD_W * scale * 1.18;
     view.promptChoices.forEach((p, i) => {
       const t = i - (n - 1) / 2;
@@ -140,7 +145,7 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
         pack: isCzar ? packOf(view, p.packId) : undefined,
         pose: {
           space: "camera",
-          pos: [t * gap, 0.55 + (picked ? 0.18 : 0), -d + (picked ? 0.3 : 0)],
+          pos: [t * gap, cy + (picked ? 0.18 : 0), -d + (picked ? 0.3 : 0)],
           rot: [0, 0, -t * 0.03],
           faceUp: isCzar,
           scale,
@@ -159,11 +164,11 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
     const hw = hwAt(d);
     let pose: CardPose;
     if (phase === "submitting") {
-      pose = { space: "camera", pos: [-Math.min(1.5, hw * 0.3), 0.35, -d], rot: [0, 0.12, 0.02], scale: 1.25, faceUp: true };
+      pose = { space: "camera", pos: [-Math.min(1.5, hw * 0.3), Math.min(0.35, hh * (1 - 2 * SEAT_BAND) - (CARD_H * 1.25) / 2), -d], rot: [0, 0.12, 0.02], scale: 1.25, faceUp: true };
     } else {
       // judging / reveal: pinned on the left
-      const s = 1.25;
-      pose = { space: "camera", pos: [-hw + (CARD_W * s) / 2 + 0.35, hh - (CARD_H * s) / 2 - 1.05, -d], rot: [0, 0.18, 0.02], scale: s, faceUp: true };
+      const s = 1.15;
+      pose = { space: "camera", pos: [-hw + (CARD_W * s) / 2 + 0.35, hh * (1 - 2 * SEAT_BAND) - (CARD_H * s) / 2, -d], rot: [0, 0.18, 0.02], scale: s, faceUp: true };
     }
     specs.push({
       key: `prompt-${view.prompt.id}`,
@@ -229,8 +234,8 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
     const n = view.submissions.length;
     const left = -hw + 2.35;
     const right = hw - 0.25;
-    const top = hh - 1.0;
-    const bottom = -hh + 0.25;
+    const top = hh * (1 - 2 * SEAT_BAND); // below the seats
+    const bottom = -hh + 0.6; // clear of the big button in the corner
     // multi-card answers sit side by side (a small gap between cards), not stacked
     const STEP = 1.05;
     const groupW = (s: number) => CARD_W * s * (1 + (pick - 1) * STEP);

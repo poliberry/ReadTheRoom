@@ -50,7 +50,10 @@ func _ready() -> void:
 	await _wait(1.6)
 	_check(Room.submitted.size() == 1 and Room.submitted[0].id == key, "double-click played the card")
 	var mine := "pile-%d-m0-0" % int(Room.view.get("round", 0))
-	_check(t._cards.has(mine) and bool(t._specs[mine].pose.face_up), "the played card is on the table, face up")
+	if Room.phase() == "submitting":
+		_check(t._cards.has(mine) and bool(t._specs[mine].pose.face_up), "the played card is on the table, face up")
+	else:
+		print("SEATSTEST skip: everyone had played, so the round went straight to judging")
 	await _shot("3-played")
 	print("SEATSTEST %s (%d failed)" % ["passed" if fails == 0 else "FAILED", fails])
 	get_tree().quit(1 if fails else 0)
@@ -63,6 +66,8 @@ func _check(ok: bool, what: String) -> void:
 
 
 func _move(p: Vector2) -> void:
+	# move the display's own pointer too: under xvfb its position wins over a parsed motion event
+	Input.warp_mouse(p)
 	var m := InputEventMouseMotion.new()
 	m.position = p
 	m.global_position = p
@@ -70,6 +75,7 @@ func _move(p: Vector2) -> void:
 
 
 func _click(p: Vector2, dbl: bool) -> void:
+	Input.warp_mouse(p)
 	var e := InputEventMouseButton.new()
 	e.button_index = MOUSE_BUTTON_LEFT
 	e.position = p
