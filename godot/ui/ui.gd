@@ -245,12 +245,40 @@ static func button(text: String, kind := "card", size := "md", icon_name := "") 
 			var tw := f.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			var area_l := sb.content_margin_left
 			var area_r := b.size.x - sb.content_margin_right
+			# where the Button draws its text: centred, or against a side (b.alignment)
 			var tx := area_l + (area_r - area_l - tw) / 2.0
+			if b.alignment == HORIZONTAL_ALIGNMENT_LEFT:
+				tx = area_l
+			elif b.alignment == HORIZONTAL_ALIGNMENT_RIGHT:
+				tx = area_r - tw
 			var ix := tx + tw + gap if right else tx - gap - iw
 			var cy := sb.content_margin_top + (b.size.y - sb.content_margin_top - sb.content_margin_bottom) / 2.0
 			var col: Color = c[1] if not b.disabled else Color(c[1], 0.6)
 			b.draw_texture_rect(tex, Rect2(ix, cy - iw / 2.0, iw, iw), false, col))
+	squish(b)
 	return b
+
+
+## A press you can feel: the button gives a little under the pointer and springs back when let
+## go (scaled about its middle, so its place in the layout never changes). Off with Reduce motion.
+static func squish(b: BaseButton) -> void:
+	var to := func(s: float, secs: float, springy: bool):
+		if Prefs.get_value("reduceMotion") or not b.is_inside_tree():
+			b.scale = Vector2.ONE
+			return
+		b.pivot_offset = b.size / 2.0
+		var old: Variant = b.get_meta("squish_tween", null)
+		if old and (old as Tween).is_valid():
+			(old as Tween).kill()
+		var t := b.create_tween()
+		var step := t.tween_property(b, "scale", Vector2(s, s), secs)
+		if springy:
+			step.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		else:
+			step.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		b.set_meta("squish_tween", t)
+	b.button_down.connect(func(): to.call(0.96, 0.07, false))
+	b.button_up.connect(func(): to.call(1.0, 0.28, true))
 
 
 ## Chrome rounds a font's ascent and descent to whole pixels; Godot rounds both up, which leaves
@@ -334,6 +362,7 @@ static func icon_button(icon_name: String, tip := "", on_paper := false, size :=
 	b.add_theme_stylebox_override("pressed", pad(box(Color(bg, 1.0) if not on_paper else Color(INK, 0.1), 12, 2, edge), inset + 1, inset + 1))
 	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
 		b.add_theme_color_override(state, fg)
+	squish(b)
 	return b
 
 

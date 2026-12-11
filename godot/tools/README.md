@@ -48,6 +48,22 @@ RTR_AUTOTEST=res://tools/live_test.gd \
 xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot
 ```
 
+## Card motion and card text
+
+`motion_test.gd` films the cards (a hand dealt from the deck, a card picked, then played) and
+checks that every card comes to rest exactly on its pose. `--fixed-fps 30` makes each frame 1/30 s
+of game time however slowly the machine draws; `RTR_CALM=1` turns on Reduce motion. No server is
+needed:
+
+```bash
+RTR_AUTOTEST=res://tools/motion_test.gd RTR_SHOTS=/tmp/rtr-motion \
+xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --fixed-fps 30
+```
+
+`card_text_test.gd` draws awkward card texts (question marks, long words, accents) in every card
+font, to check the words on the cards. `RTR_FONTS` picks fonts (comma-separated) and
+`RTR_CARD_SCALE` zooms in.
+
 ## Environment variables
 
 | Variable | Use |
@@ -56,4 +72,5 @@ xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot
 | `RTR_TEST_USER`, `RTR_TEST_NAME` | Local test server only: sign in as this user id |
 | `RTR_AUTOTEST` | A script to run after start-up (`res://tools/autotest.gd`) |
 | `RTR_SHOTS` | Where `autotest.gd` saves its screenshots |
+| `RTR_CALM` | `motion_test.gd`: `1` turns on Reduce motion |
 | `RTR_LIVE_RENEW_MS` | Renew live-query seals this often (default 40000; tests use less) |

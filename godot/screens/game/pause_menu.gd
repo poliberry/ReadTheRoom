@@ -85,6 +85,23 @@ func _init(online := true, can_audience := true) -> void:
 
 func _ready() -> void:
 	Sfx.play("open")
+	if not Prefs.get_value("reduceMotion"):
+		modulate.a = 0
+		create_tween().tween_property(self, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+## Fades away rather than vanishing, and lets clicks through to the table at once.
+func close() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in get_children():
+		if c is Control:
+			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if Prefs.get_value("reduceMotion"):
+		queue_free()
+		return
+	var t := create_tween()
+	t.tween_property(self, "modulate:a", 0.0, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	t.tween_callback(queue_free)
 
 
 func _exit_tree() -> void:

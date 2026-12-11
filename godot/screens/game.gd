@@ -408,7 +408,7 @@ func _set_paused(on: bool) -> void:
 		_pause.quit.connect(_request_leave)
 		add_child(_pause)
 	elif _pause:
-		_pause.queue_free()
+		_pause.close()
 		_pause = null
 	_update_music()
 
