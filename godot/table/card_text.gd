@@ -4,6 +4,8 @@ class_name CardText
 ## past the last line that fits cut off with "…".
 
 const ELLIPSIS := "\u2026"
+## The text size on hand cards (in 500-wide card pixels, before the font's own scale).
+const HAND_SIZE := 36
 const HYPHEN := "-"
 
 const MIN_HEAD := 2
