@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { currentLook } from "./look";
-import { layoutCardText } from "./cardText";
+import { HAND_SIZE, layoutCardText } from "./cardText";
 import { qualityDpr, useSettings } from "../lib/settings";
 
 // Card art is drawn on canvases (bundled Archivo font) so text wraps per card and stays crisp.
@@ -171,8 +171,10 @@ export function faceTexture(kind: CardKind, text: string, pick = 1, narrow = fal
   const footerSpace = style === "minimal" ? 90 : 190;
   const maxH = TEX_H - footerSpace;
   const centered = style === "centered";
-  // one size for every card: the words wrap, and whatever runs past the space is cut off with "…"
-  const size = Math.round((narrow ? 44 : centered ? 58 : 50) * font.scale);
+  // one size for every card: the words wrap, and whatever runs past the space is cut off with "…".
+  // Hand cards (narrow) use a smaller size: only their left part shows, and at 36 hardly any
+  // word needs breaking there.
+  const size = Math.round((narrow ? HAND_SIZE : centered ? 58 : 50) * font.scale);
   const lh = font.scale > 1.1 ? 1.08 : 1.18;
   ctx.font = `${font.weight} ${size}px ${font.family}`;
   const lines = layoutCardText(display, (s) => ctx.measureText(s).width, maxW, Math.floor(maxH / (size * lh)));

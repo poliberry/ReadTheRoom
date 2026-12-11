@@ -330,7 +330,9 @@ func _refresh_text(narrow := false) -> void:
 	var scale := float(Look.card_font().scale)
 	var max_w := 500 * 0.58 - pad if narrow else 500 - pad * 2
 	var max_h := 700 - (90.0 if _style == "minimal" else FOOTER_SPACE)
-	var size := roundi((44 if narrow else (58 if centered else 50)) * scale)
+	# hand cards (narrow) use a smaller size: only their left part shows, and at 36 hardly any
+	# word needs breaking there
+	var size := roundi((CardText.HAND_SIZE if narrow else (58 if centered else 50)) * scale)
 	var lh := 1.08 if scale > 1.1 else 1.18
 	var f: Font = _label.font
 	# laid out at the size the label really draws at: a raster font's hinting doesn't scale

@@ -4,6 +4,8 @@
 // The Godot client lays out the same way (godot/table/card_text.gd).
 
 export const ELLIPSIS = "\u2026";
+/** The text size on hand cards (in 500-wide card pixels, before the font's own scale). */
+export const HAND_SIZE = 36;
 const HYPHEN = "-";
 const MIN_HEAD = 2;
 const MIN_TAIL = 3;
