@@ -90,6 +90,21 @@ func _ready() -> void:
 	var version := UI.label("v" + str(ProjectSettings.get_setting("application/config/version")), 12, 700, Color(UI.PAPER, 0.4))
 	layout.add_child(version)
 
+	# the maker's mark, small in the bottom-right corner like on the box
+	var maker := TextureRect.new()
+	maker.texture = preload("res://ui/brand/wildmouth-wordmark.svg")
+	maker.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	maker.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	maker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	maker.modulate.a = 0.9
+	maker.tooltip_text = "Wildmouth"
+	maker.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	maker.offset_left = -28 - 150
+	maker.offset_right = -28
+	maker.offset_top = -20 - 19
+	maker.offset_bottom = -20
+	add_child(maker)
+
 	resized.connect(_fit)
 	_fit.call_deferred()
 
