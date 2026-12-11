@@ -4,6 +4,8 @@ extends Control
 ## Point. Reached from "Join with code" → Watch: Nav.go("watch", {"code": "ABCDE"}).
 ##
 ## Updates come on the live connection when the server has one (LiveQuery), polls otherwise.
+## The bot arena (a bots-only room, view.arena) has no players to keep its clock going, so its
+## watchers ask the server for a tick whenever its next timer is due.
 
 const POLL_S := 2.5
 const BODY_MAX := 608  ## .watch-body: max-width 640 less its 16px padding each side
@@ -41,6 +43,9 @@ var _scroll: ScrollContainer
 var _timer: Timer
 var _live: LiveQuery
 var _live_tag: ConnDot  ## the connection, as a dot (green live, amber syncing)
+var _arena_next: Label  ## the arena between games: "Next game in 12s"
+var _tick_at := 0  ## when this watcher last asked the arena for a tick (msec)
+var _ticking := false
 
 
 func _ready() -> void:
@@ -128,6 +133,29 @@ func _poll() -> void:
 		_apply(r.data)
 	elif r.status == 404 or r.status == 401:
 		_fail(r.error)
+
+
+## The arena: tick when its next timer is due (and every few seconds regardless, so it never stalls).
+func _process(_delta: float) -> void:
+	if _cred.is_empty() or not (_snap.get("view") is Dictionary) or not _snap.view.get("arena", false):
+		return
+	var v: Dictionary = _snap.view
+	var nt: Variant = v.get("nextTimerAt")
+	if is_instance_valid(_arena_next) and nt != null:
+		var left := ceili((float(nt) - Api.server_now()) / 1000.0)
+		_arena_next.text = ("Next game in %ds" % left) if left > 0 else "Dealing the next game…"
+	var now := Time.get_ticks_msec()
+	if _ticking:
+		return
+	var due: bool = nt != null and Api.server_now() >= float(nt) + 250 and now - _tick_at > 1200
+	if not due and now - _tick_at < 6000:
+		return
+	_tick_at = now
+	_ticking = true
+	var r := await Api.request("POST", "/watch/%s/tick" % _cred.roomId, {}, false, _headers())
+	_ticking = false
+	if is_inside_tree() and r.ok:
+		_apply(r.data)
 
 
 func _apply(s: Variant) -> void:
@@ -291,7 +319,8 @@ func _render() -> void:
 	_effects.update_effects(v.get("effects", []) if v.get("effects") is Array else [], players)
 
 	var room: Dictionary = _snap.get("room", {}) if _snap.get("room") is Dictionary else {}
-	_eyebrow.text = ("Audience · room " + str(room.get("code", code))).to_upper()
+	var arena: bool = v.get("arena", false)
+	_eyebrow.text = ("Bot arena · bots only" if arena else "Audience · room " + str(room.get("code", code))).to_upper()
 	_head.text = _headline(v, players)
 
 	for c in _scores.get_children():
@@ -332,6 +361,10 @@ func _render() -> void:
 			})
 			share.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			_body.add_child(share)
+	_arena_next = null
+	if phase == "gameOver" and arena and v.get("nextTimerAt") != null:
+		_arena_next = UI.label("", 13, 700, Color(UI.PAPER, 0.75))
+		_body.add_child(_arena_next)
 	if phase == "gameOver":
 		var best: Array = (v.get("history", []) if v.get("history") is Array else []).duplicate()
 		var score := func(h: Dictionary) -> int:

@@ -1,6 +1,6 @@
 extends Control
 ## The main menu (the web's Home): play against bots, quick match, create or join a room, and
-## links to open rooms, card packs, sound packs and the hall of fame.
+## links to open rooms, card packs, sound packs, the hall of fame and the bot arena.
 
 var _menu: VBoxContainer
 var _busy := false
@@ -45,6 +45,9 @@ func _ready() -> void:
 	links.add_child(_link("Card packs", func(): Nav.go("packs")))
 	links.add_child(_link("Sound packs", func(): Nav.go("soundpacks")))
 	links.add_child(_link("Hall of fame", func(): Nav.open("hall")))
+	var arena := _link("Bot arena", _arena)
+	arena.tooltip_text = "Watch a game where only bots play"
+	links.add_child(arena)
 	body.add_child(UI.margin(links, 4, 0, 0, 0))
 
 	var version := UI.label("v" + str(ProjectSettings.get_setting("application/config/version")), 12, 700, Color(UI.PAPER, 0.4))
@@ -153,6 +156,16 @@ func _play_bots() -> void:
 		Discord.bots_room_id = Room.room_id  # Discord shows it as "Vs bots", with no join button
 		for i in 3:
 			await Room.add_bot()
+		return "")
+
+
+## "Bot arena": watch a bots-only game (the server opens one if none is running).
+func _arena() -> void:
+	_run(func() -> String:
+		var r := await Api.request("POST", "/arena", {}, false)
+		if not r.ok:
+			return r.error if r.error else "Couldn't open the bot arena."
+		Nav.go("watch", {"code": str(r.data.get("code", ""))})
 		return "")
 
 

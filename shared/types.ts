@@ -268,8 +268,19 @@ export interface GameState {
   botBrain?: BotBrain | null;
   /** Lines bots will say if their card wins this round (from the model). */
   botQuips?: Record<string, string>;
-  /** Bot table talk: the chat message the model was last asked to answer, and when a bot last spoke up. */
-  botChat?: { asked: number; at: number };
+  /** Bot table talk: the last chat line the bots looked at, when a bot last spoke up, which claim is
+   *  out with the model (`n`) and the last one answered (`done`), the round they last reacted to, and when a bot may answer another bot. */
+  botChat?: { asked: number; at: number; n?: number; done?: number; round?: number; over?: number; chatterAt?: number };
+  /** Bot lines the model wrote as a little exchange, said one after another (`at`: when each is due). */
+  botLines?: { by: string; text: string; at: number }[];
+  /** When a bot last set off a table effect or soundboard clip (one at a time per room). */
+  botFxAt?: number;
+  /** Cards bots wrote this game: answers they played (`blank`) and cards added to the decks (`deck`). */
+  botWrites?: { blank: number; deck: number };
+  /** A bots-only room anyone can watch (the bot arena). */
+  arena?: boolean;
+  /** Arena: when the next game starts after a game over. */
+  arenaRestartAt?: number | null;
   /** Which played pile won (submissions can be a player's second answer, keyed `id#2`). */
   winningKey?: string | null;
   /** Players who bought a second answer this round. */
@@ -292,7 +303,7 @@ export interface GameState {
 export interface BotBrain {
   key: string; // `${round}:${phase}`
   askedAt: number;
-  plan?: { plays?: Record<string, string[]>; index?: number; quips?: Record<string, string>; quip?: string };
+  plan?: { plays?: Record<string, string[]>; index?: number; quips?: Record<string, string>; quip?: string; write?: { by: string; text: string } };
   failed?: boolean;
 }
 
@@ -360,6 +371,8 @@ export interface PublicView {
   history: RoundRecord[];
   /** Players who bought a second answer this round. */
   doubles: string[];
+  /** A bots-only room (the bot arena): watchers keep its clock going. */
+  arena?: boolean;
 }
 
 export interface RoomInfo {

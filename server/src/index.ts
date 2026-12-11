@@ -97,6 +97,7 @@ app.post("/bots/think", async (c) => {
   const work = sanitizeWork(await body<unknown>(c));
   if (!work) throw new HTTPException(400, { message: "Invalid request." });
   const plan = await think(work);
+  if (plan && work.kind === "chat") await rooms.findBotSound(plan, `ip:${ip}`);
   return plan ? c.json({ plan }) : c.json({ error: "No answer." }, 502);
 });
 
@@ -465,6 +466,21 @@ app.post("/watch/:id/vote", async (c) => {
   const aid = await rooms.audienceOf(id, c.req.header("x-audience"));
   const b = await body<{ index?: number }>(c);
   await rooms.crowdVote(id, aid, Number(b.index));
+  return c.json(await rooms.audienceView(id));
+});
+
+/** The bot arena: a bots-only game anyone can watch. Answers with its room code, for POST /watch. */
+app.post("/arena", async (c) => {
+  const ip = (c.req.header("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
+  if (!allowWatch(ip)) throw new HTTPException(429, { message: "Too many tries. Wait a few minutes." });
+  return c.json({ code: await rooms.arenaCode() });
+});
+
+/** Watchers of the bot arena keep its clock going (no player is there to). Other rooms: a plain read. */
+app.post("/watch/:id/tick", async (c) => {
+  const id = c.req.param("id");
+  await rooms.audienceOf(id, c.req.header("x-audience"));
+  await rooms.watchTick(id);
   return c.json(await rooms.audienceView(id));
 });
 

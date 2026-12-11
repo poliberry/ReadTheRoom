@@ -87,6 +87,16 @@ kind. `RTR_ONLY=screens` or `RTR_ONLY=game` runs just one half:
 RTR_GODOT_ARGS="--fixed-fps 30" tools/run_local.sh res://tools/walkthrough.gd /tmp/rtr-walk 1500
 ```
 
+## Bot arena
+
+`arena_test.gd` opens the bot arena from the home screen's **Bot arena** link and watches the
+bots play for 80 seconds, checking the watch screen says it's the arena and that the game moves on
+with only this watcher ticking it:
+
+```bash
+tools/run_local.sh res://tools/arena_test.gd /tmp/rtr-arena 200
+```
+
 ## Fonts
 
 `font_size_test.gd` sets every bundled card font and the installed system fonts it finds in a label

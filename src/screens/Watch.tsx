@@ -32,6 +32,32 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
   const ui = useUI();
 
   const apply = (s: WatchSnapshot) => setSnap((cur) => (cur && cur.view.version > s.view.version ? cur : s));
+  const snapRef = useRef<WatchSnapshot | null>(null);
+  snapRef.current = snap;
+  const arena = !!snap?.view.arena;
+
+  // The bot arena has no players to keep its clock going: watchers ask for a tick when its next
+  // timer is due (and now and then regardless, so it never stalls).
+  useEffect(() => {
+    if (!arena) return;
+    let last = 0;
+    let busy = false;
+    const t = window.setInterval(() => {
+      const c = cred.current;
+      const v = snapRef.current?.view;
+      if (!c || !v || busy) return;
+      const due = v.nextTimerAt != null && Date.now() >= v.nextTimerAt + 250 && Date.now() - last > 1200;
+      if (!due && Date.now() - last < 6000) return;
+      last = Date.now();
+      busy = true;
+      api
+        .watchTick(c.roomId, c.token)
+        .then(apply)
+        .catch(() => {})
+        .finally(() => (busy = false));
+    }, 300);
+    return () => window.clearInterval(t);
+  }, [arena]);
 
   useEffect(() => {
     let alive = true;
@@ -153,7 +179,7 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
         </button>
         <div className="grow">
           <div className="eyebrow" style={{ color: "var(--muted-2)" }}>
-            Audience · room {snap.room.code}
+            {v.arena ? "Bot arena · bots only" : `Audience · room ${snap.room.code}`}
           </div>
           <div className="watch-head">{headline}</div>
         </div>
@@ -215,6 +241,7 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
             )}
           </>
         )}
+        {v.phase === "gameOver" && v.arena && v.nextTimerAt && <ArenaNext at={v.nextTimerAt} />}
         {v.phase === "gameOver" && (
           <div className="col" style={{ gap: 8 }}>
             {(v.history ?? [])
@@ -240,4 +267,15 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
       </div>
     </div>
   );
+}
+
+/** The bot arena between games: when the next one starts. */
+function ArenaNext({ at }: { at: number }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(t);
+  }, []);
+  const left = Math.max(0, Math.ceil((at - now) / 1000));
+  return <p className="watch-hint">{left > 0 ? `Next game in ${left}s` : "Dealing the next game…"}</p>;
 }
