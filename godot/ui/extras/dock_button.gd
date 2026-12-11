@@ -29,6 +29,8 @@ func _init(icon_name: String, tip: String, big := false) -> void:
 	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	mouse_entered.connect(func(): _hover(true))
 	mouse_exited.connect(func(): _hover(false))
+	focus_entered.connect(queue_redraw)
+	focus_exited.connect(queue_redraw)
 	_style()
 
 	# .badge: top -5, right -5, accent pill with an ink ring
@@ -78,6 +80,9 @@ func _hover(inside: bool) -> void:
 
 
 func _draw() -> void:
+	# the keyboard / controller focus: a mustard ring (not for mouse clicks)
+	if has_focus() and Pad.last_input != "mouse":
+		draw_arc(size / 2, size.x / 2 + 4, 0, TAU, 48, UI.MUSTARD, 3.0, true)
 	var s := Vector2(_icon_size, _icon_size)
 	# .on turns the icon ink; on the lobby's ink button (as on the web) it then hides while open
 	draw_texture_rect(_icon, Rect2((size - s) / 2, s), false, UI.INK if on else UI.PAPER)

@@ -3355,3 +3355,55 @@ body.reduce-motion .nope span {
     max-width: 46vw;
   }
 }
+
+/* ---------------------------------------------------------------- controllers and button prompts */
+/* (src/lib/pad.ts, src/ui/Glyph.tsx: glyphs in public/glyphs, drawn by assets/glyphs/make_glyphs.py) */
+.glyph {
+  display: inline-block;
+  vertical-align: middle;
+  width: auto;
+  flex-shrink: 0;
+  user-select: none;
+}
+.glyph-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.action-dock .hint .glyph {
+  margin-right: 3px;
+}
+/* the buttons that do something now, over the big button */
+.pad-hints {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 750;
+  color: rgba(243, 237, 226, 0.85);
+  background: rgba(10, 14, 20, 0.82);
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+/* a controller in use: no pointer, and the focus always shows */
+body.pad-input,
+body.pad-input * {
+  cursor: none !important;
+}
+body.pad-input :focus {
+  outline: 3px solid var(--mustard);
+  outline-offset: 2px;
+}
+.controls-grid {
+  display: grid;
+  grid-template-columns: 1fr repeat(3, 44px) 1fr repeat(3, 44px);
+  gap: 6px 8px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+.controls-grid .glyph-cell {
+  display: flex;
+  justify-content: center;
+}

@@ -35,6 +35,7 @@ func _init() -> void:
 		tile.add_child(row)
 		grid.add_child(tile)
 	body.add_child(grid)
+	body.add_child(_controls())
 
 	var foot := UI.hbox(4)
 	foot.add_child(UI.label("Shortcuts: ", 13, 600, UI.MUTED))
@@ -51,3 +52,40 @@ func _init() -> void:
 	ok.pressed.connect(close)
 	foot.add_child(ok)
 	body.add_child(UI.margin(foot, 0, 4, 0, 0))
+
+
+## The controls on the keyboard and on Xbox and PlayStation controllers, as their glyphs.
+const CONTROLS := [
+	["move", "Move between cards"], ["rtr_select", "Pick a card"], ["rtr_confirm", "Play / crown"],
+	["rtr_back", "Clear your pick"], ["rtr_favourite", "Favourite"], ["rtr_react", "React"],
+	["rtr_chat", "Chat"], ["rtr_hud", "Action bar"], ["rtr_pause", "Menu"], ["cancel", "Back"],
+]
+
+
+func _controls() -> Control:
+	var tile := Kit.tile(14)
+	var col := UI.vbox(8)
+	var head := UI.hbox(8)
+	head.add_child(UI.label("Controls", 16, 800, UI.INK))
+	head.add_child(UI.spacer())
+	head.add_child(UI.label("Keyboard  ·  Xbox  ·  PlayStation", 12, 700, UI.MUTED))
+	col.add_child(head)
+	var grid := GridContainer.new()
+	grid.columns = 8  # two lists side by side: what it does, then its three glyphs
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	for c in CONTROLS:
+		var l := UI.label(c[1], 13, 700, UI.INK)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		grid.add_child(l)
+		for style in Pad.STYLES:
+			var g := Glyph.new(c[0], 24, style)
+			var box := CenterContainer.new()  # (keeps the cell when a style has no glyph)
+			box.custom_minimum_size = Vector2(40, 26)
+			box.add_child(g)
+			grid.add_child(box)
+	col.add_child(grid)
+	tile.add_child(col)
+	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return UI.margin(tile, 0, 14, 0, 0)

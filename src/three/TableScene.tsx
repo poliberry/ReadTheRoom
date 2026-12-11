@@ -171,6 +171,8 @@ export interface TableSceneProps extends Omit<LayoutInput, "aspect" | "hovered" 
   onHandDoubleClick: (cardId: string) => void;
   onJudgeClick: (index: number) => void;
   onJudgeDoubleClick: (index: number) => void;
+  /** the card the keyboard or controller cursor is on (it hovers like the pointer, ringed in mustard) */
+  pointed?: string | null;
 }
 
 // the table's camera, for placing seats without waiting on the scene's own
@@ -260,7 +262,8 @@ function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void; onSeat
   if (order.current.round !== props.view.round || props.view.phase !== "submitting") order.current = { round: props.view.round, ids: [] };
   if (props.view.phase === "submitting")
     for (const p of props.view.players) if (p.id !== props.meId && p.submitted && !order.current.ids.includes(p.id)) order.current.ids.push(p.id);
-  const specs = computeLayout({ ...props, aspect, hovered, submitOrder: order.current.ids });
+  const hov = props.pointed ?? hovered;
+  const specs = computeLayout({ ...props, aspect, hovered: hov, submitOrder: order.current.ids });
   const { starts: startAt, leads } = useDeal(specs);
 
   // where each seat shows on screen (for the name plates), and the cards held up to you
@@ -335,7 +338,9 @@ function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void; onSeat
   };
 
   // hover the whole submission group when one of its cards is hovered
-  const hoveredGroup = hovered?.startsWith("pile-") ? hovered.split("-").slice(0, 3).join("-") : null;
+  const group = (k: string | null | undefined) => (k?.startsWith("pile-") ? k.split("-").slice(0, 3).join("-") : null);
+  const hoveredGroup = group(hov);
+  const pointedGroup = group(props.pointed);
 
   return (
     <>
@@ -345,7 +350,8 @@ function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void; onSeat
           spec={spec}
           startAt={startAt.get(spec.key)}
           leadKey={leads.get(spec.key)}
-          hovered={hovered === spec.key || (!!hoveredGroup && spec.key.startsWith(hoveredGroup + "-"))}
+          hovered={hov === spec.key || (!!hoveredGroup && spec.key.startsWith(hoveredGroup + "-"))}
+          pointed={!!props.pointed && (props.pointed === spec.key || (!!pointedGroup && spec.key.startsWith(pointedGroup + "-")))}
           onHover={setHovered}
           onClick={(key) => {
             const r = resolve(key);

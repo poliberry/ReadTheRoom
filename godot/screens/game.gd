@@ -48,6 +48,17 @@ var _extras_slot: Control
 var _soundboard_slot: Control
 
 var _results: Results
+var _top_left: HBoxContainer  ## the menu button, room code and the action bar
+
+# the keyboard and controller cursor over the cards you can pick
+var _cursor := -1  ## index into _targets() (-1: not on a card yet)
+var _cursor_kind := ""  ## what it's moving over: "hand", "choice" or "pile"
+var _hud_mode := false  ## the action bar has the keyboard / controller
+var _hud_from_chat := false  ## ...because chat was opened from the cards (closing it goes back)
+var _cursor_mark: Control
+var _controls: HBoxContainer  ## the button hints, above the big button
+var _controls_panel: PanelContainer
+var _controls_key := ""
 var _pause: PauseMenu
 var _confirm: Modal
 
@@ -87,6 +98,8 @@ func _ready() -> void:
 	_build_hud()
 	Room.updated.connect(_refresh)
 	Room.failed.connect(func(msg): _toast(msg, true))
+	Pad.input_changed.connect(_on_input_changed)
+	Pad.prompts_changed.connect(func(_s): _controls_key = "")
 	_refresh()
 
 
@@ -110,6 +123,7 @@ func _build_hud() -> void:
 
 	# .hud-top-left: menu, room code, connection dot, audience
 	var tl := UI.hbox(8)
+	_top_left = tl
 	tl.position = Vector2(18, 16)
 	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var menu := UI.icon_button("pause", "Menu (Esc)")
@@ -188,6 +202,23 @@ func _build_hud() -> void:
 	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(info)
 
+	# the keyboard / controller cursor: a ring round the card it's on
+	_cursor_mark = Control.new()
+	_cursor_mark.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cursor_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cursor_mark.draw.connect(_draw_cursor)
+	_hud.add_child(_cursor_mark)
+
+	# button hints over the big button, while you're on the keyboard or a controller
+	_controls_panel = PanelContainer.new()
+	_controls_panel.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(10 / 255.0, 14 / 255.0, 20 / 255.0, 0.82), 10), 10, 6))
+	_controls_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_controls_panel.visible = false
+	_controls = UI.hbox(14)
+	_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_controls_panel.add_child(_controls)
+	_hud.add_child(_controls_panel)
+
 	# Card Point effects play over the whole table
 	_effects = EffectsLayer.new()
 	_hud.add_child(_effects)
@@ -229,7 +260,7 @@ func _tag(text: String, bg: Color, fg: Color, size := 10, spacing := 1, icon := 
 # ---------------------------------------------------------------- every frame
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	# the pause menu steps aside while settings or help are open over it
 	if _pause:
 		_pause.visible = Nav.modals().is_empty()
@@ -256,6 +287,7 @@ func _process(_delta: float) -> void:
 	# toasts drop in at the top centre, clear of the hand, the banner, the answer and the cards
 	UI.toast_top = 14.0
 	UI.toast_max_width = 400.0
+	_pad_process(delta)  # (after the dock is placed: the button hints sit over it)
 
 
 ## The top of your hand as a share of the window's height (the layout's hand: lowered once you've
@@ -270,34 +302,283 @@ func _hand_line() -> float:
 	return 0.21
 
 
-# ---------------------------------------------------------------- keyboard
+# ---------------------------------------------------------------- keyboard and controller
+#
+# Pad's actions (core/pad.gd): ←/→ (d-pad, left stick) move a cursor over the cards you can pick;
+# select (Space, A) picks the card under it; confirm (Enter, Y) plays your pick or crowns; back
+# (Backspace, B) clears your pick; favourite (F, X) and react (R, LB) work on the played card under
+# the cursor; chat (C, RB) opens the chat; the action bar (Tab, View) takes the controller to the
+# buttons along the top; Esc / Menu pauses. 1–9 still pick a card straight off.
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not (event is InputEventKey and event.pressed and not event.echo):
+	if not event.is_pressed() or event.is_echo():
 		return
 	if not Nav.modals().is_empty():
 		return  # a dialog has the keyboard
-	var k: int = event.keycode
-	if k == KEY_ESCAPE:
+	var handled := true
+	if _hud_mode and event.is_action_pressed("ui_cancel"):
+		_set_hud_mode(false)
+	elif event.is_action_pressed("rtr_pause"):
+		_set_hud_mode(false)
 		_set_paused(not Room.paused)
-		get_viewport().set_input_as_handled()
-		return
-	if Room.paused:
-		return
-	if k >= KEY_1 and k <= KEY_9:
-		var n := k - KEY_1
+	elif Room.paused:
+		handled = event.is_action_pressed("ui_cancel")
+		if handled:
+			_set_paused(false)
+	elif event.is_action_pressed("rtr_hud"):
+		_set_hud_mode(not _hud_mode)
+	elif _hud_mode:
+		handled = false
+	elif event.is_action_pressed("rtr_chat"):
+		var chat := _chat_slot.get_child(0) as DockPop
+		if chat:
+			_set_hud_mode(true)
+			_hud_from_chat = true
+			chat.set_open(true)
+	elif event is InputEventKey and event.keycode >= KEY_1 and event.keycode <= KEY_9:
+		var n: int = event.keycode - KEY_1
 		if _can_play() and n < Room.hand.size():
 			_toggle(Room.hand[n].id)
 		elif _can_judge() and n < Room.view.get("submissions", []).size():
 			_choose(n)
 		elif _can_choose() and n < Room.view.get("promptChoices", []).size():
 			_choose(n)
-	elif k == KEY_ENTER or k == KEY_KP_ENTER:
+	elif event.is_action_pressed("rtr_select"):
+		_select_at_cursor()
+	elif event.is_action_pressed("rtr_confirm"):
 		if _can_play():
-			_play_cards(_selected)
+			# nothing picked yet: play the card under the cursor (a one-card prompt)
+			if _selected.is_empty() and _pick_count() == 1 and _cursor_target():
+				_play_cards([_cursor_target().id])
+			else:
+				_play_cards(_selected)
 		elif _can_judge() or _can_choose():
 			_crown(_judge_pick)
+	elif event.is_action_pressed("rtr_back"):
+		if _can_play() and not _selected.is_empty():
+			Sfx.play("back")
+			_selected.clear()
+			_render()
+		else:
+			handled = false
+	elif event.is_action_pressed("rtr_favourite"):
+		var t: Variant = _cursor_target()
+		if t and t.kind == "pile":
+			_pile_tags.favourite.emit(int(t.index))
+	elif event.is_action_pressed("rtr_react"):
+		var t: Variant = _cursor_target()
+		if t and t.kind == "pile" and _pile_tags.open_picker(int(t.index)):
+			Sfx.play("open")
+	else:
+		handled = false
+	if handled:
+		get_viewport().set_input_as_handled()
+
+
+## Where the controller's menu focus goes (core/pad.gd): the pause menu, the emoji picker, the
+## action bar, the results; or nowhere, while the cursor is on the cards.
+func pad_focus_root() -> Control:
+	if Room.paused and is_instance_valid(_pause):
+		return _pause
+	var picker := _pile_tags.picker()
+	if picker:
+		return picker
+	if _hud_mode:
+		return _top_left
+	if is_instance_valid(_results) and Room.phase() == "gameOver":
+		return _results
+	return null
+
+
+func _set_hud_mode(on: bool) -> void:
+	if on == _hud_mode:
+		return
+	_hud_mode = on
+	_hud_from_chat = false
+	if on:
+		Sfx.play("open")
+		Pad.focus_first(_top_left)
+	else:
+		for pop in [_chat_slot, _emote_slot, _extras_slot, _soundboard_slot]:
+			if pop.get_child_count() and pop.get_child(0) is DockPop:
+				(pop.get_child(0) as DockPop).set_open(false)
+		var f := get_viewport().gui_get_focus_owner()
+		if f and _top_left.is_ancestor_of(f):
+			f.release_focus()
+	_controls_key = ""
+
+
+func _on_input_changed(kind: String) -> void:
+	if kind == "mouse":
+		_hud_mode = false
+		_table.point_at("")
+	_controls_key = ""
+	_render_dock()
+
+
+## What the cursor moves over now: your hand while you play, the prompt choices or the played
+## cards while you judge, the played cards (to favourite or react) for everyone else.
+## Each: {kind, key, index, id}.
+func _targets() -> Array:
+	var v := Room.view
+	var out := []
+	var phase := Room.phase()
+	if _can_play():
+		for i in Room.hand.size():
+			out.append({"kind": "hand", "key": str(Room.hand[i].id), "index": i, "id": Room.hand[i].id})
+	elif _can_choose():
+		var choices: Array = v.get("promptChoices", []) if v.get("promptChoices") is Array else []
+		for i in choices.size():
+			out.append({"kind": "choice", "key": "choice-%s" % choices[i].get("id"), "index": i})
+	elif phase in ["judging", "reveal"]:
+		var subs: Array = v.get("submissions", []) if v.get("submissions") is Array else []
+		for i in subs.size():
+			if subs[i].get("cards") != null:
+				out.append({"kind": "pile", "key": "pile-%d-%d-0" % [int(v.get("round", 0)), i], "index": i})
+	return out
+
+
+func _cursor_target() -> Variant:
+	var t := _targets()
+	return t[_cursor] if _cursor >= 0 and _cursor < t.size() else null
+
+
+## Keeps the cursor on something that's there after an update (a new phase starts it afresh).
+func _fit_cursor() -> void:
+	var t := _targets()
+	var kind: String = t[0].kind if not t.is_empty() else ""
+	if kind != _cursor_kind:
+		_cursor_kind = kind
+		_cursor = -1
+		if kind in ["choice", "pile"] and (_can_judge() or _can_choose()) and _judge_pick >= 0:
+			_cursor = t.find_custom(func(x): return x.index == _judge_pick)
+	_cursor = mini(_cursor, t.size() - 1)
+
+
+func _move_cursor(step: int) -> void:
+	var t := _targets()
+	if t.is_empty():
+		return
+	if _cursor < 0:
+		_cursor = 0 if step > 0 else t.size() - 1
+	else:
+		_cursor = clampi(_cursor + step, 0, t.size() - 1)
+	# the judge's pick follows the cursor
+	if (_can_judge() or _can_choose()) and t[_cursor].kind != "hand":
+		_choose(int(t[_cursor].index))
+	else:
+		Sfx.play("hover")
+
+
+func _select_at_cursor() -> void:
+	if _cursor < 0:
+		_move_cursor(1)
+		if not (_can_judge() or _can_choose()):
+			return
+	var c: Variant = _cursor_target()
+	if c == null:
+		return
+	if c.kind == "hand":
+		_toggle(c.id)
+	elif _can_judge() or _can_choose():
+		_choose(int(c.index))
+
+
+func _pad_process(delta: float) -> void:
+	# opened the chat from the cards (C / RB): closing it goes back to them
+	if _hud_from_chat and not (_chat_slot.get_child(0) as DockPop).is_open:
+		_set_hud_mode(false)
+	var left := Pad.repeating("rtr_left", delta)
+	var right := Pad.repeating("rtr_right", delta)
+	var free := Nav.modals().is_empty() and not Room.paused and not _hud_mode and _pile_tags.picker() == null
+	# (a text box or a button with the keyboard focus keeps its arrows)
+	if free and get_viewport().gui_get_focus_owner() == null:
+		if left:
+			_move_cursor(-1)
+		elif right:
+			_move_cursor(1)
+	# buttons the mouse clicked don't hold on to the focus (Space and Enter are the cards'), unless
+	# the controller's focus belongs there
+	var f := get_viewport().gui_get_focus_owner()
+	if f is BaseButton and is_ancestor_of(f) and Nav.modals().is_empty():
+		var root := pad_focus_root()
+		if root == null or not root.is_ancestor_of(f):
+			f.release_focus()
+	var showing := Pad.last_input != "mouse" and free and _cursor_target() != null
+	_table.point_at(_cursor_target().key if showing else "")
+	_cursor_mark.visible = showing
+	if showing:
+		_cursor_mark.queue_redraw()
+	_render_controls(free)
+
+
+## A mustard ring round the card (or the cards of a play) under the cursor.
+func _draw_cursor() -> void:
+	var t: Variant = _cursor_target()
+	if t == null:
+		return
+	var keys := [t.key]
+	if t.kind == "pile":
+		keys = []
+		for j in maxi(1, _pick_count()):
+			keys.append("pile-%d-%d-%d" % [int(Room.view.get("round", 0)), int(t.index), j])
+	var r := Rect2()
+	var first := true
+	for k in keys:
+		var cr: Variant = _table.card_screen_rect(k)
+		if cr is Rect2:
+			r = cr if first else r.merge(cr)
+			first = false
+	if first:
+		return
+	var ring := StyleBoxFlat.new()
+	ring.draw_center = false
+	ring.set_border_width_all(4)
+	ring.border_color = UI.MUSTARD
+	ring.set_corner_radius_all(14)
+	ring.anti_aliasing = true
+	ring.shadow_color = Color(0, 0, 0, 0.35)
+	ring.shadow_size = 8
+	_cursor_mark.draw_style_box(ring, r.grow(8))
+
+
+## The buttons that do something now, as glyphs over the big button (keyboard or controller,
+## with the table hints on).
+func _render_controls(free: bool) -> void:
+	var t: Variant = _cursor_target()
+	var mode := ""
+	if Pad.last_input != "mouse" and Prefs.get_value("tableHints") and Room.phase() != "gameOver":
+		if _hud_mode:
+			mode = "hud"
+		elif free:
+			mode = "play" if _can_play() else ("judge" if (_can_judge() or _can_choose()) else ("pile" if t != null or not _targets().is_empty() else "idle"))
+	var key := "%s|%s|%d" % [mode, Pad.style(), _pick_count()]
+	if key != _controls_key:
+		_controls_key = key
+		for c in _controls.get_children():
+			c.queue_free()
+		var hints := []
+		match mode:
+			"play":
+				hints = [["move", "Move"], ["rtr_select", "Pick"], ["rtr_confirm", "Play"], ["rtr_back", "Clear"]]
+			"judge":
+				hints = [["move", "Pick"], ["rtr_confirm", "Crown" if _can_judge() else "Use prompt"]]
+			"pile":
+				hints = [["move", "Move"], ["rtr_favourite", "Favourite"], ["rtr_react", "React"]]
+			"hud":
+				hints = [["accept", "Press"], ["cancel", "Back to the cards"]]
+		if mode in ["play", "judge", "pile", "idle"]:
+			hints += [["rtr_chat", "Chat"], ["rtr_hud", "Action bar"]]
+		for h in hints:
+			_controls.add_child(Glyph.hint(h[0], h[1], 22, Color(UI.PAPER, 0.85)))
+		_controls_panel.visible = not hints.is_empty()
+	if _controls_panel.visible:
+		# right-aligned over the dock (or where it would be), clear of your plate and your hand
+		var vp := get_viewport_rect().size
+		_controls_panel.size = _controls_panel.get_combined_minimum_size()
+		var top := _dock.position.y if _dock.get_child_count() > 0 else vp.y * (1.0 - _hand_line()) - 14
+		_controls_panel.position = Vector2(vp.x - 26 - _controls_panel.size.x, top - 10 - _controls_panel.size.y).round()
 
 
 # ---------------------------------------------------------------- moves
@@ -480,6 +761,7 @@ func _refresh() -> void:
 		_selected.clear()
 		_judge_pick = -1
 	_selected = _selected.filter(func(id): return Room.hand.any(func(c): return c.id == id))
+	_fit_cursor()
 	_sounds(v)
 	_awards(v)
 	_render()
@@ -526,7 +808,7 @@ func _render_dock() -> void:
 	var can_choose := _can_choose()
 	var pick := _pick_count()
 	var mode := "play" if can_play else ("judge" if can_judge else ("choose" if can_choose else ""))
-	var key := "%s|%d|%s" % [mode, pick, Prefs.get_value("tableHints")]
+	var key := "%s|%d|%s|%s" % [mode, pick, Prefs.get_value("tableHints"), Pad.last_input == "mouse"]
 	if key != _dock_key:
 		_dock_key = key
 		for c in _dock.get_children():
@@ -577,15 +859,14 @@ func _render_dock() -> void:
 		_dock_button.add_theme_stylebox_override("disabled", normal)
 		_dock_button.add_theme_color_override("font_disabled_color", _dock_button.get_theme_color("font_color"))
 		_dock_button.add_theme_color_override("icon_disabled_color", _dock_button.get_theme_color("font_color"))
-		if Prefs.get_value("tableHints"):
+		if Prefs.get_value("tableHints") and Pad.last_input == "mouse":
 			var hint := PanelContainer.new()
 			hint.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(10 / 255.0, 14 / 255.0, 20 / 255.0, 0.82), 8), 9, 4))
 			var hr := UI.hbox(5)
-			var kbd := PanelContainer.new()
-			kbd.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(0, 0, 0, 0), 5, 1, Color(UI.PAPER, 0.6)), 6, 0))
-			kbd.add_child(UI.label("Enter", 11, 800, Color(UI.PAPER, 0.6)))
-			hr.add_child(kbd)
-			hr.add_child(UI.label("to confirm", 12, 700, Color(UI.PAPER, 0.85)))
+			hr.add_child(Glyph.new("rtr_confirm", 20))
+			var to := UI.label("to confirm", 12, 700, Color(UI.PAPER, 0.85))
+			to.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			hr.add_child(to)
 			hint.add_child(hr)
 			hint.size_flags_horizontal = Control.SIZE_SHRINK_END
 			_dock.add_child(hint)
@@ -651,17 +932,23 @@ func _sounds(v: Dictionary) -> void:
 		Sfx.play("deal")
 		if v.get("czarId") == me_id:
 			_later(0.4, "yourTurn")
+			Pad.rumble(0.35, 0.0, 0.15)
 	if p.get("phase") != phase:
 		if p.get("phase") == "choosing" and phase == "submitting":
 			_later(0.12, "card")
 		if phase == "judging" and v.get("czarId") == me_id:
 			Sfx.play("yourTurn")
+			Pad.rumble(0.35, 0.0, 0.15)
 		if phase == "judging":
 			_later(0.15, "card")
 		if phase == "reveal":
 			Sfx.play("win" if v.get("roundWinnerId") == me_id else "card")
+			if v.get("roundWinnerId") == me_id:
+				Pad.rumble(0.5, 0.35, 0.3)
 		if phase == "gameOver":
 			Sfx.play("win" if v.get("gameWinnerId") == me_id else "lose")
+			if v.get("gameWinnerId") == me_id:
+				Pad.rumble(0.8, 0.7, 0.7)
 	elif phase == "submitting" and int(p.get("subs", 0)) < subs:
 		Sfx.play("card")
 	_prev = {"phase": phase, "round": rnd, "subs": subs}

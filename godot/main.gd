@@ -137,6 +137,7 @@ func _route() -> void:
 			_screen = _make_page(Nav.page) if want.begins_with("page:") else Control.new()
 	_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_layer.add_child(_screen)
+	Nav.screen = _screen
 	_fade_in(_screen, want != "game")
 	# the menus sit over the 3D backdrop; the game brings its own table (and lights)
 	var in_game := want == "game"

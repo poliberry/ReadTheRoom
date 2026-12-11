@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./styles.css";
 import "./ui/uiSounds";
+import "./lib/pad";
 import { applyLook } from "./lib/settings";
 
 // Card faces are drawn to canvas textures, so the display font must be ready first.

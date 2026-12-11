@@ -23,6 +23,8 @@ const DEFAULTS := {
 	"doubleClickPlay": true,
 	"confirmLeave": true,
 	"tableHints": true,
+	"buttonPrompts": "auto",  # auto | keyboard | xbox | playstation: which button glyphs to show
+	"rumble": true,  # controller vibration
 	"cardTheme": "classic",
 	"cardFont": "archivo",
 	"cardStyle": "classic",

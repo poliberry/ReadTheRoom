@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { CARD_FONTS, CARD_STYLES, CARD_THEMES, SYSTEM_FONT, TABLE_THEMES, fontFor, systemFontName } from "../three/look";
 import { canListFonts, systemFonts } from "../lib/fonts";
 import { AVATAR_COLORS } from "../../shared/types";
 import { displayAvatar, displayName, displayPhoto, useAuth } from "../lib/auth";
 import { squarePhoto } from "../lib/photo";
-import { useSettings, type Quality } from "../lib/settings";
+import { useSettings, type Quality, type Settings } from "../lib/settings";
+import type { GlyphName, PromptStyle } from "../lib/pad";
+import { Glyph } from "../ui/Glyph";
 import { errorMessage, useUI } from "../lib/ui";
 import { Avatar, Modal, Seg, SettingRow, Switch } from "../ui/common";
 import { Icon } from "../ui/icons";
@@ -133,6 +135,23 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
             <hr className="divider" />
             <SettingRow label="Ask before leaving a game">
               <Switch on={s.confirmLeave} onChange={(v) => s.set({ confirmLeave: v })} />
+            </SettingRow>
+            <hr className="divider" />
+            <SettingRow label="Button prompts" hint="Auto shows the buttons of what you used last">
+              <Seg<Settings["buttonPrompts"]>
+                value={s.buttonPrompts}
+                onChange={(v) => s.set({ buttonPrompts: v })}
+                options={[
+                  { value: "auto", label: "Auto" },
+                  { value: "keyboard", label: "Keys" },
+                  { value: "xbox", label: "Xbox" },
+                  { value: "playstation", label: "PS" },
+                ]}
+              />
+            </SettingRow>
+            <hr className="divider" />
+            <SettingRow label="Controller vibration" hint="A buzz on your turn and when you win">
+              <Switch on={s.rumble} onChange={(v) => s.set({ rumble: v })} />
             </SettingRow>
           </>
         )}
@@ -332,6 +351,7 @@ function HowToPlay({ onClose }: { onClose: () => void }) {
           </div>
         ))}
       </div>
+      <ControlsList />
       <div className="row" style={{ marginTop: 18, fontSize: 13, fontWeight: 600 }}>
         <span className="muted">
           Shortcuts: <span className="kbd">1</span>–<span className="kbd">9</span> select a card · <span className="kbd">Enter</span> play ·{" "}
@@ -703,6 +723,48 @@ function SystemFontPicker({ what, current, onPick, onClose }: { what: string; cu
           If the sample shows in a typewriter font, that name isn't installed. Other players see their own fonts.
         </div>
       )}
+    </div>
+  );
+}
+
+/** The controls on the keyboard and on Xbox and PlayStation controllers, as their glyphs. */
+const CONTROLS: [GlyphName, string][] = [
+  ["move", "Move between cards"],
+  ["select", "Pick a card"],
+  ["confirm", "Play / crown"],
+  ["back", "Clear your pick"],
+  ["favourite", "Favourite"],
+  ["react", "React"],
+  ["chat", "Chat"],
+  ["hud", "Action bar"],
+  ["pause", "Menu"],
+  ["cancel", "Back"],
+];
+
+function ControlsList() {
+  const styles: PromptStyle[] = ["keyboard", "xbox", "playstation"];
+  return (
+    <div className="tile flat" style={{ marginTop: 14 }}>
+      <div className="row" style={{ marginBottom: 8 }}>
+        <div className="h3 grow" style={{ fontSize: 16 }}>
+          Controls
+        </div>
+        <span className="muted" style={{ fontSize: 12, fontWeight: 700 }}>
+          Keyboard · Xbox · PlayStation
+        </span>
+      </div>
+      <div className="controls-grid">
+        {CONTROLS.map(([g, label]) => (
+          <Fragment key={g}>
+            <span>{label}</span>
+            {styles.map((st) => (
+              <span key={st} className="glyph-cell">
+                <Glyph name={g} style={st} size={24} />
+              </span>
+            ))}
+          </Fragment>
+        ))}
+      </div>
     </div>
   );
 }

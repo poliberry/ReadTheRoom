@@ -16,6 +16,11 @@ import { CardPointsButton, WriteCardButton, WriteCardModal } from "../ui/WriteCa
 import { ConnDot } from "../ui/ConnDot";
 import { ChatDock, EmoteButton, ExtrasButton, ReportModal, ShareButton } from "../ui/TableExtras";
 import { SoundboardButton } from "../ui/Soundboard";
+import { focusFirst, onPad, rumble, usePad, type GlyphName } from "../lib/pad";
+import { Glyph, GlyphHint } from "../ui/Glyph";
+
+/** What the keyboard / controller cursor can be on. */
+type Target = { kind: "hand" | "choice" | "pile"; key: string; index: number; id?: string };
 
 export function Game() {
   const { view, hand, meId, mySubmitted, ctl, room, connection } = useGame();
@@ -31,9 +36,17 @@ export function Game() {
   const [busy, setBusy] = useState(false);
   const roundKey = view ? `${view.round}-${view.phase}` : "";
 
+  // the keyboard / controller cursor over the cards you can pick, the action bar mode and the emoji picker
+  const [cursor, setCursor] = useState(-1);
+  const [hudMode, setHudMode] = useState(false);
+  const [picker, setPicker] = useState<number | null>(null);
+  const input = usePad((s) => s.input);
+
   useEffect(() => {
     setSelected([]);
     setJudgePick(null);
+    setCursor(-1);
+    setPicker(null);
   }, [roundKey]);
 
   useSounds(view, meId);
@@ -92,6 +105,49 @@ export function Game() {
       run(() => act((c) => c.choosePrompt(index)));
     } else if (canJudge) run(() => act((c) => c.judge(index)));
   };
+  // the cursor moves over your hand while you play, the prompt choices or played cards while you
+  // judge, the played cards (to favourite or react) for everyone else
+  const targets: Target[] = !view
+    ? []
+    : canPlay
+      ? hand.map((c, i) => ({ kind: "hand" as const, key: c.id, index: i, id: c.id }))
+      : canChoose
+        ? view.promptChoices.map((p, i) => ({ kind: "choice" as const, key: `choice-${p.id}`, index: i }))
+        : view.phase === "judging" || view.phase === "reveal"
+          ? view.submissions.flatMap((sub, i) => (sub.cards ? [{ kind: "pile" as const, key: `pile-${view.round}-${i}-0`, index: i }] : []))
+          : [];
+  const cur = Math.min(cursor, targets.length - 1);
+  const target = cur >= 0 ? targets[cur] : null;
+  const blocked = !!ui.overlay || confirmLeave || writing;
+  const free = !blocked && !paused && !hudMode && picker === null;
+  const moveCursor = (step: number) => {
+    if (!targets.length) return;
+    const next = cur < 0 ? (step > 0 ? 0 : targets.length - 1) : Math.max(0, Math.min(targets.length - 1, cur + step));
+    setCursor(next);
+    const t = targets[next];
+    // the judge's pick follows the cursor
+    if ((canJudge || canChoose) && t.kind !== "hand") chooseSubmission(t.index);
+    else sfx.hover?.();
+  };
+  const selectAtCursor = () => {
+    if (!target) return moveCursor(1);
+    if (target.kind === "hand") toggleCard(target.id!);
+    else if (canJudge || canChoose) chooseSubmission(target.index);
+  };
+  const confirm = () => {
+    if (canPlay) {
+      // nothing picked yet: play the card under the cursor (a one-card prompt)
+      if (!selected.length && pick === 1 && target?.kind === "hand") playCards([target.id!]);
+      else playCards(selected);
+    } else if (canJudge || canChoose) crown(judgePick);
+  };
+  const openChat = () => document.querySelector<HTMLButtonElement>(".hud-top-left .chat-dock .dock-btn:not(.on)")?.click();
+  const exitHud = () => {
+    // close any pop-out left open, and let go of the focus
+    document.querySelectorAll<HTMLButtonElement>(".hud-top-left .dock-btn.on").forEach((b) => b.click());
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    setHudMode(false);
+  };
   const leave = () => act((c) => c.leave());
   const requestLeave = () => (settings.confirmLeave ? setConfirmLeave(true) : leave());
 
@@ -107,6 +163,7 @@ export function Game() {
     paused,
     overlay: ui.overlay,
     confirmLeave: confirmLeave || writing,
+    pad: null as null | { free: boolean; hudMode: boolean; picker: number | null; target: Target | null; moveCursor: (n: number) => void; selectAtCursor: () => void; confirm: () => void },
   });
   keyState.current = {
     canPlay,
@@ -119,6 +176,7 @@ export function Game() {
     paused,
     overlay: ui.overlay,
     confirmLeave: confirmLeave || writing,
+    pad: { free, hudMode, picker, target, moveCursor, selectAtCursor, confirm },
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -131,19 +189,138 @@ export function Game() {
         return;
       }
       if (k.paused) return;
+      const pad = k.pad!;
+      const onButton = !!t && (t.tagName === "BUTTON" || t.tagName === "A");
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        if (!pad.free || onButton) return;
+        e.preventDefault();
+        pad.moveCursor(e.key === "ArrowLeft" ? -1 : 1);
+        return;
+      }
+      if (e.key === " " && !onButton) {
+        e.preventDefault();
+        pad.selectAtCursor();
+        return;
+      }
+      if (e.key === "Backspace" && k.canPlay && k.selected.length) {
+        sfx.back?.();
+        setSelected([]);
+        return;
+      }
+      const letter = e.key.toLowerCase();
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && (letter === "f" || letter === "r") && pad.target?.kind === "pile") {
+        if (letter === "f") {
+          sfx.select();
+          act((c) => c.favourite(pad.target!.index));
+        } else setPicker(pad.target.index);
+        return;
+      }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && letter === "c") {
+        e.preventDefault(); // (don't type the c into the chat box it opens)
+        openChat();
+        return;
+      }
       const n = Number(e.key);
       if (n >= 1 && n <= 9) {
         if (k.canPlay && k.hand[n - 1]) toggleCard(k.hand[n - 1].id);
         else if (k.canJudge && k.view && n - 1 < k.view.submissions.length) chooseSubmission(n - 1);
         else if (k.canChoose && k.view && n - 1 < k.view.promptChoices.length) chooseSubmission(n - 1);
       } else if (e.key === "Enter") {
-        if (k.canPlay) playCards(k.selected);
-        else if (k.canJudge || k.canChoose) crown(k.judgePick);
+        pad.confirm();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+
+  // the controller (src/lib/pad.ts): buttons the menus don't take
+  const padState = useRef({ fromChat: false });
+  useEffect(() =>
+    onPad((a) => {
+      const k = keyState.current;
+      const pad = k.pad!;
+      if (k.overlay || k.confirmLeave) return false; // a dialog's: the menu default
+      if (k.paused) {
+        if (a === "back" || a === "pause") {
+          setPaused(false);
+          return true;
+        }
+        return false;
+      }
+      if (pad.picker !== null) {
+        if (a === "back") {
+          setPicker(null);
+          return true;
+        }
+        return false;
+      }
+      if (pad.hudMode) {
+        if (a === "back" || a === "hud") exitHud();
+        else if (a === "pause") {
+          exitHud();
+          setPaused(true);
+        } else return false; // moving along the bar, pressing: the menu default
+        return true;
+      }
+      const t = pad.target;
+      switch (a) {
+        case "left":
+        case "right":
+          pad.moveCursor(a === "left" ? -1 : 1);
+          return true;
+        case "select":
+          pad.selectAtCursor();
+          return true;
+        case "confirm":
+          pad.confirm();
+          return true;
+        case "back":
+          if (k.canPlay && k.selected.length) {
+            sfx.back?.();
+            setSelected([]);
+          }
+          return true;
+        case "favourite":
+          if (t?.kind === "pile") {
+            sfx.select();
+            act((c) => c.favourite(t.index));
+          }
+          return true;
+        case "react":
+          if (t?.kind === "pile") setPicker(t.index);
+          return true;
+        case "chat":
+          setHudMode(true);
+          padState.current.fromChat = true;
+          openChat();
+          return true;
+        case "hud":
+          setHudMode(true);
+          padState.current.fromChat = false;
+          requestAnimationFrame(() => focusFirst());
+          return true;
+        case "pause":
+          setPaused(true);
+          return true;
+      }
+      return true;
+    }),
+  []);
+  // closing the chat opened from the cards goes back to them
+  useEffect(() => {
+    if (!hudMode || !padState.current.fromChat) return;
+    const id = window.setInterval(() => {
+      if (document.querySelector(".hud-top-left .chat-dock .dock-btn.on")) return;
+      window.clearInterval(id);
+      padState.current.fromChat = false;
+      setHudMode(false);
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [hudMode]);
+  // the mouse takes over: back to the cards
+  useEffect(() => {
+    if (input === "mouse") setHudMode(false);
+  }, [input]);
 
   if (!view || !ctl) return null;
 
@@ -153,6 +330,18 @@ export function Game() {
   const handUp = (view.phase === "choosing" || view.phase === "submitting") && !!me && !me.waiting && hand.length > 0;
   const handLine = !handUp ? 0 : isJudge || me?.submitted ? 0.0825 : 0.21;
   useToastsAtTop();
+
+  // the buttons that do something now, over the big button (keyboard or controller, tips on)
+  const padHints: [GlyphName, string][] = [];
+  if (input !== "mouse" && settings.tableHints && view.phase !== "gameOver" && !blocked && !paused) {
+    if (hudMode) padHints.push(["accept", "Press"], ["cancel", "Back to the cards"]);
+    else if (picker === null) {
+      if (canPlay) padHints.push(["move", "Move"], ["select", "Pick"], ["confirm", "Play"], ["back", "Clear"]);
+      else if (canJudge || canChoose) padHints.push(["move", "Pick"], ["confirm", canJudge ? "Crown" : "Use prompt"]);
+      else if (targets.length) padHints.push(["move", "Move"], ["favourite", "Favourite"], ["react", "React"]);
+      padHints.push(["chat", "Chat"], ["hud", "Action bar"]);
+    }
+  }
 
   return (
     <div className="screen" style={{ ["--hand-line" as string]: `${handLine * 100}vh` }}>
@@ -167,6 +356,7 @@ export function Game() {
         onHandDoubleClick={(id) => settings.doubleClickPlay && pick === 1 && canPlay && playCards([id])}
         onJudgeClick={chooseSubmission}
         onJudgeDoubleClick={(i) => settings.doubleClickPlay && (canJudge || canChoose) && crown(i)}
+        pointed={input !== "mouse" && free && target ? target.key : null}
         renderSeats={(seats) => <Plates view={view} meId={meId} seats={seats} />}
         renderTags={(tags) => (
           <PileTags
@@ -174,6 +364,8 @@ export function Game() {
             view={view}
             meId={meId}
             mySubmitted={mySubmitted}
+            picker={picker}
+            setPicker={setPicker}
             onReact={(i, e) => act((c) => c.react(i, e))}
             onFavourite={(i) => {
               sfx.select();
@@ -186,7 +378,7 @@ export function Game() {
         <Icon name="refresh" size={16} /> Turn your phone sideways for a bigger table
       </div>
       <div className="hud">
-        <div className="hud-top-left">
+        <div className="hud-top-left" {...(hudMode ? { "data-pad-scope": "" } : {})}>
           <button className="icon-btn" title="Menu (Esc)" onClick={() => setPaused(true)}>
             <Icon name="pause" />
           </button>
@@ -226,8 +418,15 @@ export function Game() {
           <Timer deadline={view.deadline} phase={view.phase} />
         </div>
 
-        {(canPlay || canJudge || canChoose) && (
+        {(canPlay || canJudge || canChoose || padHints.length > 0) && (
           <div className="action-dock" key={view.phase}>
+            {padHints.length > 0 && (
+              <div className="pad-hints">
+                {padHints.map(([g, text]) => (
+                  <GlyphHint key={g} name={g} text={text} />
+                ))}
+              </div>
+            )}
             {canPlay && pick > 1 && (
               <div className="row" style={{ gap: 8 }}>
                 <span className="hint">
@@ -240,9 +439,9 @@ export function Game() {
                 </div>
               </div>
             )}
-            {settings.tableHints && (
+            {settings.tableHints && input === "mouse" && (canPlay || canJudge || canChoose) && (
               <span className="hint">
-                <span className="kbd">Enter</span> to confirm
+                <Glyph name="confirm" size={20} /> to confirm
               </span>
             )}
             {canPlay && (
@@ -565,6 +764,8 @@ function PileTags({
   view,
   meId,
   mySubmitted,
+  picker,
+  setPicker,
   onReact,
   onFavourite,
 }: {
@@ -572,12 +773,26 @@ function PileTags({
   view: PublicView;
   meId: string;
   mySubmitted: ResponseCard[];
+  /** the play whose emoji picker is open (the keyboard's R and the controller's LB open it too) */
+  picker: number | null;
+  setPicker: (i: number | null) => void;
   onReact: (index: number, emoji: string | null) => void;
   onFavourite: (index: number) => void;
 }) {
-  const [picker, setPicker] = useState<number | null>(null);
   const [reporting, setReporting] = useState<string | null>(null);
-  useEffect(() => setPicker(null), [view.round, view.phase]);
+  // opened from the keyboard or a controller: the focus goes to the first emoji; Esc closes it
+  const input = usePad((s) => s.input);
+  useEffect(() => {
+    if (picker === null) return;
+    if (input !== "mouse") requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(".react-picker button")?.focus({ focusVisible: true } as FocusOptions));
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopImmediatePropagation();
+      setPicker(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [picker]);
   // a click anywhere else closes the emoji picker
   useEffect(() => {
     if (picker === null) return;
@@ -683,7 +898,7 @@ function PileTags({
               </div>
             )}
             {canReact && picker === t.index && (
-              <div className="react-picker">
+              <div className="react-picker" data-pad-scope="">
                 {REACTIONS.map((e) => (
                   <button key={e} className={myReaction === e ? "on" : ""} onClick={() => (setPicker(null), onReact(t.index, e))}>
                     {e}
@@ -778,7 +993,7 @@ function PauseMenu({
     return () => sfx.close();
   }, []);
   return (
-    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onResume()}>
+    <div className="modal-bg" data-pad-scope="" onMouseDown={(e) => e.target === e.currentTarget && onResume()}>
       <div className="col stagger" style={{ width: 340, gap: 12 }}>
         <div style={{ textAlign: "center", marginBottom: 10 }}>
           <div className="display" style={{ fontSize: 64, color: "var(--card)" }}>
@@ -963,14 +1178,20 @@ function useSounds(view: PublicView | null, meId: string) {
     const p = prev.current;
     if (p.round !== view.round && (view.phase === "choosing" || view.phase === "submitting")) {
       sfx.deal();
-      if (view.czarId === meId) setTimeout(sfx.yourTurn, 400);
+      if (view.czarId === meId) {
+        setTimeout(sfx.yourTurn, 400);
+        rumble(0.35, 0, 150);
+      }
     }
     if (p.phase !== view.phase) {
       if (p.phase === "choosing" && view.phase === "submitting") setTimeout(sfx.card, 120);
-      if (view.phase === "judging" && view.czarId === meId) sfx.yourTurn();
+      if (view.phase === "judging" && view.czarId === meId) {
+        sfx.yourTurn();
+        rumble(0.35, 0, 150);
+      }
       if (view.phase === "judging") setTimeout(sfx.card, 150);
-      if (view.phase === "reveal") view.roundWinnerId === meId ? sfx.win() : sfx.card();
-      if (view.phase === "gameOver") view.gameWinnerId === meId ? sfx.win() : sfx.lose();
+      if (view.phase === "reveal") view.roundWinnerId === meId ? (sfx.win(), rumble(0.5, 0.35, 300)) : sfx.card();
+      if (view.phase === "gameOver") view.gameWinnerId === meId ? (sfx.win(), rumble(0.8, 0.7, 700)) : sfx.lose();
     } else if (view.phase === "submitting" && (p.subs ?? 0) < view.submissions.length) sfx.card();
     prev.current = {
       phase: view.phase,
