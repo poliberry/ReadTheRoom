@@ -168,6 +168,8 @@ export function Home() {
       <div className="deck-info" style={{ zIndex: 1, background: "none", color: "rgba(243,237,226,0.4)" }}>
         v{version}
       </div>
+      {/* the maker's mark, small in the corner like on the box */}
+      <img className="maker-mark" src={`${import.meta.env.BASE_URL}brand/wildmouth-wordmark.svg`} alt="Wildmouth" draggable={false} />
       {modal === "create" && <CreateRoomModal onClose={() => setModal(null)} onCreated={enter} />}
       {modal === "join" && <JoinModal onClose={() => setModal(null)} onJoined={enter} />}
     </div>
