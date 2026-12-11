@@ -6,6 +6,7 @@ var _big: PanelContainer
 var _big_label: Label
 var _small: Label
 var _shown := ""
+var _tw: Tween
 
 
 func _ready() -> void:
@@ -109,12 +110,22 @@ func update_view(v: Dictionary, me_id: String, pick: int, hints: bool, mine_coun
 	_big.add_theme_stylebox_override("panel", sb)
 	_big_label.add_theme_color_override("font_color", fg)
 	# drop-in: a new banner slides down into place
+	if _tw and _tw.is_valid():
+		_tw.kill()
 	if visible and not Prefs.get_value("reduceMotion"):
 		modulate.a = 0
-		position.y = _home_y - 16
-		var tw := create_tween().set_parallel().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-		tw.tween_property(self, "modulate:a", 1.0, 0.35)
-		tw.tween_property(self, "position:y", _home_y, 0.35)
+		position.y = _home_y - 18
+		# and lands with a little bounce, the banner popping up from a touch smaller
+		_big.pivot_offset = _big.get_combined_minimum_size() / 2.0
+		_big.scale = Vector2(0.88, 0.88)
+		_tw = create_tween().set_parallel().set_ease(Tween.EASE_OUT)
+		_tw.tween_property(self, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_SINE)
+		_tw.tween_property(self, "position:y", _home_y, 0.5).set_trans(Tween.TRANS_BACK)
+		_tw.tween_property(_big, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK)
+	else:
+		modulate.a = 1
+		position.y = _home_y
+		_big.scale = Vector2.ONE
 
 
 var _home_y := 98.0

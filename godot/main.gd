@@ -103,10 +103,7 @@ func _route() -> void:
 		return
 	_page_args = Nav.args
 	if _screen:
-		if _screen_kind == "loading":
-			_fade_out(_screen)
-		else:
-			_screen.queue_free()
+		_fade_out(_screen, 0.3 if _screen_kind == "loading" else 0.16)
 	_screen_kind = want
 	match want:
 		"auth":
@@ -123,6 +120,7 @@ func _route() -> void:
 			_screen = _make_page(Nav.page) if want.begins_with("page:") else Control.new()
 	_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_layer.add_child(_screen)
+	_fade_in(_screen, want != "game")
 	# the menus sit over the 3D backdrop; the game brings its own table (and lights)
 	var in_game := want == "game"
 	if in_game and _backdrop.is_inside_tree():
@@ -153,13 +151,25 @@ func _make_loading() -> Control:
 	return LoadingScreen.new()
 
 
-## Fades the loading screen into the screen that replaces it, then drops it.
-func _fade_out(c: Control) -> void:
+## Fades the old screen out over the one that replaces it, then drops it. It is frozen first,
+## so it can't be clicked or carry on working while it goes.
+func _fade_out(c: Control, secs: float) -> void:
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.process_mode = Node.PROCESS_MODE_DISABLED
 	c.z_index = 1  # over the new screen, which is added after it
-	var t := c.create_tween()
-	t.tween_property(c, "modulate:a", 0.0, 0.3)
+	var t := create_tween()
+	t.tween_property(c, "modulate:a", 0.0, secs).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	t.tween_callback(c.queue_free)
+
+
+## The new screen eases in, rising a little into place (just a fade with Reduce motion on).
+func _fade_in(c: Control, rise: bool) -> void:
+	c.modulate.a = 0.0
+	var t := c.create_tween().set_parallel()
+	t.tween_property(c, "modulate:a", 1.0, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if rise and not Prefs.get_value("reduceMotion"):
+		c.position.y = 14.0
+		t.tween_property(c, "position:y", 0.0, 0.34).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 
 
 ## A menu page (Nav.PAGES), or a placeholder while that page isn't built yet.

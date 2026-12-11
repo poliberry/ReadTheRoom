@@ -10,6 +10,9 @@ signal clicked(card: Card3D)
 
 const W := 1.0
 const H := 1.4
+## The card's words are ordinary glyph images (see Fonts3D.card_font), drawn this many times
+## bigger than the card's own pixels and scaled down, so they stay sharp up close.
+const TEXT_SCALE := 2
 const THICK := 0.012
 ## One web-version card pixel, in world units (cards are 500 px wide there).
 const PX := W / 500.0
@@ -40,11 +43,21 @@ var glow := Color(0, 0, 0, 0):
 	set(v):
 		glow = v
 		_update_glow()
-var dim := false:
-	set(v):
-		dim = v
-		if _face_mat:
-			_face_mat.albedo_color = _colors().bg.darkened(0.35 if v else 0.0)
+var dim := false
+
+## How the card moves toward its pose: a spring that settles with a little give
+## (damping under critical), checked often enough to stay steady at any frame rate.
+const STIFFNESS := 150.0
+const DAMPING := 20.0  ## critical would be 2 * sqrt(STIFFNESS), about 24.5
+const SPIN_STIFFNESS := 170.0
+const SPIN_DAMPING := 23.0
+const STEP := 1.0 / 120.0
+## A card flying a long way rises off the table on the way, so it arcs over the others.
+const ARC := 0.11
+const ARC_MAX := 0.4
+## It tips a little with its speed, like a card skimming through the air.
+const LEAN := 0.05
+const LEAN_MAX := 0.2
 
 var _text := ""
 var _pack := ""
@@ -53,6 +66,12 @@ var _order := 0
 var _narrow := false
 var _hover := false
 var _scale := 1.0
+var _vel := Vector3.ZERO
+var _spin := Vector3.ZERO  ## angular velocity, world space
+var _scale_vel := 0.0
+var _lean := Vector3.ZERO  ## world-space axis * angle, eased
+var _dim_t := 0.0  ## 0 lit .. 1 dimmed, eased
+var _glow_now := Color(1, 1, 1, 0)  ## the halo as drawn, eased toward its goal
 var _face_mat: StandardMaterial3D
 var _glow_mesh: MeshInstance3D
 var _glow_mat: StandardMaterial3D
@@ -85,7 +104,7 @@ func _rebuild() -> void:
 		_body.queue_free()
 	_hover = false
 	_build()
-	_body.scale = Vector3.ONE * _scale
+	_apply_body()
 
 
 func _build() -> void:
@@ -109,7 +128,7 @@ func _build() -> void:
 	_body.add_child(slab)
 
 	_face_mat = StandardMaterial3D.new()
-	_face_mat.albedo_color = colors.bg.darkened(0.35 if dim else 0.0)
+	_face_mat.albedo_color = colors.bg.darkened(0.35 * _dim_t)
 	_face_mat.roughness = 0.55  # same as the web: a soft sheen where the lamp catches the card
 	var face := MeshInstance3D.new()
 	face.mesh = CardMesh.face(W, H, corner)
@@ -154,7 +173,7 @@ func _build() -> void:
 		var frame := _flat(CardMesh.frame(444 * PX, 644 * PX, (18 if corner > 0.03 else 2) * PX, 4 * PX), Color(colors.fg, 0.5), 0.0)
 		frame.position.z = THICK / 2 + 0.001
 		_body.add_child(frame)
-	_label = _text3d(colors.fg, 780, 100, PX)
+	_label = _text3d(colors.fg, 780, 100, PX / TEXT_SCALE)
 	_label.font = Fonts3D.card_font(Look.card_font_id())
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -314,14 +333,23 @@ func _refresh_text(narrow := false) -> void:
 	var size := roundi((44 if narrow else (58 if centered else 50)) * scale)
 	var min_size := roundi(24 * scale)
 	var f: Font = _label.font
+	# the longest word must fit on a line too: the web shrinks rather than split a word
+	var words := RegEx.create_from_string("\\s+").sub(t.replace("\u2009", " "), " ", true).split(" ", false)
+	# measured at the size the label really draws at: a raster font's hinting doesn't scale
+	# evenly, so a word that fits at 1x can spill (and break off its full stop) at 2x
+	var wrap_w := max_w * TEXT_SCALE
 	while size > min_size:
-		var dim := f.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, max_w, size)
-		if dim.y * 1.08 <= max_h:
+		var px := size * TEXT_SCALE
+		var dim := f.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, wrap_w, px)
+		var widest := 0.0
+		for w in words:
+			widest = maxf(widest, f.get_string_size(w, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x)
+		if dim.y / TEXT_SCALE * 1.08 <= max_h and widest <= wrap_w - 4:
 			break
 		size -= 2
-	_label.font_size = size
-	_label.width = max_w
-	_label.line_spacing = size * (0.0 if scale > 1.1 else 0.1)
+	_label.font_size = size * TEXT_SCALE
+	_label.width = wrap_w
+	_label.line_spacing = size * TEXT_SCALE * (0.0 if scale > 1.1 else 0.1)
 	if centered:
 		# in the middle of the space above the footer
 		_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -345,15 +373,35 @@ static func _pack_label(pack: String) -> String:
 	return re.sub(pack, "").strip_edges()
 
 
+## The halo the card should have now: its glow, or a faint white one under the pointer
+## (as the web draws it).
+func _glow_goal() -> Color:
+	if glow.a > 0:
+		var c: Color = Look.card_theme().glow if glow == SELECT_RED else glow
+		return Color(c, 0.95 * glow.a)
+	if _hover:
+		return Color(1, 1, 1, 0.35)
+	return Color(_glow_now, 0)
+
+
 func _update_glow() -> void:
 	if not _glow_mesh:
 		return
-	_glow_mesh.visible = glow.a > 0
-	_glow_mat.albedo_color = Look.card_theme().glow if glow == SELECT_RED else glow
+	if _calm():
+		_glow_now = _glow_goal()
+	_draw_glow()
+
+
+func _draw_glow() -> void:
+	if not _glow_mesh:
+		return
+	_glow_mesh.visible = _glow_now.a > 0.004
+	_glow_mat.albedo_color = _glow_now
 
 
 func _set_hover(on: bool) -> void:
 	_hover = on and interactive
+	_update_glow()
 	hovered.emit(self, _hover)
 
 
@@ -366,16 +414,130 @@ func _on_input(_cam: Node, event: InputEvent, _pos: Vector3, _normal: Vector3, _
 func place(t: Transform3D, s: float) -> void:
 	global_transform = t
 	_scale = s
-	_body.scale = Vector3.ONE * s
+	_vel = Vector3.ZERO
+	_spin = Vector3.ZERO
+	_scale_vel = 0.0
+	_lean = Vector3.ZERO
+	_dim_t = 1.0 if dim else 0.0
+	_glow_now = _glow_goal()
+	if _face_mat:
+		_face_mat.albedo_color = _colors().bg.darkened(0.35 * _dim_t)
+	_draw_glow()
+	_apply_body()
 
 
-func _process(delta: float) -> void:
+static func _calm() -> bool:
+	return bool(Prefs.get_value("reduceMotion"))
+
+
+func _goal() -> Transform3D:
 	var goal := target
 	if _hover and hover_lift:
 		goal.origin += goal.basis.y.normalized() * 0.25 * target_scale + goal.basis.z.normalized() * 0.08
+	return goal
+
+
+func _goal_scale() -> float:
+	if _hover:
+		return target_scale * (1.08 if hover_lift else 1.06)
+	return target_scale
+
+
+func _process(delta: float) -> void:
+	delta = minf(delta, 0.1)  # after a hitch, carry on rather than leap
+	var goal := _goal()
+	var goal_scale := _goal_scale()
+	if _calm():
+		_ease(delta, goal, goal_scale)
+	else:
+		var steps := maxi(1, ceili(delta / STEP))
+		var dt := delta / steps
+		for i in steps:
+			_spring(dt, goal, goal_scale)
+		# tip with the speed, eased so it never snaps
+		var lean_goal := Vector3.ZERO
+		var flat := Vector3(_vel.x, 0, _vel.z)
+		if flat.length() > 0.05:
+			var angle := minf(flat.length() * LEAN, LEAN_MAX)
+			lean_goal = Vector3.UP.cross(flat).normalized() * -angle
+		_lean = _lean.lerp(lean_goal, 1.0 - exp(-delta * 10.0))
+	var k := 1.0 - exp(-delta * (60.0 if _calm() else 12.0))
+	# dimming and the halo fade rather than switch
+	var dim_goal := 1.0 if dim else 0.0
+	if not is_equal_approx(_dim_t, dim_goal):
+		_dim_t = dim_goal if absf(_dim_t - dim_goal) < 0.004 else lerpf(_dim_t, dim_goal, k)
+		_face_mat.albedo_color = _colors().bg.darkened(0.35 * _dim_t)
+	var glow_goal := _glow_goal()
+	if _glow_now != glow_goal:
+		# a halo that isn't showing yet fades in at its new colour
+		var from := _glow_now if _glow_now.a > 0.004 else Color(glow_goal, 0.0)
+		var g := from.lerp(glow_goal, k)
+		var near := absf(g.r - glow_goal.r) + absf(g.g - glow_goal.g) + absf(g.b - glow_goal.b) + absf(g.a - glow_goal.a) < 0.01
+		_glow_now = glow_goal if near else g
+		_draw_glow()
+	_apply_body()
+
+
+## Reduce motion: glide straight there, no give, arc or tip.
+func _ease(delta: float, goal: Transform3D, goal_scale: float) -> void:
 	var k := 1.0 - exp(-delta * 11.0)
 	var cur := global_transform
 	var q := Quaternion(cur.basis.orthonormalized()).slerp(Quaternion(goal.basis.orthonormalized()), k)
 	global_transform = Transform3D(Basis(q), cur.origin.lerp(goal.origin, k))
-	_scale = lerpf(_scale, target_scale, k)
-	_body.scale = Vector3.ONE * _scale
+	_scale = lerpf(_scale, goal_scale, k)
+	_vel = Vector3.ZERO
+	_spin = Vector3.ZERO
+	_scale_vel = 0.0
+	_lean = Vector3.ZERO
+
+
+func _spring(dt: float, goal: Transform3D, goal_scale: float) -> void:
+	var cur := global_transform
+	var to := goal.origin - cur.origin
+	# close enough and all but still: sit exactly on the pose (float noise would leave it
+	# hunting a hair away forever)
+	if to.length_squared() < 0.000001 and _vel.length_squared() < 0.0001 and _spin.length_squared() < 0.0001 \
+			and absf(goal_scale - _scale) < 0.0005 and absf(_scale_vel) < 0.01 \
+			and Quaternion(cur.basis.orthonormalized()).angle_to(Quaternion(goal.basis.orthonormalized())) < 0.005:
+		global_transform = Transform3D(goal.basis.orthonormalized(), goal.origin)
+		_vel = Vector3.ZERO
+		_spin = Vector3.ZERO
+		_scale = goal_scale
+		_scale_vel = 0.0
+		return
+	# rise while there's far to go across the table, settling back as it lands (a card
+	# already lifting toward the camera, or dropping from it, needs no extra rise)
+	var across := Vector2(to.x, to.z).length()
+	var flatness := across / maxf(to.length(), 0.0001)
+	var aim := goal.origin + Vector3.UP * minf(across * ARC, ARC_MAX) * flatness * flatness
+	_vel += ((aim - cur.origin) * STIFFNESS - _vel * DAMPING) * dt
+	var pos := cur.origin + _vel * dt
+	# turning: the same spring, on the angle still to go
+	var q := Quaternion(cur.basis.orthonormalized())
+	var err := Quaternion(goal.basis.orthonormalized()) * q.inverse()
+	if err.w < 0:
+		err = -err  # the short way round
+	# the turn still to go, as axis * angle (worked out here: Quaternion.get_axis() stops
+	# normalising for tiny angles, which would stall the last fraction of a degree)
+	var v := Vector3(err.x, err.y, err.z)
+	var sin_half := v.length()
+	var to_turn := v / sin_half * 2.0 * atan2(sin_half, err.w) if sin_half > 1e-7 else Vector3.ZERO
+	_spin += (to_turn * SPIN_STIFFNESS - _spin * SPIN_DAMPING) * dt
+	var turn := _spin.length() * dt
+	if turn > 0.000001:
+		q = (Quaternion(_spin / _spin.length(), turn) * q).normalized()
+	global_transform = Transform3D(Basis(q), pos)
+	_scale_vel += ((goal_scale - _scale) * STIFFNESS - _scale_vel * DAMPING) * dt
+	_scale += _scale_vel * dt
+
+
+## The body carries the size and the tip (the card's own pose stays exact for picking).
+func _apply_body() -> void:
+	if not _body:
+		return
+	var b := Basis.IDENTITY
+	var a := _lean.length()
+	if a > 0.0001:
+		var local := (global_transform.basis.orthonormalized().inverse() * _lean).normalized()
+		b = Basis(local, a)
+	_body.transform.basis = b.scaled(Vector3.ONE * _scale)
