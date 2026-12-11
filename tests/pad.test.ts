@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIONS, promptStyle, styleOf } from "../src/lib/pad";
+import { ACTIONS, promptStyle, styleOf } from "../src/lib/prompts";
 
 describe("controller prompts", () => {
   it("tells PlayStation pads from the rest by name", () => {
