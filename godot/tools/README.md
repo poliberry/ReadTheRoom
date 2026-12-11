@@ -97,6 +97,18 @@ with only this watcher ticking it:
 tools/run_local.sh res://tools/arena_test.gd /tmp/rtr-arena 200
 ```
 
+## Controller
+
+`pad_test.gd` plays a bots game with simulated controller buttons only (`Input.parse_input_event`):
+the card cursor and button hints, picking with A and playing with Y, clearing with B, the judge's
+choice and crown, the emoji picker on LB, favourites on X, pausing with Menu, the action bar on
+View, chat on RB, and the results taking the focus at game over. It checks each step and saves
+screenshots, then shows the help and settings with PlayStation prompts:
+
+```bash
+tools/run_local.sh res://tools/pad_test.gd /tmp/rtr-pad 420
+```
+
 ## Fonts
 
 `font_size_test.gd` sets every bundled card font and the installed system fonts it finds in a label
