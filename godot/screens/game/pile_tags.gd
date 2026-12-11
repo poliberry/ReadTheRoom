@@ -18,6 +18,8 @@ var _mine: Array = []  ## my submitted cards (to spot my own pile before names a
 var _wraps := {}  ## index -> the tag's column
 var _keys := {}  ## index -> the table keys of its cards
 var _picker := -1
+var _picker_panel: Control  ## the emoji picker, while it's open
+var _reactable := {}  ## index -> true for the plays you can react to
 var _round_phase := ""
 var _sig := ""
 
@@ -45,6 +47,8 @@ func update_view(v: Dictionary, me_id: String, my_submitted: Array) -> void:
 	_sig = sig
 	for c in get_children():
 		c.queue_free()
+	_picker_panel = null
+	_reactable.clear()
 	_wraps.clear()
 	_keys.clear()
 	if not show:
@@ -84,6 +88,7 @@ func update_view(v: Dictionary, me_id: String, my_submitted: Array) -> void:
 			if _picker == i:
 				var pk := _picker_row(i, sub)
 				pk.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+				_picker_panel = pk
 				col.add_child(pk)
 		add_child(col)
 		_wraps[i] = col
@@ -167,7 +172,29 @@ func _fit_name(col: Control, i: int) -> void:
 		nm.custom_minimum_size.x = fit
 
 
+## The emoji picker, while it's open (the controller's focus goes there).
+func picker() -> Control:
+	return _picker_panel if _picker >= 0 and is_instance_valid(_picker_panel) and _picker_panel.is_inside_tree() else null
+
+
+## Opens the emoji picker on play i (the keyboard's R, the controller's LB). False when you can't
+## react to it (your own play, or reactions aren't on).
+func open_picker(i: int) -> bool:
+	if not _reactable.has(i):
+		return false
+	_picker = i
+	update_view(_view, _me, _mine)
+	return true
+
+
 func _input(event: InputEvent) -> void:
+	# Esc / B closes the emoji picker
+	if _picker >= 0 and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_picker = -1
+		Sfx.play("close")
+		update_view.call_deferred(_view, _me, _mine)
+		return
 	# a click anywhere else closes the emoji picker
 	if _picker >= 0 and event is InputEventMouseButton and event.pressed:
 		var col: Control = _wraps.get(_picker)
@@ -244,6 +271,7 @@ func _react_row(i: int, sub: Dictionary, mine: bool, faved: bool, phase: String)
 	if not favs.is_empty():
 		row.add_child(_count_chip("heart", favs.size(), "Favourited by " + ", ".join(favs.map(_name_of))))
 	if not mine:
+		_reactable[i] = true
 		var rb := _round_button("smile", _picker == i, false)
 		rb.tooltip_text = "React"
 		rb.pressed.connect(func():
@@ -306,7 +334,10 @@ func _picker_row(i: int, sub: Dictionary) -> Control:
 		b.add_theme_stylebox_override("normal", on if mine == e else off)
 		b.add_theme_stylebox_override("hover", UI.box(Color(UI.PAPER, 0.12), 999))
 		b.add_theme_stylebox_override("pressed", on)
-		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		var ring := UI._focus_ring()
+		ring.set_corner_radius_all(999)
+		ring.set_expand_margin_all(1)
+		b.add_theme_stylebox_override("focus", ring)
 		b.pressed.connect(func():
 			_picker = -1
 			react.emit(i, e))

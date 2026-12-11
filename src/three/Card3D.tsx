@@ -42,6 +42,7 @@ const SETTLE_ROT = 1e-6;
 const SETTLE_SCALE = 1e-3;
 
 const WHITE = new THREE.Color("#fbf8f1");
+const MUSTARD = new THREE.Color("#e9b23a");
 const colorCache = new Map<string, THREE.Color>();
 const toColor = (c: string) => {
   let v = colorCache.get(c);
@@ -227,13 +228,15 @@ interface Props {
   /** dealt in this card's packet: rides with it until it lands */
   leadKey?: string;
   hovered: boolean;
+  /** under the keyboard or controller cursor: a mustard ring */
+  pointed?: boolean;
   /** the card under the pointer, or null (with the card it left) */
   onHover?: (key: string | null, left?: string) => void;
   onClick?: (key: string, e: ThreeEvent<MouseEvent>) => void;
   onDoubleClick?: (key: string) => void;
 }
 
-export function Card3D({ spec, startAt, leadKey, hovered, onHover, onClick, onDoubleClick }: Props) {
+export function Card3D({ spec, startAt, leadKey, hovered, pointed, onHover, onClick, onDoubleClick }: Props) {
   const group = useRef<THREE.Group>(null);
   const glowMat = useRef<THREE.MeshBasicMaterial>(null);
   const faceMat = useRef<THREE.MeshStandardMaterial>(null);
@@ -383,13 +386,13 @@ export function Card3D({ spec, startAt, leadKey, hovered, onHover, onClick, onDo
     }
     const gm = glowMat.current;
     if (gm) {
-      const want = glow ? 0.95 : hovered && spec.interactive ? 0.35 : 0;
+      const want = glow ? 0.95 : pointed ? 0.9 : hovered && spec.interactive ? 0.35 : 0;
       if (gm.opacity !== want) {
         gm.opacity = Math.abs(gm.opacity - want) < 0.004 ? want : THREE.MathUtils.lerp(gm.opacity, want, k);
         moving = true;
       }
       gm.visible = gm.opacity > 0.01;
-      gm.color.copy(glow ? toColor(glow) : WHITE);
+      gm.color.copy(glow ? toColor(glow) : pointed ? MUSTARD : WHITE);
     }
     wasMoving.current = moving;
     if (moving) invalidate();

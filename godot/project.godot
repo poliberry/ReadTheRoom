@@ -32,6 +32,7 @@ Nav="*res://core/nav.gd"
 Sfx="*res://core/sfx.gd"
 Discord="*res://core/discord.gd"
 Updates="*res://core/updater.gd"
+Pad="*res://core/pad.gd"
 
 [display]
 

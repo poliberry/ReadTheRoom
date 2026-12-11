@@ -94,6 +94,8 @@ func _gameplay() -> void:
 		Kit.row("Double-click to play", "Double-click a card to play it without confirming", _switch("doubleClickPlay")),
 		Kit.row("Show tips", "Small reminders under the round banner", _switch("tableHints")),
 		Kit.row("Ask before leaving a game", "", _switch("confirmLeave")),
+		Kit.row("Button prompts", "Auto shows the buttons of what you used last", _seg("buttonPrompts", [["auto", "Auto"], ["keyboard", "Keys"], ["xbox", "Xbox"], ["playstation", "PS"]])),
+		Kit.row("Controller vibration", "A buzz on your turn and when you win", _switch("rumble")),
 	])
 
 

@@ -21,6 +21,8 @@ export interface Settings {
   doubleClickPlay: boolean;
   confirmLeave: boolean;
   tableHints: boolean;
+  buttonPrompts: "auto" | "keyboard" | "xbox" | "playstation"; // which button glyphs to show (auto: the device used last)
+  rumble: boolean; // controller vibration
   // appearance
   cardTheme: string; // see CARD_THEMES
   cardFont: string; // see CARD_FONTS
@@ -47,6 +49,8 @@ const DEFAULTS: Settings = {
   doubleClickPlay: true,
   confirmLeave: true,
   tableHints: true,
+  buttonPrompts: "auto",
+  rumble: true,
   cardTheme: "classic",
   cardFont: "archivo",
   cardStyle: "classic",

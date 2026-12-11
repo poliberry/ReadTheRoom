@@ -27,6 +27,7 @@ const OVERLAYS := {
 var page := ""
 var args := {}
 var _history: Array = []
+var screen: Control  ## the screen on show now (set by main)
 var _modal_host: Control  ## set by main: modals and pickers open here, above every screen
 
 

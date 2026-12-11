@@ -52,6 +52,7 @@ var _cards := {}  ## key -> Card3D
 var _specs := {}  ## key -> spec, for clicks
 var _state := []  ## show_state's last arguments, to lay the hand out again as the pointer moves
 var _hovered_key := ""
+var _pointed := ""  ## the card the keyboard or controller cursor is on
 var _submit_order := []  ## the others who've played this round, in the order they did (their cards fly from their seat)
 var _submit_round := -1
 var _unhover_at := 0  ## when the pointer left a card (ms): the hand closes up a moment later
@@ -441,6 +442,22 @@ func _set_hovered(key: String) -> void:
 	_hovered_key = key
 	if _state.size() == 6:
 		show_state.callv(_state)
+
+
+## The keyboard and controller cursor: hovers a card as the pointer would ("" lets go).
+func point_at(key: String) -> void:
+	if key == _pointed:
+		var same: Card3D = _cards.get(key)  # (a card dealt in after the cursor got there)
+		if same and same.interactive and not same._hover:
+			same._set_hover(true)
+		return
+	var old: Card3D = _cards.get(_pointed)
+	_pointed = key
+	if old and is_instance_valid(old):
+		old._set_hover(false)
+	var c: Card3D = _cards.get(key)
+	if c:
+		c._set_hover(true)
 
 
 ## The spec a card was laid out with (empty when it's gone).

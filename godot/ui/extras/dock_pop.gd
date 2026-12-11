@@ -82,7 +82,16 @@ func _rise(c: Control, dur := 0.18) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not is_open or not close_outside:
+	if not is_open:
+		return
+	# Esc / B closes it, and the focus goes back to its button
+	if event.is_action_pressed("ui_cancel") and Nav.modals().is_empty():
+		get_viewport().set_input_as_handled()
+		set_open(false)
+		if Pad.last_input != "mouse":
+			button.grab_focus()
+		return
+	if not close_outside:
 		return
 	if event is InputEventMouseButton and event.pressed:
 		var at: Vector2 = event.position
