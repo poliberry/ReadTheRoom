@@ -47,6 +47,9 @@ func _init(is_dark := false) -> void:
 func _ready() -> void:
 	Room.updated.connect(refresh)
 	refresh()
+	# make room for the pill even when the count never changes from its starting "0"
+	_pill.reset_size()
+	_fit()
 
 
 ## Shows the current Card Points (called on every room update).

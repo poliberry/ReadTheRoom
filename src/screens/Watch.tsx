@@ -10,6 +10,7 @@ import { Avatar, Spinner, Wordmark } from "../ui/common";
 import { Icon } from "../ui/icons";
 import { ChatLog, ShareButton } from "../ui/TableExtras";
 import { EffectsLayer } from "../ui/Effects";
+import { ConnDot } from "../ui/ConnDot";
 
 type Cred = { roomId: string; token: string };
 const credKey = (code: string) => `rtr.watch.${code.toUpperCase()}`;
@@ -156,7 +157,7 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
           </div>
           <div className="watch-head">{headline}</div>
         </div>
-        <span className={`tag ghost ${live ? "live" : ""}`}>{live ? "Live" : "Syncing"}</span>
+        <ConnDot state={live ? "live" : "polling"} />
       </div>
 
       <div className="watch-scores">

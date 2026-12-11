@@ -20,12 +20,10 @@ var _hud: Control
 
 # top left
 var _code_tag: Control
-var _conn_tag: PanelContainer
-var _conn_label: Label
-var _conn_dot: Panel
+var _conn_dot: ConnDot  ## the connection, as a dot (green live, amber syncing, red reconnecting)
 var _audience_tag: PanelContainer
 var _audience_label: Label
-var _cp_slot: HBoxContainer  ## the web's <CardPointsButton dark>: "Write a card"
+var _write_slot: Control  ## the dock's "Write a card" button (Card Points on its badge)
 
 var _plates: Plates
 var _effects: EffectsLayer
@@ -108,7 +106,7 @@ func _build_hud() -> void:
 	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hud)
 
-	# .hud-top-left: menu, room code, connection, audience, write a card
+	# .hud-top-left: menu, room code, connection dot, audience
 	var tl := UI.hbox(8)
 	tl.position = Vector2(18, 16)
 	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -117,34 +115,13 @@ func _build_hud() -> void:
 	tl.add_child(menu)
 	_code_tag = _tag(Room.code, Color(UI.PAPER, 0.12), UI.PAPER, 12, 2)
 	tl.add_child(_code_tag)
-	_conn_tag = _tag("Syncing", Color(UI.PAPER, 0.12), UI.PAPER)
-	_conn_label = _conn_tag.get_child(0).get_child(-1)
-	_conn_dot = Panel.new()
-	_conn_dot.custom_minimum_size = Vector2(6, 6)
-	_conn_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var dot := UI.box(Color("#5bd17a"), 3, 3, Color(91 / 255.0, 209 / 255.0, 122 / 255.0, 0.25))
-	dot.set_expand_margin_all(3)
-	dot.border_width_left = 0
-	dot.border_width_right = 0
-	dot.border_width_top = 0
-	dot.border_width_bottom = 0
-	dot.shadow_color = Color(91 / 255.0, 209 / 255.0, 122 / 255.0, 0.25)
-	dot.shadow_size = 3
-	_conn_dot.add_theme_stylebox_override("panel", dot)
-	_conn_tag.get_child(0).add_child(_conn_dot)
-	_conn_tag.get_child(0).move_child(_conn_dot, 0)
-	tl.add_child(_conn_tag)
+	_conn_dot = ConnDot.new()
+	tl.add_child(_conn_dot)
 	_audience_tag = _tag("0", Color(UI.PAPER, 0.12), UI.PAPER, 10, 1, "eye")
 	_audience_tag.tooltip_text = "People watching by link"
 	_audience_tag.mouse_filter = Control.MOUSE_FILTER_PASS
 	_audience_label = _audience_tag.get_child(0).get_child(-1)
 	tl.add_child(_audience_tag)
-	# The web's <CardPointsButton dark> (src/ui/WriteCard.tsx) opens the write-a-card dialog.
-	_cp_slot = UI.hbox(0)
-	var cp := CardPointsButton.new(true)
-	cp.pressed.connect(_open_write_card)
-	_cp_slot.add_child(cp)
-	tl.add_child(_cp_slot)
 	_hud.add_child(tl)
 
 	# .plates: the players, top middle
@@ -196,11 +173,15 @@ func _build_hud() -> void:
 	_chat_slot = _dock_slot("ChatSlot")  # <ChatDock>: the chat button (unread badge) and chat panel
 	_emote_slot = _dock_slot("EmoteSlot")  # <EmoteButton>: quick emotes (Room.emote)
 	_extras_slot = _dock_slot("ExtrasSlot")  # <ExtrasButton>: Card Point purchases and effects (Room.buy, Room.effect); hidden at game over
+	_write_slot = _dock_slot("WriteSlot")  # <WriteCardButton>: write a card with Card Points; hidden at game over
 	_soundboard_slot = _dock_slot("SoundboardSlot")  # <SoundboardButton>: soundboard clips
 	_chat_slot.add_child(ChatDock.new())
 	_emote_slot.add_child(EmoteButton.new())
 	_extras_slot.add_child(ExtrasButton.new())
 	_soundboard_slot.add_child(SoundboardButton.new())
+	var write := WriteCardButton.new()
+	write.pressed.connect(_open_write_card)
+	_write_slot.add_child(write)
 
 	# .deck-info: bottom left
 	var info := PanelContainer.new()
@@ -501,17 +482,12 @@ func _render() -> void:
 
 
 func _render_top_left(v: Dictionary) -> void:
-	var reconnecting := Room.connection == "reconnecting"
-	# "Live" on the push connection, "Syncing" while polling (as the web)
-	var live := Room.connection == "live"
-	_conn_label.text = "RECONNECTING…" if reconnecting else ("LIVE" if live else "SYNCING")
-	_conn_dot.visible = live
-	_conn_tag.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.ACCENT if reconnecting else Color(UI.PAPER, 0.12), 6), 9, 6))
+	_conn_dot.state = Room.connection
 	var audience := int(v.get("audience", 0))
 	_audience_tag.visible = audience > 0
 	_audience_label.text = str(audience)
 	var show_cp: bool = v.get("phase") != "gameOver"
-	_cp_slot.visible = show_cp  # (the button keeps its own points up to date)
+	_write_slot.visible = show_cp  # (the button keeps its own points up to date)
 
 
 ## .action-dock: pips for multi-card prompts, the big button, and the Enter hint.

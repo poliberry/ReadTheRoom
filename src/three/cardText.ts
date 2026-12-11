@@ -5,7 +5,10 @@
 
 export const ELLIPSIS = "\u2026";
 const HYPHEN = "-";
-const PUNCTUATION = /^[\p{P}\p{S}]+$/u;
+const MIN_HEAD = 2;
+const MIN_TAIL = 3;
+/** How many letters and digits a piece has. */
+const letters = (s: string) => s.replace(/[^\p{L}\p{N}]/gu, "").length;
 
 /** Lines for `text` at a fixed size. `measure` gives a string's width; at most `maxLines` lines. */
 export function layoutCardText(text: string, measure: (s: string) => number, maxWidth: number, maxLines: number): string[] {
@@ -22,13 +25,14 @@ export function layoutCardText(text: string, measure: (s: string) => number, max
         return;
       }
       if (line) lines.push(line);
-      // a piece wider than the card: break it with a hyphen where it reaches the edge, never
-      // leaving only its punctuation to go on the next line
+      // a piece wider than the card: break it with a hyphen where it reaches the edge
       let rest = part;
       while (measure(rest) > maxWidth && rest.length > 1) {
         let n = rest.length - 1;
         while (n > 1 && measure(rest.slice(0, n) + HYPHEN) > maxWidth) n--;
-        while (n > 1 && PUNCTUATION.test(rest.slice(n))) n--;
+        // as a typesetter would: at least 2 letters before the hyphen and 3 after it
+        // (not counting punctuation), so no "personalit-y."
+        while (n > MIN_HEAD && letters(rest.slice(n)) < MIN_TAIL && letters(rest) >= MIN_HEAD + MIN_TAIL) n--;
         const piece = rest.slice(0, n);
         lines.push(n > 1 && /[\p{L}\p{N}]$/u.test(piece) ? piece + HYPHEN : piece);
         rest = rest.slice(n);

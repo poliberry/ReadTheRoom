@@ -581,6 +581,32 @@ input[type="range"]::-webkit-slider-thumb {
   background: #5bd17a;
   box-shadow: 0 0 0 3px rgba(91, 209, 122, 0.25);
 }
+/* the connection, as one dot: live, syncing (polling) or reconnecting */
+.conn-dot {
+  --c: #e9b23a;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin: 0 4px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent);
+  transition:
+    background 0.3s,
+    box-shadow 0.3s;
+}
+.conn-dot.live {
+  --c: #5bd17a;
+}
+.conn-dot.reconnecting {
+  --c: #e8472b;
+  animation: conn-pulse 1.2s ease-in-out infinite;
+}
+@keyframes conn-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
 
 .avatar {
   --size: 40px;
@@ -2345,6 +2371,10 @@ body.reduce-motion .nope span {
   place-items: center;
   border: 2px solid var(--ink);
   animation: pop 0.3s var(--spring);
+}
+.dock-btn .badge.cp {
+  background: var(--mustard);
+  color: var(--ink);
 }
 .chat-panel {
   position: absolute;

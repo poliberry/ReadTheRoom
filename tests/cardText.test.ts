@@ -20,9 +20,10 @@ describe("card text layout", () => {
     expect(layoutCardText("x - y", measure, 200, 9)).toEqual(["x - y"]);
   });
 
-  it("never leaves only punctuation after a break", () => {
-    expect(layoutCardText("hyperventilating.", measure, 160, 9)).toEqual(["hyperventilatin-", "g."]);
-    expect(layoutCardText("abcdefgh!!!", measure, 90, 9)).toEqual(["abcdefg-", "h!!!"]);
+  it("keeps at least 2 letters before a break and 3 after it", () => {
+    expect(layoutCardText("hyperventilating.", measure, 160, 9)).toEqual(["hyperventilat-", "ing."]);
+    expect(layoutCardText("abcdefgh!!!", measure, 90, 9)).toEqual(["abcde-", "fgh!!!"]);
+    expect(layoutCardText("personality.", measure, 110, 9)).toEqual(["personal-", "ity."]);
   });
 
   it("cuts off what doesn't fit with an ellipsis", () => {
