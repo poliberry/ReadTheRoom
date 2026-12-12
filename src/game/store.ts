@@ -34,6 +34,8 @@ export interface Controller {
   buy(item: Purchase, text?: string): Promise<void>;
   /** Game over: vote for a rematch (offline: just starts one). */
   rematch(): Promise<void>;
+  /** The host ends the game for everyone from the pause menu: nobody wins. */
+  endGame(): Promise<void>;
   /** Report a card a player wrote. */
   report(text: string, reason: string): Promise<void>;
   start(): Promise<void>;

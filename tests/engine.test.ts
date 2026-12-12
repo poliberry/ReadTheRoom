@@ -356,3 +356,29 @@ describe("music packs", () => {
     expect(m && m.kind === "pack" && m.tracks.length).toBe(25);
   });
 });
+
+describe("ending a game early", () => {
+  it("lets the host end it: nobody wins, nobody's paid for winning, and it can be played again", () => {
+    const s = game({ points: 0 });
+    until(s, () => s.players.some((p) => p.score > 0));
+    expect(() => E.endEarly(s, "you")).toThrow(/Only the host/);
+    const points = s.players.map((p) => p.cardPoints ?? 0);
+    const version = s.version;
+    E.endEarly(s, "me", 500_000);
+    expect(s.phase).toBe("gameOver");
+    expect(s.gameWinnerId).toBeNull();
+    expect(s.version).toBeGreaterThan(version);
+    expect(s.players.map((p) => p.cardPoints ?? 0)).toEqual(points);
+    expect(E.toPublicView(s).endedEarly).toBe(true);
+    expect(() => E.endEarly(s, "me")).toThrow(/no game to end/);
+    E.startGame(s, "me", PACKS, 600_000);
+    expect(s.endedEarly).toBe(false);
+    expect(E.toPublicView(s).endedEarly).toBeUndefined();
+  });
+
+  it("can't end a game that hasn't started", () => {
+    const s = E.createGame("me", {});
+    E.addPlayer(s, human("me"));
+    expect(() => E.endEarly(s, "me")).toThrow(/no game to end/);
+  });
+});

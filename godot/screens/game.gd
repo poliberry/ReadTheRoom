@@ -531,9 +531,10 @@ func _pad_process(delta: float) -> void:
 		elif right:
 			_move_cursor(1)
 	# buttons the mouse clicked don't hold on to the focus (Space and Enter are the cards'), unless
-	# the controller's focus belongs there
+	# the controller's focus belongs there. Not mid-click: a button that loses the focus between
+	# the press and the release drops the click, so the pause button never paused.
 	var f := get_viewport().gui_get_focus_owner()
-	if f is BaseButton and is_ancestor_of(f) and Nav.modals().is_empty():
+	if f is BaseButton and is_ancestor_of(f) and Nav.modals().is_empty() and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		var root := pad_focus_root()
 		if root == null or not root.is_ancestor_of(f):
 			f.release_focus()
@@ -737,7 +738,9 @@ func _set_paused(on: bool) -> void:
 		return
 	Room.paused = on
 	if on:
-		_pause = PauseMenu.new(true, Room.code != "", Room.watching)
+		var can_end := Room.is_host() and not Room.watching and Room.phase() not in ["", "lobby", "gameOver"]
+		_pause = PauseMenu.new(true, Room.code != "", Room.watching, can_end)
+		_pause.end_game.connect(_request_end)
 		_pause.resume.connect(_set_paused.bind(false))
 		_pause.settings.connect(func(): Nav.open("settings"))
 		_pause.help.connect(func(): Nav.open("help"))
@@ -771,6 +774,35 @@ func _request_leave() -> void:
 	var go := UI.button("Leave", "primary", "md", "door")
 	go.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	go.pressed.connect(_leave)
+	row.add_child(go)
+	_confirm.body.add_child(UI.margin(row, 0, 6, 0, 0))
+	_show_modal(_confirm)
+
+
+## The pause menu's End game: the host ends it for everyone, after a confirm.
+func _request_end() -> void:
+	if _confirm and is_instance_valid(_confirm):
+		return
+	_confirm = Modal.new("End the game?", "Online game")
+	var text := UI.label("Everyone goes to the results. Nobody wins: the scores stand as they are, and you can play again from there.", 15, 600, UI.MUTED)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size.x = 440
+	_confirm.body.add_child(text)
+	var row := UI.hbox(10)
+	row.alignment = BoxContainer.ALIGNMENT_END
+	var stay := UI.button("Keep playing")
+	stay.pressed.connect(_confirm.close)
+	row.add_child(stay)
+	var go := UI.button("End game", "primary", "md", "flag")
+	go.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	go.pressed.connect(func():
+		go.disabled = true
+		if await Room.end_game():
+			if _confirm and is_instance_valid(_confirm):
+				_confirm.close()
+			_set_paused(false)
+		elif is_instance_valid(go):
+			go.disabled = false)
 	row.add_child(go)
 	_confirm.body.add_child(UI.margin(row, 0, 6, 0, 0))
 	_show_modal(_confirm)
@@ -1017,7 +1049,7 @@ func _sounds(v: Dictionary) -> void:
 			if v.get("roundWinnerId") == me_id:
 				Pad.rumble(0.5, 0.35, 0.3)
 		if phase == "gameOver":
-			Sfx.play("win" if v.get("gameWinnerId") == me_id else "lose")
+			Sfx.play("card" if v.get("endedEarly", false) else "win" if v.get("gameWinnerId") == me_id else "lose")
 			if v.get("gameWinnerId") == me_id:
 				Pad.rumble(0.8, 0.7, 0.7)
 	elif phase == "submitting" and int(p.get("subs", 0)) < subs:
