@@ -36,7 +36,6 @@ jobs:
       - run: npm ci
       - run: npm run build
         env:
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
           WEB_BASE: /${{ github.event.repository.name }}/
       # single-page app: unknown paths fall back to the game
       - run: cp dist/index.html dist/404.html
