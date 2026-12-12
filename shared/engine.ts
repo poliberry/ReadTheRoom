@@ -746,6 +746,8 @@ function backToLobby(s: S) {
 export function startGame(s: S, byId: string, packs: PackData[], now = Date.now()) {
   if (byId !== s.hostId) throw new GameError("Only the host can start the game.");
   if (s.phase !== "lobby" && s.phase !== "gameOver") throw new GameError("The game has already started.");
+  // Room Temperature needs a room to read: bots take the empty seats
+  if (isTemperature(s)) while (s.players.length < MIN_PLAYERS) addPlayer(s, makeBot(s), now);
   if (s.players.length < MIN_PLAYERS) throw new GameError(`You need at least ${MIN_PLAYERS} players (add some bots!).`);
   const { prompts, responses } = buildDecks(packs);
 

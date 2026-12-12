@@ -1,5 +1,5 @@
 import type { RealtimeClient, SealedLiveQuery } from "@neon/realtime/client";
-import type { PublicView, ResponseCard } from "../../shared/types";
+import type { PublicView, ResponseCard, TempMine } from "../../shared/types";
 import { api, ApiError, serverOffset, type Snapshot } from "../lib/api";
 import { useGame, type Controller } from "./store";
 
@@ -29,6 +29,13 @@ function carryKeys<T extends { seq: number; by: string | null; at: number; key?:
   return out;
 }
 
+/** Your Room Temperature picks, kept across a live update (which doesn't carry them). */
+function carryTemp(prev: PublicView | null, mine: TempMine | null, next: PublicView): TempMine | null {
+  if (!next.temperature) return null;
+  if (!prev || !mine || prev.round !== next.round) return { predicted: null, reacted: null };
+  return { predicted: mine.predicted, reacted: mine.reacted, ...(next.phase === "pitch" && mine.choices ? { choices: mine.choices } : {}) };
+}
+
 export async function realtimeClient() {
   if (rtUrl === undefined) {
     try {
@@ -56,28 +63,31 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
 
   // While one of our own actions is in flight its result is already on screen (see `optimistic`);
   // anything not newer than the state we acted on would briefly undo it, so it's ignored.
-  type Local = { view: PublicView; hand: ResponseCard[]; mySubmitted: ResponseCard[] };
+  type Local = { view: PublicView; hand: ResponseCard[]; mySubmitted: ResponseCard[]; temp: TempMine | null };
   let pendingBase: number | null = null;
   let pendingPredict: ((st: Local) => void) | null = null;
 
-  const apply = (snap: { view: PublicView; hand: ResponseCard[]; submitted: ResponseCard[] }) => {
+  const apply = (snap: { view: PublicView; hand: ResponseCard[]; submitted: ResponseCard[]; temp?: TempMine | null }) => {
     if (disposed) return;
     const cur = useGame.getState().view;
     if (cur && snap.view.version < cur.version) return; // stale
     if (pendingBase != null && snap.view.version <= pendingBase) return;
     // heartbeats and polls usually return what we already have: skip the re-render
-    if (cur && snap.view.version === cur.version && pendingBase == null) return;
+    if (cur && snap.view.version === cur.version && pendingBase == null && (snap.temp === undefined || JSON.stringify(snap.temp) === JSON.stringify(useGame.getState().temp))) return;
     if (cur) {
       // keep render keys steady, so our own chat lines and emotes don't appear a second time when
       // the server's copy replaces the one we showed straight away
       if (snap.view.chat) snap.view.chat = carryKeys(cur.chat, snap.view.chat, meId, (a, b) => a.text === b.text);
       if (snap.view.emotes) snap.view.emotes = carryKeys(cur.emotes, snap.view.emotes, meId, (a, b) => a.emote === b.emote);
     }
-    let next: Local = { view: snap.view, hand: snap.hand, mySubmitted: snap.submitted };
+    // Room Temperature: your own picks come with snapshots, not the live feed; between snapshots
+    // the ones you made this round stay (only the spotlight's prompt choices need fetching)
+    const temp = snap.temp !== undefined ? snap.temp : carryTemp(cur, useGame.getState().temp, snap.view);
+    let next: Local = { view: snap.view, hand: snap.hand, mySubmitted: snap.submitted, temp };
     if (pendingPredict) {
       // someone else's move landed before ours was confirmed: keep showing ours on top of it.
       // Predictions refuse to apply twice, so once the server has our move this is a no-op.
-      const mine = { view: structuredClone(snap.view), hand: [...snap.hand], mySubmitted: [...snap.submitted] };
+      const mine = { view: structuredClone(snap.view), hand: [...snap.hand], mySubmitted: [...snap.submitted], temp: temp && { ...temp } };
       try {
         pendingPredict(mine);
         next = mine;
@@ -86,7 +96,17 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
       }
     }
     useGame.setState(next);
+    // in the spotlight: your three prompts are private, so they come with a snapshot
+    const v = next.view;
+    if (v.temperature && v.phase === "pitch" && v.czarId === meId && !next.temp?.choices?.length && choicesFor !== v.round) {
+      choicesFor = v.round;
+      api
+        .room(roomId)
+        .then(apply)
+        .catch(() => (choicesFor = -1));
+    }
   };
+  let choicesFor = -1;
 
   const kickedOut = (msg: string) => {
     if (disposed) return;
@@ -126,8 +146,8 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
   const optimistic = async (action: string, body: unknown, predict: (st: Local) => void) => {
     const g = useGame.getState();
     if (!g.view || pendingBase != null) return run(action, body);
-    const before = { view: g.view, hand: g.hand, mySubmitted: g.mySubmitted };
-    const next = { view: structuredClone(g.view), hand: [...g.hand], mySubmitted: [...g.mySubmitted] };
+    const before = { view: g.view, hand: g.hand, mySubmitted: g.mySubmitted, temp: g.temp };
+    const next = { view: structuredClone(g.view), hand: [...g.hand], mySubmitted: [...g.mySubmitted], temp: g.temp && { ...g.temp } };
     try {
       predict(next);
     } catch {
@@ -241,6 +261,35 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
         if (me) me.submitted = true;
       }),
     judge: (index) => run("judge", { index }),
+    // Room Temperature: the line shows at once; your prediction and tap light up straight away
+    pitch: (promptIndex, cardIds) =>
+      optimistic("pitch", { promptIndex, cardIds }, (st) => {
+        const v = st.view;
+        const prompt = st.temp?.choices?.[promptIndex];
+        const byId = new Map(st.hand.map((c) => [c.id, c]));
+        const cards = cardIds.map((id) => byId.get(id));
+        if (v.phase !== "pitch" || v.czarId !== meId || !prompt || !v.temperature || cards.some((c) => !c)) throw new Error("can't predict");
+        st.hand = st.hand.filter((c) => !cardIds.includes(c.id));
+        v.prompt = prompt;
+        v.phase = "predict";
+        v.deadline = null; // the server sets the timer
+        v.temperature.line = { prompt, cards: cards as ResponseCard[] };
+        st.temp = { predicted: null, reacted: null };
+      }),
+    predict: (reaction) =>
+      optimistic("predict", { reaction }, (st) => {
+        const t = st.view.temperature;
+        if (st.view.phase !== "predict" || !t || !st.temp || st.temp.predicted === reaction) throw new Error("can't predict");
+        st.temp.predicted = reaction;
+        if (!t.predicted.includes(meId)) t.predicted = [...t.predicted, meId];
+      }),
+    tap: (reaction) =>
+      optimistic("tap", { reaction }, (st) => {
+        const t = st.view.temperature;
+        if (st.view.phase !== "react" || !t || !st.temp || st.temp.reacted === reaction) throw new Error("can't predict");
+        st.temp.reacted = reaction;
+        if (!t.reacted.includes(meId)) t.reacted = [...t.reacted, meId];
+      }),
     choosePrompt: (index) =>
       optimistic("prompt", { index }, (st) => {
         const v = st.view;
@@ -368,6 +417,7 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
     view: first.view,
     hand: first.hand,
     mySubmitted: first.submitted,
+    temp: first.temp ?? null,
   });
   return ctl;
 }

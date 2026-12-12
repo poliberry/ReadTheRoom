@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { startOfflineGame } from "../game/offline";
 import { enterOnlineRoom } from "../game/online";
+import type { GameMode } from "../../shared/types";
 import { api, type Snapshot } from "../lib/api";
 import { adjustCardPoints, displayAvatar, displayCardPoints, displayName, displayPhoto, useAuth } from "../lib/auth";
 import { loadPacks } from "../lib/packs";
@@ -42,7 +43,7 @@ export function Home() {
   const ui = useUI();
   const version = useUpdates((u) => u.current);
   const online = auth.status === "signedIn";
-  const [modal, setModal] = useState<"create" | "join" | null>(null);
+  const [modal, setModal] = useState<"create" | "createTemp" | "join" | null>(null);
   const [busy, setBusy] = useState(false);
 
   const enter = (snap: Snapshot) => {
@@ -68,8 +69,8 @@ export function Home() {
   const needOnline = () => ui.showToast("Sign in to play online.");
 
   const join = () => (online ? setModal("join") : needOnline());
-  const create = () => (online ? setModal("create") : needOnline());
-  const quick = () => (online ? guard(async () => enter(await api.quickMatch())) : needOnline());
+  const create = (mode: GameMode = "classic") => (online ? setModal(mode === "temperature" ? "createTemp" : "create") : needOnline());
+  const quick = (mode: GameMode = "classic") => (online ? guard(async () => enter(await api.quickMatch(mode))) : needOnline());
   const arena = () => guard(async () => useUI.setState({ watchCode: (await api.arena()).code }));
 
   return (
@@ -97,11 +98,11 @@ export function Home() {
               <h2>Read The Room</h2>
               <p>Play your funniest card. The judge crowns a winner. Online with friends or anyone.</p>
               <div className="tile-actions">
-                <button className="btn primary" disabled={busy} onClick={quick} title="Join a public game">
+                <button className="btn primary" disabled={busy} onClick={() => quick()} title="Join a public game">
                   {online ? <Icon name="bolt" size={18} /> : <Icon name="lock" size={16} />}
                   Quick match
                 </button>
-                <button className="btn" disabled={busy} onClick={create} title="Play with friends">
+                <button className="btn" disabled={busy} onClick={() => create()} title="Play with friends">
                   {online ? <Icon name="door" size={18} /> : <Icon name="lock" size={16} />}
                   Create room
                 </button>
@@ -132,18 +133,24 @@ export function Home() {
             </div>
             <Icon name="chevron" size={20} className="tile-go" />
           </button>
-          <button className="tile temperature soon" onClick={() => ui.showToast("Room Temperature is on its way. It's the next mode we're building.")}>
+          <div className="tile temperature">
             <img src={`${import.meta.env.BASE_URL}modes/temperature.webp`} alt="" draggable={false} />
             <div className="tile-body">
-              <span className="row" style={{ gap: 6 }}>
-                <span className="tag mustard">New mode</span>
-                <span className="tag ghost">Coming soon</span>
-              </span>
+              <span className="tag mustard">New mode</span>
               <h2>Room Temperature</h2>
-              <p>Predict how the room will react, then react for real. Score for reading your friends, not for being funny.</p>
+              <p>Predict how the room will react, then react for real. Score for reading your friends.</p>
+              <div className="tile-actions">
+                <button className="btn mustard" disabled={busy} onClick={() => quick("temperature")} title="Join a public Room Temperature game">
+                  {online ? <Icon name="bolt" size={18} /> : <Icon name="lock" size={16} />}
+                  Quick match
+                </button>
+                <button className="btn" disabled={busy} onClick={() => create("temperature")} title="Play Room Temperature with friends">
+                  {online ? <Icon name="door" size={18} /> : <Icon name="lock" size={16} />}
+                  Create room
+                </button>
+              </div>
             </div>
-            <span className="tile-preview">Preview</span>
-          </button>
+          </div>
         </div>
         <div className="row home-links">
           <button className="link" onClick={() => (online ? ui.go("rooms") : needOnline())}>
@@ -170,19 +177,36 @@ export function Home() {
       </div>
       {/* the maker's mark, small in the corner like on the box */}
       <img className="maker-mark" src={`${import.meta.env.BASE_URL}brand/wildmouth-wordmark.svg`} alt="Wildmouth" draggable={false} />
-      {modal === "create" && <CreateRoomModal onClose={() => setModal(null)} onCreated={enter} />}
+      {(modal === "create" || modal === "createTemp") && (
+        <CreateRoomModal initialMode={modal === "createTemp" ? "temperature" : "classic"} onClose={() => setModal(null)} onCreated={enter} />
+      )}
       {modal === "join" && <JoinModal onClose={() => setModal(null)} onJoined={enter} />}
     </div>
   );
 }
 
-function CreateRoomModal({ onClose, onCreated }: { onClose: () => void; onCreated: (s: Snapshot) => void }) {
+function CreateRoomModal({ initialMode, onClose, onCreated }: { initialMode: GameMode; onClose: () => void; onCreated: (s: Snapshot) => void }) {
   const [vis, setVis] = useState<"private" | "public">("private");
+  const [mode, setMode] = useState<GameMode>(initialMode);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   return (
     <Modal onClose={onClose} title="Create room" eyebrow="Online">
       <div className="col" style={{ gap: 16 }}>
+        <Seg
+          block
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: "classic", label: "Classic" },
+            { value: "temperature", label: "Room Temperature" },
+          ]}
+        />
+        <p className="muted" style={{ margin: 0, fontWeight: 600, lineHeight: 1.45 }}>
+          {mode === "classic"
+            ? "Play your funniest card; the judge crowns a winner."
+            : "One player builds a line, everyone predicts how the room takes it, then reacts for real. Three or more players; bots fill the seats."}
+        </p>
         <Seg
           block
           value={vis}
@@ -209,7 +233,7 @@ function CreateRoomModal({ onClose, onCreated }: { onClose: () => void; onCreate
             onClick={async () => {
               setBusy(true);
               try {
-                onCreated(await api.createRoom(vis === "public", { packIds: ["base"] }));
+                onCreated(await api.createRoom(vis === "public", { packIds: ["base"], mode }));
               } catch (e) {
                 setErr(errorMessage(e));
                 setBusy(false);
