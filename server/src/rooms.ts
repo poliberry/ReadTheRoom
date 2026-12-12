@@ -580,6 +580,8 @@ export const actions = {
   buy: (roomId: string, user: AuthUser, item: string, text: string) =>
     mutate(roomId, user.id, (s) => asGameError(() => engine.buy(s, user.id, item as Purchase, text))),
   /** Vote for a rematch; once everyone still here has, the next game starts. */
+  /** The host ends the game from the pause menu (nobody wins). */
+  end: (roomId: string, user: AuthUser) => mutate(roomId, user.id, (s) => asGameError(() => engine.endEarly(s, user.id))),
   rematch: (roomId: string, user: AuthUser) =>
     mutate(roomId, user.id, async (s, c) => {
       asGameError(() => engine.voteRematch(s, user.id));

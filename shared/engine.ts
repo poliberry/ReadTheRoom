@@ -769,6 +769,7 @@ export function startGame(s: S, byId: string, packs: PackData[], now = Date.now(
   s.hands = {};
   s.submissions = {};
   s.gameWinnerId = null;
+  s.endedEarly = false;
   s.roundWinnerId = null;
   s.round = 0;
   s.czarId = null;
@@ -913,6 +914,17 @@ function endGame(s: S, winnerId: string | null, now = Date.now()) {
   s.botActAt = null;
   s.botTimers = {};
   if (winnerId) s.lastEvent = { type: "gameWon", playerId: winnerId };
+}
+
+/** The host ends the game from the pause menu, in either mode. Nobody wins (so no win, and no
+ *  Card Points for winning): the scores stand, and everyone can play again from the results. */
+export function endEarly(s: S, byId: string, now = Date.now()) {
+  if (byId !== s.hostId) throw new GameError("Only the host can end the game.");
+  if (s.phase === "lobby" || s.phase === "gameOver") throw new GameError("There's no game to end.");
+  s.endedEarly = true;
+  s.roundWinnerId = null;
+  endGame(s, null, now);
+  bump(s);
 }
 
 /** `auto`: played for the player by a timer (bots, or the clock running out), not by them. */
@@ -1476,6 +1488,7 @@ export function toPublicView(s: S): PublicView {
     roundWinnerId: s.phase === "reveal" || s.phase === "gameOver" ? s.roundWinnerId : null,
     winningIndex: s.roundWinnerId && showAuthors ? s.revealOrder.indexOf(s.winningKey ?? s.roundWinnerId) : null,
     gameWinnerId: s.gameWinnerId,
+    ...(s.endedEarly ? { endedEarly: true } : {}),
     deadline: s.deadline,
     // rooms from before music was packs-only can still hold a YouTube link: it counts as none
     settings: s.settings.music && s.settings.music.kind !== "pack" ? { ...s.settings, music: null } : s.settings,

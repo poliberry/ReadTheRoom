@@ -1,11 +1,13 @@
 extends Control
 ## The web's <PauseMenu> (src/screens/Game.tsx): Esc or the pause button. Only this player
-## pauses; the game carries on. Resume, settings, how to play, the audience link, and quit.
+## pauses; the game carries on. Resume, settings, how to play, the audience link, End game (the
+## host, for everyone) and quit.
 
 signal resume
 signal settings
 signal help
 signal audience
+signal end_game
 signal quit
 
 ## A dim over the table that also blurs it a little, like the web's backdrop-filter: blur(3px).
@@ -41,7 +43,7 @@ static func backdrop() -> ColorRect:
 	return bg
 
 
-func _init(online := true, can_audience := true, watching := false) -> void:
+func _init(online := true, can_audience := true, watching := false, can_end := false) -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var bg := backdrop()
@@ -71,6 +73,8 @@ func _init(online := true, can_audience := true, watching := false) -> void:
 	col.add_child(_item("help", "How to play", help))
 	if can_audience:
 		col.add_child(_item("eye", "Copy watch link" if watching else "Copy audience link", audience))
+	if can_end:
+		col.add_child(_item("flag", "End game", end_game))
 	col.add_child(_item("door", "Stop watching" if watching else "Quit to menu", quit, "dark"))
 	# .stagger: the pieces rise in one after another
 	if not Prefs.get_value("reduceMotion"):

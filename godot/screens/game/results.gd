@@ -32,7 +32,8 @@ func _init(v: Dictionary, me_id: String, watching := false) -> void:
 	for p in players:
 		if p.id == v.get("gameWinnerId"):
 			winner = p
-	var i_won: bool = winner.get("id") == me_id
+	var ended := bool(v.get("endedEarly", false))  # the host ended it: nobody won
+	var i_won: bool = winner.get("id") == me_id and not ended
 	var rounds := int(v.get("round", 0))
 
 	_panel = PanelContainer.new()
@@ -58,14 +59,14 @@ func _init(v: Dictionary, me_id: String, watching := false) -> void:
 	head.add_theme_stylebox_override("panel", hsb)
 	var fg := UI.INK if i_won else UI.CARD
 	var hrow := UI.hbox(18)
-	if not winner.is_empty():
+	if not winner.is_empty() and not ended:
 		hrow.add_child(UI.avatar(winner, 76))
 	var htext := UI.vbox(6)
 	htext.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	htext.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var eb := UI.eyebrow("Game over · %d %s" % [rounds, "round" if rounds == 1 else "rounds"], Color(fg, 0.7))
+	var eb := UI.eyebrow("%s · %d %s" % ["Ended early" if ended else "Game over", rounds, "round" if rounds == 1 else "rounds"], Color(fg, 0.7))
 	htext.add_child(eb)
-	var title := UI.label(("You win!" if i_won else "%s wins" % winner.get("name", "Nobody")).to_upper(), 60, 860, fg, 72)
+	var title := UI.label(("Game ended" if ended else "You win!" if i_won else "%s wins" % winner.get("name", "Nobody")).to_upper(), 60, 860, fg, 72)
 	title.add_theme_constant_override("line_spacing", -12)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.custom_minimum_size.x = 200
@@ -77,7 +78,8 @@ func _init(v: Dictionary, me_id: String, watching := false) -> void:
 	trophy.custom_minimum_size = Vector2(58, 58)
 	trophy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	trophy.modulate = fg
-	hrow.add_child(trophy)
+	if not ended:
+		hrow.add_child(trophy)
 	head.add_child(hrow)
 	outer.add_child(head)
 

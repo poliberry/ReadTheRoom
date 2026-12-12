@@ -5,7 +5,7 @@ import { act, useGame } from "../game/store";
 import { serverOffset, watchLink } from "../lib/api";
 import { useSettings } from "../lib/settings";
 import { useAuth } from "../lib/auth";
-import { useUI } from "../lib/ui";
+import { errorMessage, useUI } from "../lib/ui";
 import { TableScene, type PileTag, type Seats } from "../three/TableScene";
 import { Avatar, Modal } from "../ui/common";
 import { Confetti } from "../ui/Confetti";
@@ -45,6 +45,7 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
   const setPaused = useUI((s) => s.setPaused);
   useEffect(() => () => setPaused(false), []);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
   const [writing, setWriting] = useState(false);
   const [busy, setBusy] = useState(false);
   const roundKey = view ? `${view.round}-${view.phase}` : "";
@@ -133,7 +134,7 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
           : [];
   const cur = Math.min(cursor, targets.length - 1);
   const target = cur >= 0 ? targets[cur] : null;
-  const blocked = !!ui.overlay || confirmLeave || writing;
+  const blocked = !!ui.overlay || confirmLeave || confirmEnd || writing;
   const free = !blocked && !paused && !hudMode && picker === null;
   const moveCursor = (step: number) => {
     if (!targets.length) return;
@@ -177,7 +178,7 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
     view,
     paused,
     overlay: ui.overlay,
-    confirmLeave: confirmLeave || writing,
+    confirmLeave: confirmLeave || confirmEnd || writing,
     temp: null as typeof temp,
     pad: null as null | { free: boolean; hudMode: boolean; picker: number | null; target: Target | null; moveCursor: (n: number) => void; selectAtCursor: () => void; confirm: () => void },
   });
@@ -191,7 +192,7 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
     view,
     paused,
     overlay: ui.overlay,
-    confirmLeave: confirmLeave || writing,
+    confirmLeave: confirmLeave || confirmEnd || writing,
     temp,
     pad: { free, hudMode, picker, target, moveCursor, selectAtCursor, confirm },
   };
@@ -531,7 +532,7 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
       {writing && <WriteCardModal onClose={() => setWriting(false)} />}
       {view.phase === "reveal" && view.roundWinnerId === meId && <Confetti />}
 
-      {paused && !ui.overlay && !confirmLeave && (
+      {paused && !ui.overlay && !confirmLeave && !confirmEnd && (
         <PauseMenu
           online={online}
           spectator={spectator}
@@ -551,8 +552,36 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
           onResume={() => setPaused(false)}
           onSettings={() => ui.open("settings")}
           onHelp={() => ui.open("help")}
+          onEnd={view && view.hostId === meId && !spectator && view.phase !== "lobby" && view.phase !== "gameOver" ? () => setConfirmEnd(true) : undefined}
           onLeave={requestLeave}
         />
+      )}
+      {confirmEnd && (
+        <Modal onClose={() => setConfirmEnd(false)} title="End the game?" eyebrow={online ? "Online game" : "Offline game"}>
+          <p className="muted" style={{ margin: "0 0 20px", fontWeight: 600, lineHeight: 1.45 }}>
+            Everyone goes to the results. Nobody wins: the scores stand as they are, and you can play again from there.
+          </p>
+          <div className="row" style={{ justifyContent: "flex-end" }}>
+            <button className="btn" onClick={() => setConfirmEnd(false)}>
+              Keep playing
+            </button>
+            <button
+              className="btn primary"
+              onClick={async () => {
+                try {
+                  await ctl?.endGame();
+                  setConfirmEnd(false);
+                  setPaused(false);
+                } catch (e) {
+                  ui.showToast(errorMessage(e));
+                }
+              }}
+            >
+              <Icon name="flag" size={18} />
+              End game
+            </button>
+          </div>
+        </Modal>
       )}
       {confirmLeave && (
         <Modal onClose={() => setConfirmLeave(false)} title="Leave game?" eyebrow={online ? "Online game" : "Offline game"}>
@@ -1067,6 +1096,7 @@ function PauseMenu({
   onResume,
   onSettings,
   onHelp,
+  onEnd,
   onLeave,
 }: {
   online: boolean;
@@ -1075,6 +1105,8 @@ function PauseMenu({
   onResume: () => void;
   onSettings: () => void;
   onHelp: () => void;
+  /** The host's End game (for everyone). */
+  onEnd?: () => void;
   onLeave: () => void;
 }) {
   const item = (icon: Parameters<typeof Icon>[0]["name"], label: string, fn: () => void, cls = "") => (
@@ -1111,6 +1143,7 @@ function PauseMenu({
         {item("gear", "Settings", onSettings)}
         {item("help", "How to play", onHelp)}
         {onAudience && item("eye", spectator ? "Copy watch link" : "Copy audience link", onAudience)}
+        {onEnd && item("flag", "End game", onEnd)}
         {item("door", spectator ? "Stop watching" : "Quit to menu", onLeave, "dark")}
       </div>
     </div>
@@ -1147,7 +1180,8 @@ function Results({
     return () => window.clearTimeout(t);
   }, []);
   const best = [...(view.history ?? [])].sort((a, b) => b.favourites * 3 + b.reactions + b.crowd * 2 - (a.favourites * 3 + a.reactions + a.crowd * 2)).slice(0, 3);
-  const iWon = winner?.id === meId;
+  const ended = !!view.endedEarly; // the host ended it: nobody won
+  const iWon = winner?.id === meId && !ended;
   const target = view.settings.pointsToWin;
   return (
     <div className="modal-bg">
@@ -1162,16 +1196,16 @@ function Results({
           }}
         >
           <div className="row" style={{ gap: 18 }}>
-            <Avatar index={winner.avatar} name={winner.name} photo={winner.photo} size={76} bot={winner.isBot} />
+            {!ended && <Avatar index={winner.avatar} name={winner.name} photo={winner.photo} size={76} bot={winner.isBot} />}
             <div className="grow">
               <div className="eyebrow" style={{ color: "inherit", opacity: 0.7 }}>
-                Game over · {view.round} {view.round === 1 ? "round" : "rounds"}
+                {ended ? "Ended early" : "Game over"} · {view.round} {view.round === 1 ? "round" : "rounds"}
               </div>
               <div className="display" style={{ fontSize: 60, marginTop: 6 }}>
-                {iWon ? "You win!" : `${winner.name} wins`}
+                {ended ? "Game ended" : iWon ? "You win!" : `${winner.name} wins`}
               </div>
             </div>
-            <Icon name="trophy" size={58} strokeWidth={1.6} />
+            {!ended && <Icon name="trophy" size={58} strokeWidth={1.6} />}
           </div>
         </div>
         <div style={{ padding: "22px 30px 26px" }}>
@@ -1334,7 +1368,7 @@ function useSounds(view: PublicView | null, meId: string) {
         mine && mine.points > 0 ? sfx.win() : sfx.card();
       }
       if (view.phase === "reveal") view.roundWinnerId === meId ? (sfx.win(), rumble(0.5, 0.35, 300)) : sfx.card();
-      if (view.phase === "gameOver") view.gameWinnerId === meId ? (sfx.win(), rumble(0.8, 0.7, 700)) : sfx.lose();
+      if (view.phase === "gameOver") view.endedEarly ? sfx.card() : view.gameWinnerId === meId ? (sfx.win(), rumble(0.8, 0.7, 700)) : sfx.lose();
     } else if (view.phase === "submitting" && (p.subs ?? 0) < view.submissions.length) sfx.card();
     prev.current = {
       phase: view.phase,

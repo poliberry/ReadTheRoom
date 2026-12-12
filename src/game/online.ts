@@ -371,6 +371,7 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
       });
     },
     buy: (item, text) => run("buy", { item, text: text ?? "" }),
+    endGame: () => run("end"),
     effect: (e) => run("effect", { effect: e }),
     sound: (id, clip) => run("sound", clip ? { clip: id } : { id }),
     roomMusicPack: (pack) => run("music", { pack }),
