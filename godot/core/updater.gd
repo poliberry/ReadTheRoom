@@ -27,6 +27,10 @@ var notes := ""
 var progress := 0.0  ## 0..1 while downloading
 var error := ""
 var dismissed := false
+## The game server says this build is too old to play (its /config minVersion): the notice can't be
+## put off, and the update downloads straight away.
+var required := false
+var min_version := ""
 
 var _asset: Dictionary = {}  ## this platform's entry from godot.json: name, url, sha256, size
 var _file := ""  ## the downloaded build, once checked
@@ -35,6 +39,7 @@ var _download: HTTPRequest
 
 func _ready() -> void:
 	_clean_old()
+	_check_min_version.call_deferred()
 	if not supported():
 		return
 	status = "idle"
@@ -109,7 +114,7 @@ func check(quiet := false) -> void:
 	_asset = found.asset
 	dismissed = false
 	_to("available")
-	if Prefs.get_value("autoUpdate"):
+	if Prefs.get_value("autoUpdate") or required:
 		download()
 
 
@@ -217,8 +222,42 @@ func install_and_restart() -> void:
 
 
 func dismiss() -> void:
+	if required:
+		return
 	dismissed = true
 	changed.emit()
+
+
+## Asks the game server which builds may still play. Too old: the update is required.
+func _check_min_version() -> void:
+	var r: Api.Result = await Api.get_json("/config", false)
+	if not (r.ok and r.data is Dictionary):
+		return
+	var need := str(r.data.get("minVersion", ""))
+	if need == "" or not older(current, need):
+		return
+	min_version = need
+	required = true
+	dismissed = false
+	changed.emit()
+	if not supported():
+		return
+	if status == "available":
+		download()
+	else:
+		check(false)
+
+
+## True when version a comes before version b ("0.9.1" < "0.10.0").
+static func older(a: String, b: String) -> bool:
+	var x := a.split(".")
+	var y := b.split(".")
+	for i in range(maxi(x.size(), y.size())):
+		var p := int(x[i]) if i < x.size() else 0
+		var q := int(y[i]) if i < y.size() else 0
+		if p != q:
+			return p < q
+	return false
 
 
 # ---------------------------------------------------------------- swapping the build in
