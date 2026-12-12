@@ -20,6 +20,10 @@ var is_public := false
 var view: Dictionary = {}
 var hand: Array = []
 var submitted: Array = []
+## Room Temperature: your own picks this round ({predicted, reacted}, and the spotlight's prompt
+## `choices` during the Pitch). They come with snapshots, not the live feed: between snapshots the
+## ones you made this round stay. Empty outside Room Temperature.
+var temp: Dictionary = {}
 var connection := "polling"  # "live" (push connection up) | "polling" | "reconnecting" (server unreachable)
 ## The pause menu is open (the web's useUI paused). Only this player pauses: the game goes on.
 var paused := false
@@ -36,6 +40,7 @@ var _busy := false
 var _live: LiveQuery  ## the push connection for the room we're in
 var _pending_base := -1
 var _pending_predict := Callable()
+var _choices_for := -1  ## the round we last fetched the spotlight's prompts for
 
 
 ## The watch screen's newest view of the room it's showing at the game table.
@@ -46,6 +51,7 @@ func watch_view(v: Dictionary, room_code: String, conn: String) -> void:
 	view = v
 	hand = []
 	submitted = []
+	temp = {}
 	connection = conn
 	if changed:
 		updated.emit()
@@ -59,6 +65,7 @@ func stop_watching() -> void:
 	view = {}
 	hand = []
 	submitted = []
+	temp = {}
 	connection = "polling"
 	paused = false
 
@@ -93,6 +100,15 @@ func is_judge() -> bool:
 	return view.get("czarId") == Auth.my_id()
 
 
+## A Room Temperature room (its view carries the round's public state).
+func is_temperature() -> bool:
+	return view.get("temperature") is Dictionary
+
+
+func temp_view() -> Dictionary:
+	return view.get("temperature") if view.get("temperature") is Dictionary else {}
+
+
 # ---------------------------------------------------------------- entering and leaving
 
 
@@ -104,8 +120,8 @@ func join(room_code: String) -> String:
 	return _enter(await Api.post("/rooms/join", {"code": room_code.strip_edges().to_upper()}))
 
 
-func quick_match() -> String:
-	return _enter(await Api.post("/rooms/quick"))
+func quick_match(mode := "classic") -> String:
+	return _enter(await Api.post("/rooms/quick", {"mode": mode}))
 
 
 func rejoin(id: String) -> String:
@@ -151,10 +167,12 @@ func _reset() -> void:
 	room_id = ""
 	_pending_base = -1
 	_pending_predict = Callable()
+	_choices_for = -1
 	code = ""
 	view = {}
 	hand = []
 	submitted = []
+	temp = {}
 	connection = "polling"
 	paused = false
 
@@ -207,6 +225,57 @@ func choose_prompt(index: int) -> void:
 
 func judge(index: int) -> void:
 	await run("judge", {"index": index})
+
+
+# ---- Room Temperature (shared/temperature.ts): the line shows at once, your picks light up at once
+
+
+## The spotlight's line: one of the three prompts, and as many cards from the hand as it asks for.
+func pitch(prompt_index: int, card_ids: Array) -> void:
+	await _optimistic("pitch", {"promptIndex": prompt_index, "cardIds": card_ids}, func(st: Dictionary) -> bool:
+		var v: Dictionary = st.view
+		var choices: Array = st.temp.get("choices", []) if st.temp.get("choices") is Array else []
+		if v.get("phase") != "pitch" or v.get("czarId") != Auth.my_id() or prompt_index < 0 or prompt_index >= choices.size() or not (v.get("temperature") is Dictionary):
+			return false
+		var cards := []
+		for id in card_ids:
+			var i := (st.hand as Array).find_custom(func(c): return c.id == id)
+			if i < 0:
+				return false
+			cards.append(st.hand[i])
+		st.hand = (st.hand as Array).filter(func(c): return not card_ids.has(c.id))
+		v.prompt = choices[prompt_index]
+		v.phase = "predict"
+		v.deadline = null  # the server sets the timer
+		v.temperature.line = {"prompt": choices[prompt_index], "cards": cards}
+		st.temp = {"predicted": null, "reacted": null}
+		return true)
+
+
+## Your secret prediction of how the room takes the line (changeable until the React).
+func predict(reaction: String) -> void:
+	await _optimistic("predict", {"reaction": reaction}, func(st: Dictionary) -> bool:
+		var t = st.view.get("temperature")
+		if st.view.get("phase") != "predict" or not (t is Dictionary) or st.temp.get("predicted") == reaction:
+			return false
+		st.temp.predicted = reaction
+		var ids: Array = t.get("predicted", [])
+		if not ids.has(Auth.my_id()):
+			t.predicted = ids + [Auth.my_id()]
+		return true)
+
+
+## Your real reaction at the React (changeable until the timer runs out).
+func tap(reaction: String) -> void:
+	await _optimistic("tap", {"reaction": reaction}, func(st: Dictionary) -> bool:
+		var t = st.view.get("temperature")
+		if st.view.get("phase") != "react" or not (t is Dictionary) or st.temp.get("reacted") == reaction:
+			return false
+		st.temp.reacted = reaction
+		var ids: Array = t.get("reacted", [])
+		if not ids.has(Auth.my_id()):
+			t.reacted = ids + [Auth.my_id()]
+		return true)
 
 
 ## Lobby settings show at once (the web's optimistic updateSettings).
@@ -368,8 +437,8 @@ func _optimistic(action: String, body: Variant, predict: Callable) -> bool:
 		return false
 	if view.is_empty() or _pending_base >= 0:
 		return await run(action, body)
-	var before := {"view": view, "hand": hand, "submitted": submitted}
-	var next := _copy_state(view, hand, submitted)
+	var before := {"view": view, "hand": hand, "submitted": submitted, "temp": temp}
+	var next := _copy_state(view, hand, submitted, temp)
 	if not predict.call(next):
 		return await run(action, body)  # couldn't predict: just wait for the server
 	var id := room_id
@@ -378,6 +447,7 @@ func _optimistic(action: String, body: Variant, predict: Callable) -> bool:
 	view = next.view
 	hand = next.hand
 	submitted = next.submitted
+	temp = next.temp
 	updated.emit()
 	var ok := await run(action, body)
 	if id != room_id:
@@ -389,12 +459,25 @@ func _optimistic(action: String, body: Variant, predict: Callable) -> bool:
 		view = before.view
 		hand = before.hand
 		submitted = before.submitted
+		temp = before.temp
 		updated.emit()
 	return ok
 
 
-static func _copy_state(v: Dictionary, h: Array, s: Array) -> Dictionary:
-	return {"view": v.duplicate(true), "hand": h.duplicate(), "submitted": s.duplicate()}
+static func _copy_state(v: Dictionary, h: Array, s: Array, t: Dictionary = {}) -> Dictionary:
+	return {"view": v.duplicate(true), "hand": h.duplicate(), "submitted": s.duplicate(), "temp": t.duplicate(true)}
+
+
+## Your Room Temperature picks, kept across a live update (which doesn't carry them).
+func _carry_temp(next: Dictionary) -> Dictionary:
+	if not (next.get("temperature") is Dictionary):
+		return {}
+	if temp.is_empty() or int(view.get("round", -1)) != int(next.get("round", -2)):
+		return {"predicted": null, "reacted": null}
+	var out := {"predicted": temp.get("predicted"), "reacted": temp.get("reacted")}
+	if next.get("phase") == "pitch" and temp.get("choices") is Array:
+		out.choices = temp.choices
+	return out
 
 
 ## Any room action; the reply is the new snapshot.
@@ -441,6 +524,18 @@ func _process(_delta: float) -> void:
 		_poll()
 
 
+## A snapshot now, even while something else is in flight (the spotlight's prompts).
+func _poll_now() -> void:
+	var id := room_id
+	var r := await Api.get_json("/rooms/" + id)
+	if id != room_id:
+		return
+	if r.ok:
+		_apply(r.data)
+	else:
+		_choices_for = -1
+
+
 func _poll() -> void:
 	if _busy:
 		return
@@ -472,19 +567,25 @@ func _apply(snap: Dictionary) -> void:
 		return  # stale
 	if _pending_base >= 0 and version <= _pending_base:
 		return  # from before our move, which is already showing
+	var t: Dictionary = (snap.temp if snap.temp is Dictionary else {}) if snap.has("temp") else _carry_temp(next)
 	# heartbeats and polls usually bring what we already have: nothing to redraw
-	if version == cur_version and _pending_base < 0:
+	if version == cur_version and _pending_base < 0 and (not snap.has("temp") or t == temp):
 		return
-	var st := {"view": next, "hand": snap.get("hand", []), "submitted": snap.get("submitted", [])}
+	var st := {"view": next, "hand": snap.get("hand", []), "submitted": snap.get("submitted", []), "temp": t}
 	if _pending_predict.is_valid():
 		# someone else's move landed before ours was confirmed: keep showing ours on top of it
-		var mine := _copy_state(st.view, st.hand, st.submitted)
+		var mine := _copy_state(st.view, st.hand, st.submitted, st.temp)
 		if _pending_predict.call(mine):
 			st = mine
 	view = st.view
 	hand = st.hand
 	submitted = st.submitted
+	temp = st.temp
 	updated.emit()
+	# in the spotlight: your three prompts are private, so they come with a snapshot
+	if is_temperature() and phase() == "pitch" and is_judge() and not (temp.get("choices") is Array and not (temp.choices as Array).is_empty()) and _choices_for != int(view.get("round", 0)):
+		_choices_for = int(view.get("round", 0))
+		_poll_now()
 
 
 func _online() -> void:

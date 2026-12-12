@@ -141,7 +141,7 @@ feed, so `room_hands` needs no new column: the client keeps the picks it made th
 spotlight fetches a snapshot once per turn for its prompts. When a game starts with fewer than 3
 players, bots take the empty seats.
 
-Progress: milestones 1 to 3 are built (engine, server, web client).
+Progress: milestones 1 to 4 are built (engine, server, web client, desktop client).
 
 ## Open questions (settled: see Decisions)
 
