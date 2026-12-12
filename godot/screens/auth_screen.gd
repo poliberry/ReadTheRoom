@@ -49,6 +49,9 @@ func _ready() -> void:
 	_seg = Seg.new([["signIn", "Sign in"], ["signUp", "New account"]], "signIn", false, true)
 	_seg.changed.connect(_set_mode)
 	col.add_child(_seg)
+	var brand := UI.label("One account for every Wildmouth game, Read The Room and Sleight of Pen included.", 14, 600, UI.MUTED)
+	brand.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(brand)
 
 	_email = UI.text_input()
 	_email.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_EMAIL_ADDRESS
@@ -81,7 +84,7 @@ func _ready() -> void:
 func _set_mode(mode: String) -> void:
 	_mode = mode
 	var up := mode == "signUp"
-	_eyebrow.text = ("Create an account" if up else "Welcome back").to_upper()
+	_eyebrow.text = "Wildmouth Account".to_upper()
 	_title.text = ("Sign up" if up else "Sign in").to_upper()
 	_name_row.visible = up
 	_submit.text = ("Create account" if up else "Sign in").to_upper()
