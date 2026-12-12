@@ -14,6 +14,8 @@ const EMOTE_LABELS := {"👋": "Hi!", "⏰": "Hurry up!", "😂": "Haha", "🔥"
 const DONE := Color("#7fd39a")
 
 var _plates := {}  ## player id -> plate (Control)
+const TEMP_LABELS := {"laugh": "Laughed", "groan": "Groaned", "gasp": "Gasped", "silence": "Silent"}
+var _temp := false  ## a Room Temperature room: the judge is the spotlight
 var _scores := {}  ## player id -> last score seen, for the +1 pops
 var _last_emote := 0
 var _emote_shown := {}  ## player id -> key of the emote bubble showing
@@ -26,6 +28,7 @@ func _ready() -> void:
 
 func update_view(v: Dictionary, me_id: String) -> void:
 	var players: Array = v.get("players", [])
+	_temp = v.get("temperature") is Dictionary
 	_me = me_id
 	_seat_ids = TableLayout.seats(players, me_id)
 	var ids := players.map(func(p): return p.id)
@@ -39,7 +42,7 @@ func update_view(v: Dictionary, me_id: String) -> void:
 		var before = _scores.get(p.id)
 		if before != null and int(p.score) > int(before):
 			gained = true
-			_pop.call_deferred(p.id)
+			_pop.call_deferred(p.id, int(p.score) - int(before))
 		_scores[p.id] = int(p.score)
 	if gained:
 		Sfx.play("point")
@@ -233,6 +236,38 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 		status = "+1 point"
 	elif away:
 		status = "Away"
+	var tv = v.get("temperature")
+	if tv is Dictionary:
+		# Room Temperature: who's predicted, who's tapped, and how each reacted at the Read
+		status = ""
+		kind = ""
+		status_color = UI.ACCENT_2 if judge else UI.MUTED_2
+		match phase:
+			"pitch":
+				if judge:
+					status = "Pitching"
+					kind = "thinking"
+			"predict":
+				if (tv.get("predicted", []) as Array).has(p.id):
+					status = "Predicted"
+					kind = "done"
+					status_color = DONE
+				else:
+					status = "Predicting"
+					kind = "thinking"
+			"react":
+				if (tv.get("reacted", []) as Array).has(p.id):
+					status = "Tapped"
+					kind = "done"
+					status_color = DONE
+			"read":
+				for r in (tv.get("results", []) if tv.get("results") is Array else []):
+					if r.get("id") == p.id:
+						status = TEMP_LABELS.get(str(r.get("reacted")), "")
+						if int(r.get("points", 0)) > 0:
+							status_color = DONE
+		if status == "" and away:
+			status = "Away"
 	if p.get("waiting", false) and not judge:
 		status = "Next round"
 		kind = ""
@@ -301,12 +336,12 @@ func _judge_tab() -> Control:
 	t.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.ACCENT, 6), 7, 2))
 	var r := UI.hbox(5)
 	var ic := TextureRect.new()
-	ic.texture = UI.icon("crown")
+	ic.texture = UI.icon("sparkle" if _temp else "crown")
 	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ic.custom_minimum_size = Vector2(11, 11)
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	r.add_child(ic)
-	var l := UI.label("JUDGE", 10, 850, UI.CARD)
+	var l := UI.label("SPOTLIGHT" if _temp else "JUDGE", 10, 850, UI.CARD)
 	l.add_theme_font_override("font", UI.font(850, 100, 1))
 	r.add_child(l)
 	t.add_child(r)
@@ -356,13 +391,13 @@ func _pop_in(c: Control) -> void:
 	tw.tween_property(c, "modulate:a", 1.0, 0.2)
 
 
-## "+1" floating up out of the bottom of the plate.
-func _pop(id: String) -> void:
+## "+1" (or however many) floating up out of the bottom of the plate.
+func _pop(id: String, n := 1) -> void:
 	var wrap: Control = _plates.get(id)
 	if wrap == null:
 		return
 	var over: Control = wrap.get_node("Panel/Over")
-	var l := UI.label("+1", 20, 900, UI.MUSTARD)
+	var l := UI.label("+%d" % n, 20, 900, UI.MUSTARD)
 	l.add_theme_color_override("font_shadow_color", UI.INK)
 	l.add_theme_constant_override("shadow_offset_x", 0)
 	l.add_theme_constant_override("shadow_offset_y", 2)

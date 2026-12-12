@@ -96,6 +96,12 @@ func update_view(v: Dictionary, me_id: String, pick: int, hints: bool, mine_coun
 		big = "You won the round!" if w.get("id") == me_id else "%s wins the round" % w.get("name", "Someone")
 		tone = "mustard" if w.get("id") == me_id else ""
 
+	show_banner(big, tone, small, hints)
+
+
+## Shows a banner (tone: "", "accent" or "mustard"); "" hides it. Room Temperature's HUD
+## (screens/game/temperature.gd) brings its own words.
+func show_banner(big: String, tone: String, small: String, hints: bool) -> void:
 	visible = big != ""
 	_small.text = small if hints else ""
 	_small_box.visible = _small.text != ""

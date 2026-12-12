@@ -9,6 +9,7 @@ extends Control
 ## (screens/game.gd), read-only: Room.watch_view hands that screen each new view.
 
 const GameScreen := preload("res://screens/game.gd")
+const Temperature := preload("res://screens/game/temperature.gd")
 const POLL_S := 2.5
 const BODY_MAX := 608  ## .watch-body: max-width 640 less its 16px padding each side
 const BG_SHADER := """
@@ -31,6 +32,7 @@ var code := ""
 var _cred: Dictionary = {}
 var _snap: Dictionary = {}
 var _vote: Dictionary = {}  ## {round, index} of this watcher's vote
+var _tap: Dictionary = {}  ## {round, reaction}: Room Temperature, this watcher's tap at the React
 var _err := ""
 var _shown := ""  ## what's on screen, so polls that change nothing don't rebuild it
 
@@ -218,6 +220,30 @@ func _send_vote(index: int) -> void:
 		UI.toast_main(self, r.error if r.error else "Couldn't vote.", true)
 
 
+## Room Temperature: the audience taps along at the React (shown at the Read, never scored).
+func _send_tap(reaction: String) -> void:
+	var v: Dictionary = _snap.view
+	if v.get("phase") != "react" or _cred.is_empty() or _my_tap() == reaction:
+		return
+	_tap = {"round": int(v.get("round", 0)), "reaction": reaction}
+	Sfx.play("play")
+	_render()
+	var r := await Api.request("POST", "/watch/%s/tap" % _cred.roomId, {"reaction": reaction}, false, _headers())
+	if not is_inside_tree():
+		return
+	if r.ok:
+		_apply(r.data)
+	else:
+		UI.toast_main(self, r.error if r.error else "Couldn't send that.", true)
+
+
+func _my_tap() -> String:
+	var v: Dictionary = _snap.get("view", {})
+	if _tap.is_empty() or int(_tap.round) != int(v.get("round", -1)):
+		return ""
+	return str(_tap.reaction)
+
+
 func _my_vote() -> int:
 	var v: Dictionary = _snap.get("view", {})
 	if _vote.is_empty() or int(_vote.round) != int(v.get("round", -1)):
@@ -342,7 +368,7 @@ func _render() -> void:
 	if _err:
 		return
 	var v: Dictionary = _snap.view
-	var sig := "%s|%s|%s" % [JSON.stringify(v), _my_vote(), size.x]
+	var sig := "%s|%s|%s|%s" % [JSON.stringify(v), _my_vote(), _my_tap(), size.x]
 	if sig == _shown:
 		return
 	_shown = sig
@@ -370,7 +396,10 @@ func _render() -> void:
 	var prompt: Variant = v.get("prompt")
 	var subs: Array = v.get("submissions", []) if v.get("submissions") is Array else []
 	var win_i: Variant = v.get("winningIndex")
-	if prompt is Dictionary and phase != "gameOver":
+	var tv: Variant = v.get("temperature")
+	if tv is Dictionary:
+		_temperature(v, tv, players)
+	elif prompt is Dictionary and phase != "gameOver":
 		var text := str(prompt.get("text", ""))
 		if phase == "reveal" and win_i != null and int(win_i) < subs.size():
 			text = _fill(text, _texts(subs[int(win_i)]))
@@ -422,9 +451,91 @@ func _render() -> void:
 	_fit()
 
 
+## Room Temperature: the spotlight's line, the four reactions to tap along with, and the Read.
+func _temperature(v: Dictionary, tv: Dictionary, players: Array) -> void:
+	var phase := str(v.get("phase", ""))
+	var line: Variant = tv.get("line")
+	if line is Dictionary and phase not in ["gameOver", "lobby"]:
+		var answers: Array = (line.get("cards", []) as Array).map(func(c): return str(c.get("text", "")))
+		var spot := _player(players, tv.get("spotlightId"))
+		_body.add_child(_prompt_box(_fill(str(line.get("prompt", {}).get("text", "")), answers), "%s's line" % spot.get("name", "Someone"), false))
+	if phase in ["predict", "react"]:
+		var hint := UI.label("Tap your honest reaction. The room sees the audience's at the Read." if phase == "react" else "Get ready: when the timer flips, tap how it lands with you.", 13, 700, Color(UI.PAPER, 0.75))
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_body.add_child(hint)
+		var grid := GridContainer.new()
+		grid.columns = 4 if _body_width() >= 420 else 2
+		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 10)
+		for r in Temperature.REACTIONS:
+			var b := Button.new()
+			b.set_meta("sfx", "none")
+			b.custom_minimum_size = Vector2(0, 84)
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			var col := UI.vbox(2)
+			col.alignment = BoxContainer.ALIGNMENT_CENTER
+			col.set_anchors_preset(Control.PRESET_FULL_RECT)
+			col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var em := UI.label(Temperature.EMOJI[r], 28, 500, UI.INK)
+			em.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			col.add_child(em)
+			var lb := UI.label(str(Temperature.LABELS[r]).to_upper(), 14, 870, UI.INK, 80)
+			lb.name = "Lb"
+			lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			col.add_child(lb)
+			b.add_child(col)
+			b.disabled = phase != "react"
+			Temperature.style_reaction(b, r, _my_tap() == r)
+			b.pressed.connect(_send_tap.bind(r))
+			grid.add_child(b)
+		_body.add_child(grid)
+	var counts: Variant = tv.get("counts")
+	if phase == "read" and counts is Dictionary:
+		var crowd: Variant = tv.get("crowdCounts")
+		var list := UI.vbox(8)
+		for r in Temperature.REACTIONS:
+			var row := PanelContainer.new()
+			var mine: bool = _my_tap() == r
+			row.add_theme_stylebox_override("panel", _style(UI.CARD, 14, 14, 8, 14, 8, 3 if mine else 2, Temperature.reaction_color(r) if mine else UI.INK, 4))
+			var h := UI.hbox(10)
+			h.add_child(UI.label(Temperature.EMOJI[r], 22, 500, UI.INK))
+			var lb := UI.label(str(Temperature.LABELS[r]), 15, 800, UI.INK)
+			lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(lb)
+			h.add_child(UI.label(str(int(counts.get(r, 0))), 18, 900, UI.INK))
+			if crowd is Dictionary:
+				var eye := TextureRect.new()
+				eye.texture = UI.icon("eye")
+				eye.custom_minimum_size = Vector2(14, 14)
+				eye.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				eye.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				eye.modulate = UI.MUTED
+				eye.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				h.add_child(eye)
+				h.add_child(UI.label(str(int(crowd.get(r, 0))), 13, 800, UI.MUTED))
+			row.add_child(h)
+			list.add_child(row)
+		_body.add_child(list)
+
+
+func _body_width() -> float:
+	return minf(BODY_MAX, size.x - 32)
+
+
 func _headline(v: Dictionary, players: Array) -> String:
 	var judge := _player(players, v.get("czarId"))
+	var tv: Dictionary = v.get("temperature") if v.get("temperature") is Dictionary else {}
 	match str(v.get("phase", "")):
+		"pitch":
+			return "%s is building a line" % _player(players, tv.get("spotlightId")).get("name", "Someone")
+		"predict":
+			var seats := players.filter(func(p): return not p.get("waiting", false)).size()
+			return "Players are predicting · %d/%d" % [(tv.get("predicted", []) as Array).size(), seats]
+		"react":
+			return "React! How does it land with you?"
+		"read":
+			return "The Read"
 		"lobby":
 			return "Waiting for the game to start"
 		"choosing":

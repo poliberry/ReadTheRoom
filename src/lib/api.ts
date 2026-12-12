@@ -1,6 +1,6 @@
 import type { BotPlan, BotWork } from "../../shared/bots";
 import type { Stats } from "../../shared/achievements";
-import type { BoardSound, GameSettings, PackData, PackSummary, PublicView, ResponseCard, RoomInfo, SoundPack, SoundPackKind, SoundPackSummary } from "../../shared/types";
+import type { BoardSound, GameMode, GameSettings, PackData, PackSummary, PublicView, ResponseCard, RoomInfo, SoundPack, SoundPackKind, SoundPackSummary, TempMine, TempReaction } from "../../shared/types";
 
 export const API_URL = (import.meta.env.VITE_API_URL || "https://br-dry-rain-be5eamp4-api.compute.c-9.us-east-2.aws.neon.tech").replace(/\/$/, "");
 
@@ -27,6 +27,8 @@ export interface Snapshot {
   view: PublicView;
   hand: ResponseCard[];
   submitted: ResponseCard[];
+  /** Room Temperature: your own secret picks this round. */
+  temp?: TempMine;
 }
 
 export interface AuthResult {
@@ -165,7 +167,7 @@ export const api = {
   createRoom: (isPublic: boolean, settings: Partial<GameSettings>) => post<Snapshot>("/rooms", { isPublic, settings }),
   joinRoom: (code: string) => post<Snapshot>("/rooms/join", { code }),
   joinRoomById: (roomId: string) => post<Snapshot>("/rooms/join", { roomId }),
-  quickMatch: () => post<Snapshot>("/rooms/quick"),
+  quickMatch: (mode: GameMode = "classic") => post<Snapshot>("/rooms/quick", { mode }),
   room: (id: string) => request<Snapshot>(`/rooms/${id}`),
   live: (id: string) => post<{ sealed: unknown }>(`/rooms/${id}/live`),
   action: (id: string, action: string, body?: unknown) => post<Snapshot>(`/rooms/${id}/${action}`, body),
@@ -181,6 +183,9 @@ export const api = {
   watchView: (id: string, cred: string) => request<WatchSnapshot>(`/watch/${id}`, { auth: false, headers: { "x-audience": cred } }),
   watchVote: (id: string, cred: string, index: number) =>
     request<WatchSnapshot>(`/watch/${id}/vote`, { method: "POST", body: { index }, auth: false, headers: { "x-audience": cred } }),
+  /** Room Temperature: the audience's tap at the React (shown at the Read, never scored). */
+  watchTap: (id: string, cred: string, reaction: TempReaction) =>
+    request<WatchSnapshot>(`/watch/${id}/tap`, { method: "POST", body: { reaction }, auth: false, headers: { "x-audience": cred } }),
   watchTick: (id: string, cred: string) => request<WatchSnapshot>(`/watch/${id}/tick`, { method: "POST", body: {}, auth: false, headers: { "x-audience": cred } }),
   /** The bot arena's room code (a bots-only game anyone can watch). */
   arena: () => request<{ code: string }>("/arena", { method: "POST", body: {}, auth: false }),

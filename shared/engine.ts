@@ -33,6 +33,8 @@ import {
 } from "./types";
 import { SAYS_MAX, type BotPlan, type BotWork, type ChatEvent, type TableSeat } from "./bots";
 import { cleanRoomMusic, type RoomMusic } from "./roomMusic";
+import { isTemperature, tempPlayerLeft, tempStartGame, tempTick, tempTimers, tempView } from "./temperature";
+import { TEMP_POINTS_TO_WIN } from "./types";
 
 export class GameError extends Error {
   constructor(message: string) {
@@ -87,6 +89,8 @@ export function buildDecks(packs: PackData[]): { prompts: PromptCard[]; response
 }
 
 export function createGame(hostId: string, settings: Partial<GameSettings> = {}): GameState {
+  // Room Temperature rounds pay up to 6 points, so it plays to more than classic
+  if (settings.mode === "temperature" && settings.pointsToWin === undefined) settings = { ...settings, pointsToWin: TEMP_POINTS_TO_WIN };
   return {
     version: 1,
     phase: "lobby",
@@ -135,6 +139,8 @@ export function updateSettings(s: S, byId: string, patch: Partial<GameSettings>)
   next.smartBots = next.smartBots !== false;
   next.allowNsfw = !!next.allowNsfw;
   next.music = s.settings.music ?? null; // changed with setRoomMusic only (private rooms)
+  next.mode = s.settings.mode; // fixed when the room was made
+  if (!next.mode) delete next.mode;
   if (!Array.isArray(next.packIds) || next.packIds.length === 0) throw new GameError("Pick at least one pack.");
   next.packIds = [...new Set(next.packIds.map(String))].slice(0, 30);
   s.settings = next;
@@ -681,7 +687,9 @@ export function removePlayer(s: S, id: string, now = Date.now()) {
     s.hostId = nextHost?.id ?? "";
   }
 
-  if (s.phase !== "lobby" && s.phase !== "gameOver") {
+  if (s.phase !== "lobby" && s.phase !== "gameOver" && isTemperature(s)) {
+    tempPlayerLeft(s, id, wasCzar, idx, now);
+  } else if (s.phase !== "lobby" && s.phase !== "gameOver") {
     if (s.players.length < MIN_PLAYERS) {
       backToLobby(s);
     } else if (wasCzar && (s.phase === "choosing" || s.phase === "submitting" || s.phase === "judging")) {
@@ -728,6 +736,7 @@ function backToLobby(s: S) {
   s.responseDiscard = [];
   s.doubles = {};
   s.winningKey = null;
+  delete s.temp;
   for (const p of s.players) {
     p.score = 0;
     p.waiting = false;
@@ -737,6 +746,8 @@ function backToLobby(s: S) {
 export function startGame(s: S, byId: string, packs: PackData[], now = Date.now()) {
   if (byId !== s.hostId) throw new GameError("Only the host can start the game.");
   if (s.phase !== "lobby" && s.phase !== "gameOver") throw new GameError("The game has already started.");
+  // Room Temperature needs a room to read: bots take the empty seats
+  if (isTemperature(s)) while (s.players.length < MIN_PLAYERS) addPlayer(s, makeBot(s), now);
   if (s.players.length < MIN_PLAYERS) throw new GameError(`You need at least ${MIN_PLAYERS} players (add some bots!).`);
   const { prompts, responses } = buildDecks(packs);
 
@@ -771,9 +782,9 @@ export function startGame(s: S, byId: string, packs: PackData[], now = Date.now(
     p.waiting = false;
     s.hands[p.id] = [];
   }
-  // Random first judge.
-  const first = Math.floor(Math.random() * s.players.length);
-  startRound(s, now, first);
+  delete s.temp;
+  if (isTemperature(s)) tempStartGame(s, now);
+  else startRound(s, now, Math.floor(Math.random() * s.players.length)); // random first judge
   bump(s);
 }
 
@@ -1344,6 +1355,10 @@ function plannedCards(s: S, plan: BotPlan | "wait" | null, id: string, pick: num
 export function tick(s: S, now = Date.now()): boolean {
   const before = s.version;
   releaseBotLines(s, now);
+  if (isTemperature(s)) {
+    tempTick(s, now);
+    return s.version !== before;
+  }
   if (s.phase === "choosing") {
     const brain = brainFor(s, now);
     const botDue = s.botActAt && now >= s.botActAt && brain !== "wait";
@@ -1410,6 +1425,10 @@ export function nextTimerAt(s: S, now = Date.now()): number | null {
   const waitUntil = brainFor(s, now) === "wait" ? s.botBrain!.askedAt + BRAIN_GRACE_MS : 0;
   if (s.botActAt) times.push(Math.max(s.botActAt, waitUntil));
   for (const t of Object.values(s.botTimers ?? {})) times.push(Math.max(t, waitUntil));
+  if (isTemperature(s) && s.phase !== "lobby" && s.phase !== "gameOver") {
+    times.push(...tempTimers(s));
+    if (s.deadline) times.splice(times.indexOf(s.deadline), 1); // tempTimers has the real one (React runs into its grace)
+  }
   // bot table talk: the rest of an exchange, and a bot firing back at another
   for (const l of s.botLines ?? []) times.push(l.at);
   const chatter = s.botChat?.chatterAt;
@@ -1472,8 +1491,21 @@ export function toPublicView(s: S): PublicView {
     history: s.history ?? [],
     doubles: Object.keys(s.doubles ?? {}),
     ...(s.arena ? { arena: true, arenaNextAt: s.phase === "gameOver" ? (s.arenaRestartAt ?? null) : null } : {}),
+    ...(isTemperature(s) ? { temperature: tempView(s) } : {}),
   };
 }
+
+/** Engine internals the Room Temperature module (./temperature) shares. Not for anything else. */
+export const kit = {
+  bump,
+  award,
+  between,
+  endGame,
+  refill,
+  leader,
+  playedAt,
+  backToLobby,
+};
 
 export function handOf(s: GameState, playerId: string): ResponseCard[] {
   return s.hands[playerId] ?? [];

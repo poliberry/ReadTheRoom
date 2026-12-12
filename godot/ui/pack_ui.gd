@@ -52,7 +52,7 @@ static func button(text: String, kind := "card", size := "md", icon_name := "") 
 
 ## .tag and its variants: "", accent, mustard, outline, ghost, nsfw.
 static func tag(text: String, kind := "") -> PanelContainer:
-	var colors := {"": [UI.INK, UI.CARD], "accent": [UI.ACCENT, UI.CARD], "mustard": [UI.MUSTARD, UI.INK],
+	var colors := {"": [UI.INK, UI.CARD], "accent": [UI.ACCENT, UI.CARD], "mustard": [UI.MUSTARD, UI.INK], "teal": [UI.TEAL, UI.CARD],
 		"outline": [Color(0, 0, 0, 0), UI.INK], "ghost": [Color(UI.PAPER, 0.12), UI.PAPER], "nsfw": [Color(0, 0, 0, 0), NSFW_RED]}
 	var c: Array = colors.get(kind, colors[""])
 	var p := PanelContainer.new()

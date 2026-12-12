@@ -84,6 +84,7 @@ export function Rooms() {
                         {r.code}
                       </div>
                     </div>
+                    {r.mode === "temperature" && <span className="tag teal">Room Temperature</span>}
                     {r.nsfw && <span className="tag nsfw">18+</span>}
                     {r.status === "lobby" ? <span className="tag mustard">In lobby</span> : <span className="tag accent">Playing</span>}
                   </div>
