@@ -745,7 +745,7 @@ func _set_paused(on: bool) -> void:
 		_pause.settings.connect(func(): Nav.open("settings"))
 		_pause.help.connect(func(): Nav.open("help"))
 		_pause.audience.connect(func():
-			DisplayServer.clipboard_set("%s?watch=%s" % [Api.WEB_URL, Room.code.uri_encode()])
+			DisplayServer.clipboard_set(Api.PHONE_URL + Room.code.uri_encode())
 			_toast("Link copied. Anyone with it can watch the bots." if Room.watching else "Audience link copied. Anyone with it can watch and vote from their phone."))
 		_pause.quit.connect(_request_leave)
 		add_child(_pause)

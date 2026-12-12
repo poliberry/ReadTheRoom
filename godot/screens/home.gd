@@ -439,7 +439,7 @@ func _create(initial_mode := "classic") -> void:
 func _join() -> void:
 	var m := Modal.new("Join with code", "Online")
 	var code := LineEdit.new()
-	code.placeholder_text = "ABCDE"
+	code.placeholder_text = "CODE"
 	code.max_length = 5
 	code.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	code.add_theme_font_override("font", UI.font(900, 75, 14))
@@ -465,12 +465,12 @@ func _join() -> void:
 			var caret := code.caret_column
 			code.text = clean
 			code.caret_column = mini(caret, clean.length())
-		go.disabled = clean.length() < 5
-		watch.disabled = clean.length() < 5
+		go.disabled = clean.length() < 4
+		watch.disabled = clean.length() < 4
 	sync.call()
 	code.text_changed.connect(sync)
 	var submit := func(_t := ""):
-		if code.text.length() < 5 or go.disabled:
+		if code.text.length() < 4 or go.disabled:
 			return
 		go.disabled = true
 		go.text = "JOINING…"
