@@ -19,6 +19,9 @@ var _conn: ConnDot  ## the connection, as a dot
 var _audience_count: Label
 var _picker: Control
 var _shown := ""  # what the players grid shows, so it only rebuilds on change
+var _room_eyebrow: Label
+var _temp_rules: Control  ## Room Temperature's four steps, over its settings
+var _classic_rows: Array = []  ## settings Room Temperature doesn't use
 
 
 func _ready() -> void:
@@ -142,7 +145,8 @@ func _players_panel() -> Control:
 	var head := UI.hbox(10)
 	var titles := UI.vbox(2)
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	titles.add_child(UI.eyebrow("Room"))
+	_room_eyebrow = UI.eyebrow("Room")
+	titles.add_child(_room_eyebrow)
 	_players_title = UI.label("", 22, 850, UI.MUTED, 80)
 	titles.add_child(UI.hbox(8, [UI.label("PLAYERS", 22, 850, UI.INK, 80), _players_title]))
 	head.add_child(titles)
@@ -180,7 +184,7 @@ func _refresh_players(v: Dictionary, host: bool) -> void:
 	_players_title.text = "%d/%d" % [players.size(), max_players]
 	_add_bot.visible = host and players.size() < max_players
 	var seats := maxi(MIN_PLAYERS, mini(max_players, players.size() + 1))
-	var key := JSON.stringify([players, host, seats, v.get("hostId")])
+	var key := JSON.stringify([players, host, seats, v.get("hostId"), _temperature()])
 	if key == _shown:
 		return
 	_shown = key
@@ -195,9 +199,13 @@ func _refresh_players(v: Dictionary, host: bool) -> void:
 		c.queue_free()
 	if host:
 		var need := MIN_PLAYERS - players.size()
-		var start := UI.button("Start game" if need <= 0 else "Need %d more player%s" % [need, "s" if need > 1 else ""], "primary", "xl", "play" if need <= 0 else "")
+		var text := "Start game" if need <= 0 else "Need %d more player%s" % [need, "s" if need > 1 else ""]
+		if _temperature() and need > 0:
+			# Room Temperature: bots take the empty seats when the game starts
+			text = "Start with %d bot%s" % [need, "s" if need > 1 else ""]
+		var start := UI.button(text, "primary", "xl", "play" if need <= 0 or _temperature() else "")
 		start.set_meta("sfx", "none")
-		start.disabled = need > 0
+		start.disabled = need > 0 and not _temperature()
 		start.pressed.connect(func():
 			Sfx.play("deal")
 			Room.start())
@@ -309,14 +317,18 @@ func _side_column() -> Control:
 	_host_only.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(_host_only)
 	_rules.add_child(UI.margin(head, 0, 0, 0, 4))
+	_temp_rules = _temperature_steps()
+	_rules.add_child(_temp_rules)
 
 	var secs := func(v: int) -> String: return "%ds" % v if v else "Off"
 	_add_stepper("pointsToWin", "Points to win", "", 1, 20, 1)
 	_add_stepper("handSize", "Cards in hand", "", 5, 12, 1)
-	_add_stepper("submitSeconds", "Time to play", "Off means no time limit", 0, 180, 15, secs)
-	_add_switch("choosePrompt", "Judge picks the prompt", "The judge chooses one of three prompt cards each round", true)
-	_add_switch("smartBots", "Smarter bots", "Bots ask an AI which cards are funniest, and chat. Off: they play at random", true)
-	_add_stepper("judgeSeconds", "Time to judge", "", 0, 180, 15, secs)
+	_classic_rows = [
+		_add_stepper("submitSeconds", "Time to play", "Off means no time limit", 0, 180, 15, secs),
+		_add_switch("choosePrompt", "Judge picks the prompt", "The judge chooses one of three prompt cards each round", true),
+		_add_switch("smartBots", "Smarter bots", "Bots ask an AI which cards are funniest, and chat. Off: they play at random", true),
+		_add_stepper("judgeSeconds", "Time to judge", "", 0, 180, 15, secs),
+	]
 	_add_stepper("maxPlayers", "Seats", "", 3, 12, 1)
 	_nsfw_row = _add_switch("allowNsfw", "18+ packs", "Public rooms leave 18+ packs out unless this is on", false)
 	_visibility = Seg.new([["private", "Private"], ["public", "Public"]], "public" if Room.is_public else "private")
@@ -348,13 +360,14 @@ func _row(title: String, hint: String, control: Control) -> Control:
 	return wrap
 
 
-func _add_stepper(key: String, title: String, hint: String, lo: int, hi: int, step: int, fmt := Callable()) -> void:
+func _add_stepper(key: String, title: String, hint: String, lo: int, hi: int, step: int, fmt := Callable()) -> Control:
 	var s := Stepper.new(lo, lo, hi, step, fmt)
 	s.changed.connect(func(v: int): Room.set_settings({key: v}))
 	_steppers[key] = s
 	var row := _row(title, hint, s)
 	if _steppers.size() == 1:
 		row.get_child(0).visible = false  # no divider above the first row
+	return row
 
 
 func _add_switch(key: String, title: String, hint: String, default_on: bool) -> Control:
@@ -392,11 +405,51 @@ func _refresh() -> void:
 		sw.disabled = not host
 		sw.modulate.a = 1.0 if host else 0.5
 	_nsfw_row.visible = Room.is_public
+	var temp := _temperature()
+	_room_eyebrow.text = "ROOM TEMPERATURE" if temp else "ROOM"
+	_temp_rules.visible = temp
+	for row in _classic_rows:
+		row.visible = not temp
 	_visibility_row.visible = host
 	_visibility.select("public" if Room.is_public else "private")
 
 
 # ---------------------------------------------------------------- bits
+
+
+func _temperature() -> bool:
+	return str(Room.view.get("settings", {}).get("mode", "")) == "temperature"
+
+
+## How a Room Temperature round goes, as the web's ol.temp-rules.
+func _temperature_steps() -> Control:
+	var col := UI.vbox(8)
+	var steps := [
+		["Pitch.", "The spotlight puts a prompt with a card from their hand."],
+		["Predict.", "Everyone secretly guesses how the room will take it: laugh, groan, gasp or silence."],
+		["React.", "Eight seconds to tap your honest reaction."],
+		["Read.", "Up to 3 points for matching the room, double for the spotlight. Read everyone right for a Card Point."],
+	]
+	for i in steps.size():
+		var row := UI.hbox(10)
+		var n := UI.label(str(i + 1), 13, 850, UI.CARD)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var dot := PanelContainer.new()
+		dot.add_theme_stylebox_override("panel", UI.box(UI.ACCENT, 11))
+		dot.custom_minimum_size = Vector2(22, 22)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		dot.add_child(n)
+		row.add_child(dot)
+		var text := UI.vbox(0)
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text.add_child(UI.label(steps[i][0], 14, 850, UI.INK))
+		var body := UI.label(steps[i][1], 13, 500, UI.MUTED)
+		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text.add_child(body)
+		row.add_child(text)
+		col.add_child(row)
+	return UI.margin(col, 0, 6, 0, 12)
 
 
 func _outline_tag(text: String) -> Control:

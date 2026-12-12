@@ -15,6 +15,7 @@ const Reveal := preload("res://screens/game/reveal.gd")
 const PauseMenu := preload("res://screens/game/pause_menu.gd")
 const Results := preload("res://screens/game/results.gd")
 const ReportModal := preload("res://screens/game/report_modal.gd")
+const Temperature := preload("res://screens/game/temperature.gd")
 
 const DOUBLE_CLICK_MS := 400
 
@@ -52,6 +53,7 @@ var _extras_slot: Control
 var _soundboard_slot: Control
 
 var _results: Results
+var _temp: Temperature  ## Room Temperature's HUD (its rounds on the same table)
 var _top_left: HBoxContainer  ## the menu button, room code and the action bar
 
 # the keyboard and controller cursor over the cards you can pick
@@ -232,6 +234,12 @@ func _build_hud() -> void:
 	_controls_panel.add_child(_controls)
 	_hud.add_child(_controls_panel)
 
+	# Room Temperature: the reactions, the Read and building the line
+	_temp = Temperature.new()
+	_temp.callout = _callout
+	_temp.changed.connect(_render)
+	_hud.add_child(_temp)
+
 	# Card Point effects play over the whole table
 	_effects = EffectsLayer.new()
 	_hud.add_child(_effects)
@@ -296,6 +304,8 @@ func _process(delta: float) -> void:
 		_reveal.size.y = 0  # shrink back to the text after a longer answer
 		_reveal.position = Vector2((get_viewport_rect().size.x - _reveal.size.x) / 2, base - _reveal.size.y)
 		base = _reveal.position.y - 12  # the banner sits over the reveal's answer
+	if _temp.active():
+		base = _temp.banner_bottom(base)
 	_callout.set_home_y(roundf(base - _callout.get_combined_minimum_size().y))
 	# toasts drop in at the top centre, clear of the hand, the banner, the answer and the cards
 	UI.toast_top = 14.0
@@ -306,6 +316,8 @@ func _process(delta: float) -> void:
 ## The top of your hand as a share of the window's height (the layout's hand: lowered once you've
 ## played or while you're the judge, put away while judging and at the reveal).
 func _hand_line() -> float:
+	if _temp and _temp.active():
+		return _temp.hand_line()
 	var phase := Room.phase()
 	var me := Room.me()
 	if (phase != "choosing" and phase != "submitting") or me.is_empty() or me.get("waiting", false) or Room.hand.is_empty():
@@ -343,6 +355,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_set_hud_mode(not _hud_mode)
 	elif _hud_mode:
 		handled = false
+	elif _temp.active() and _temp.handle_input(event):
+		pass  # Room Temperature's reactions, or building a line
 	elif event.is_action_pressed("rtr_chat"):
 		var chat := _chat_slot.get_child(0) as DockPop
 		if chat:
@@ -509,7 +523,10 @@ func _pad_process(delta: float) -> void:
 	var free := Nav.modals().is_empty() and not Room.paused and not _hud_mode and _pile_tags.picker() == null
 	# (a text box or a button with the keyboard focus keeps its arrows)
 	if free and get_viewport().gui_get_focus_owner() == null:
-		if left:
+		if _temp.active():
+			if left or right:
+				_temp.move_cursor(-1 if left else 1)
+		elif left:
 			_move_cursor(-1)
 		elif right:
 			_move_cursor(1)
@@ -521,7 +538,10 @@ func _pad_process(delta: float) -> void:
 		if root == null or not root.is_ancestor_of(f):
 			f.release_focus()
 	var showing := Pad.last_input != "mouse" and free and _cursor_target() != null
-	_table.point_at(_cursor_target().key if showing else "")
+	if _temp.active():
+		_table.point_at(_temp.pointed() if Pad.last_input != "mouse" and free else "")
+	else:
+		_table.point_at(_cursor_target().key if showing else "")
 	_cursor_mark.visible = showing
 	if showing:
 		_cursor_mark.queue_redraw()
@@ -566,9 +586,11 @@ func _render_controls(free: bool) -> void:
 	if Pad.last_input != "mouse" and Prefs.get_value("tableHints") and Room.phase() != "gameOver":
 		if _hud_mode:
 			mode = "hud"
+		elif free and _temp.active():
+			mode = "temp"
 		elif free:
 			mode = "play" if _can_play() else ("judge" if (_can_judge() or _can_choose()) else ("pile" if t != null or not _targets().is_empty() else "idle"))
-	var key := "%s|%s|%d" % [mode, Pad.style(), _pick_count()]
+	var key := "%s|%s|%d|%s" % [mode, Pad.style(), _pick_count(), JSON.stringify(_temp.hints()) if mode == "temp" else ""]
 	if key != _controls_key:
 		_controls_key = key
 		for c in _controls.get_children():
@@ -583,9 +605,11 @@ func _render_controls(free: bool) -> void:
 				hints = [["move", "Move"], ["rtr_favourite", "Favourite"], ["rtr_react", "React"]]
 			"hud":
 				hints = [["accept", "Press"], ["cancel", "Back to the cards"]]
+			"temp":
+				hints = _temp.hints()
 		if Room.watching and mode != "hud" and mode != "":
 			hints = [["rtr_chat", "Chat"], ["rtr_pause", "Menu"]]
-		elif mode in ["play", "judge", "pile", "idle"]:
+		elif mode in ["play", "judge", "pile", "idle", "temp"]:
 			hints += [["rtr_chat", "Chat"], ["rtr_hud", "Action bar"]]
 		for h in hints:
 			_controls.add_child(Glyph.hint(h[0], h[1], 22, Color(UI.PAPER, 0.85)))
@@ -595,6 +619,8 @@ func _render_controls(free: bool) -> void:
 		var vp := get_viewport_rect().size
 		_controls_panel.size = _controls_panel.get_combined_minimum_size()
 		var top := _dock.position.y if _dock.get_child_count() > 0 else vp.y * (1.0 - _hand_line()) - 14
+		if _temp.active():
+			top = _temp.hints_bottom(top)
 		_controls_panel.position = Vector2(vp.x - 26 - _controls_panel.size.x, top - 10 - _controls_panel.size.y).round()
 
 
@@ -690,6 +716,9 @@ func _on_card(spec: Dictionary) -> void:
 		spec = _table.spec_for(key)
 	_last_click = {"key": "" if double else key, "at": now, "pos": mouse}
 	var dbl_play: bool = Prefs.get_value("doubleClickPlay")
+	if _temp.active():
+		_temp.on_card(key, spec, double)
+		return
 	if key.begins_with("choice-") or key.begins_with("pile-"):
 		var i := int(spec.get("index", -1))
 		if double and dbl_play and (_can_judge() or _can_choose()):
@@ -795,10 +824,17 @@ func _render() -> void:
 		return
 	var me_id := Auth.my_id()
 	var phase := Room.phase()
-	_table.show_state(v, Room.hand, me_id, Room.submitted, _selected, _judge_pick)
+	if _temp.active():
+		_table.show_state(_temp.table_view(), Room.hand, me_id, Room.submitted, _temp.selected(), _temp.judge_pick())
+	else:
+		_table.show_state(v, Room.hand, me_id, Room.submitted, _selected, _judge_pick)
 	_plates.update_view(v, me_id)
 	_timer.update_view(v)
-	_callout.update_view(v, me_id, _pick_count(), Prefs.get_value("tableHints"), Room.submitted.size(), Room.watching)
+	if _temp.active():
+		_temp.sync()  # (its own banner)
+	else:
+		_temp.visible = false
+		_callout.update_view(v, me_id, _pick_count(), Prefs.get_value("tableHints"), Room.submitted.size(), Room.watching)
 	_pile_tags.update_view(v, me_id, Room.submitted)
 	_reveal.update_view(v, me_id)
 	_effects.update_effects(v.get("effects", []) if v.get("effects") is Array else [], v.get("players", []))
@@ -950,7 +986,7 @@ func _sounds(v: Dictionary) -> void:
 	var rnd := int(v.get("round", 0))
 	var subs := (v.get("submissions", []) as Array).size()
 	var p := _prev
-	if p.get("round") != rnd and phase in ["choosing", "submitting"]:
+	if p.get("round") != rnd and phase in ["choosing", "submitting", "pitch"]:
 		Sfx.play("deal")
 		if v.get("czarId") == me_id:
 			_later(0.4, "yourTurn")
@@ -963,6 +999,19 @@ func _sounds(v: Dictionary) -> void:
 			Pad.rumble(0.35, 0.0, 0.15)
 		if phase == "judging":
 			_later(0.15, "card")
+		# Room Temperature: the line lands, the React starts, the Read comes in
+		if phase == "predict":
+			_later(0.12, "card")
+		if phase == "react":
+			Sfx.play("yourTurn")
+			Pad.rumble(0.4, 0.2, 0.16)
+		if phase == "read":
+			var won := false
+			var t = v.get("temperature")
+			for r in (t.get("results", []) if t is Dictionary and t.get("results") is Array else []):
+				if r.get("id") == me_id and int(r.get("points", 0)) > 0:
+					won = true
+			Sfx.play("win" if won else "card")
 		if phase == "reveal":
 			Sfx.play("win" if v.get("roundWinnerId") == me_id else "card")
 			if v.get("roundWinnerId") == me_id:
@@ -1039,6 +1088,8 @@ static func award_message(mine: Array) -> String:
 		parts.append("an hour of play: +%s" % pts.call(sum.call("time")))
 	if sum.call("crowd"):
 		parts.append("the audience loved your card: +%s" % pts.call(sum.call("crowd")))
+	if sum.call("read"):
+		parts.append("you read the whole room: +%s" % pts.call(sum.call("read")))
 	var text := ", ".join(parts)
 	if text == "":
 		return ""

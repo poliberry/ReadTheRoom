@@ -1,7 +1,7 @@
 extends Control
 ## The main menu (the web's Home): a bento grid with one tile for each way to play, each showing a
 ## look at that mode. The original game (quick match, create or join a room), play vs bots, the bot
-## arena and Room Temperature (coming soon). Links below go to open rooms, packs and the hall of fame.
+## arena and Room Temperature. Links below go to open rooms, packs and the hall of fame.
 
 const SHOTS := "res://ui/modes/%s.webp"
 const GAP := 16
@@ -72,7 +72,7 @@ func _ready() -> void:
 	arena.tooltip_text = "Watch a game where only bots play"
 	_bots_arena.add_child(arena)
 	_right.add_child(_bots_arena)
-	var temp := _tile("temperature", "Room Temperature", "Predict how the room will react, then react for real. Score for reading your friends, not for being funny.", ["New mode", UI.MUSTARD, UI.INK, ""], func(): UI.toast_main(self, "Room Temperature is on its way. It's the next mode we're building."), true)
+	var temp := _temperature_tile()
 	temp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_right.add_child(temp)
 	grid.add_child(_right)
@@ -147,8 +147,28 @@ func _classic_tile() -> Control:
 	return t
 
 
-## A tile you press: the mode's look with its name and a line about it; a chevron (or "Preview").
-func _tile(mode: String, title: String, about: String, tag: Array, action: Callable, preview := false) -> Button:
+## Room Temperature's tile: its look, what it is, and its own quick match and Create room.
+func _temperature_tile() -> Control:
+	var t := _frame("temperature")
+	var body := _body(["New mode", UI.MUSTARD, UI.INK, ""], "Room Temperature", "Predict how the room will react, then react for real. Score for reading your friends.", 30, 13)
+	var actions := HFlowContainer.new()
+	actions.add_theme_constant_override("h_separation", 10)
+	actions.add_theme_constant_override("v_separation", 10)
+	var quick := UI.button("Quick match", "mustard", "sm", "bolt")
+	quick.tooltip_text = "Join a public Room Temperature game"
+	quick.pressed.connect(_quick.bind("temperature"))
+	var create := UI.button("Create room", "card", "sm", "door")
+	create.tooltip_text = "Play Room Temperature with friends"
+	create.pressed.connect(_create.bind("temperature"))
+	actions.add_child(quick)
+	actions.add_child(create)
+	body.get_child(0).add_child(UI.margin(actions, 0, 2, 8, 0))
+	t.get_node("Face/Mask").add_child(body)
+	return t
+
+
+## A tile you press: the mode's look with its name and a line about it, and a chevron.
+func _tile(mode: String, title: String, about: String, tag: Array, action: Callable) -> Button:
 	var b := Button.new()
 	b.set_meta("mode", mode)
 	b.focus_mode = Control.FOCUS_ALL
@@ -167,23 +187,17 @@ func _tile(mode: String, title: String, about: String, tag: Array, action: Calla
 	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(face)
 	var body := _body(tag, title, about, 30, 13)
-	if preview:
-		body.get_child(0).get_child(0).add_child(UI.tag("Coming soon", Color(UI.PAPER, 0.14), UI.PAPER))
 	face.get_node("Face/Mask").add_child(body)
-	# top right: a chevron chip, or "Preview" on a mode that isn't playable yet
-	var corner: Control
-	if preview:
-		corner = UI.tag("Preview", Color(0.05, 0.06, 0.08, 0.8), UI.PAPER, Color(UI.PAPER, 0.35))
-	else:
-		corner = PanelContainer.new()
-		corner.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.CARD, 17, 2, UI.INK), 7, 7))
-		var chev := TextureRect.new()
-		chev.texture = UI.icon("chevron")
-		chev.custom_minimum_size = Vector2(16, 16)
-		chev.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		chev.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		chev.modulate = UI.INK
-		corner.add_child(chev)
+	# top right: a chevron chip
+	var corner := PanelContainer.new()
+	corner.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.CARD, 17, 2, UI.INK), 7, 7))
+	var chev := TextureRect.new()
+	chev.texture = UI.icon("chevron")
+	chev.custom_minimum_size = Vector2(16, 16)
+	chev.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	chev.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	chev.modulate = UI.INK
+	corner.add_child(chev)
 	corner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	corner.position += Vector2(-12, 12)
@@ -373,13 +387,22 @@ func _arena() -> void:
 		return "")
 
 
-func _quick() -> void:
-	_run(func() -> String: return await Room.quick_match())
+func _quick(mode := "classic") -> void:
+	_run(func() -> String: return await Room.quick_match(mode))
 
 
-## "Create room": private or public (the web's CreateRoomModal).
-func _create() -> void:
+## "Create room": the mode, private or public (the web's CreateRoomModal).
+func _create(initial_mode := "classic") -> void:
 	var m := Modal.new("Create room", "Online")
+	var mode := Seg.new([["classic", "Classic"], ["temperature", "Room Temperature"]], initial_mode, false, true)
+	m.body.add_child(mode)
+	var mode_about := UI.label("", 15, 600, UI.MUTED)
+	mode_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var explain_mode := func(v: String):
+		mode_about.text = "Play your funniest card; the judge crowns a winner." if v == "classic" else "One player builds a line, everyone predicts how the room takes it, then reacts for real. Three or more players; bots fill the seats."
+	explain_mode.call(initial_mode)
+	mode.changed.connect(explain_mode)
+	m.body.add_child(mode_about)
 	var vis := Seg.new([["private", "Private"], ["public", "Public"]], "private", false, true)
 	m.body.add_child(vis)
 	var about := UI.label("", 15, 600, UI.MUTED)
@@ -400,7 +423,7 @@ func _create() -> void:
 	go.pressed.connect(func():
 		go.disabled = true
 		go.text = "CREATING…"
-		var e: String = await Room.create(vis.value == "public", {"packIds": ["base"]})
+		var e: String = await Room.create(vis.value == "public", {"packIds": ["base"], "mode": mode.value})
 		if e and is_instance_valid(m):
 			err.text = e
 			err.visible = true
