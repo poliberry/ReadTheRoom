@@ -45,7 +45,7 @@ export function AuthScreen() {
         </div>
         <form className="paper col" style={{ width: 420, padding: 30, gap: 16, justifySelf: "start", animation: "deal-in 0.5s var(--spring)" }} onSubmit={submit}>
           <div>
-            <div className="eyebrow">{mode === "signIn" ? "Welcome back" : mode === "signUp" ? "Create an account" : "No account needed"}</div>
+            <div className="eyebrow">{mode === "guest" ? "No account needed" : "Wildmouth Account"}</div>
             <h2 className="h1" style={{ marginTop: 4 }}>
               {mode === "signIn" ? "Sign in" : mode === "signUp" ? "Sign up" : "Play as guest"}
             </h2>
@@ -84,6 +84,11 @@ export function AuthScreen() {
               <span>Display name</span>
               <input required minLength={2} maxLength={24} value={name} placeholder={mode === "guest" ? auth.guest.name || "Guest" : "Shown to other players"} onChange={(e) => setName(e.target.value)} />
             </label>
+          )}
+          {mode !== "guest" && (
+            <p className="muted" style={{ margin: 0, fontSize: 14, fontWeight: 600, lineHeight: 1.45 }}>
+              One account for every Wildmouth game, Read The Room and Sleight of Pen included.
+            </p>
           )}
           {mode === "guest" && (
             <p className="muted" style={{ margin: 0, fontSize: 14, fontWeight: 600, lineHeight: 1.45 }}>
