@@ -3465,7 +3465,7 @@ body:has(.home) .backdrop-layer .backdrop {
   grid-auto-rows: clamp(170px, calc((100vh - 330px) / 2), 260px);
   gap: 16px;
 }
-.tile {
+.bento .tile {
   position: relative;
   overflow: hidden;
   display: block;
@@ -3482,23 +3482,23 @@ body:has(.home) .backdrop-layer .backdrop {
     transform 0.18s var(--ease),
     box-shadow 0.18s var(--ease);
 }
-button.tile {
+.bento button.tile {
   cursor: pointer;
 }
-button.tile:hover:not(:disabled),
-button.tile:focus-visible {
+.bento button.tile:hover:not(:disabled),
+.bento button.tile:focus-visible {
   transform: translateY(-3px);
   box-shadow: 0 9px 0 var(--ink), 0 24px 48px rgba(0, 0, 0, 0.4);
 }
-button.tile:active:not(:disabled) {
+.bento button.tile:active:not(:disabled) {
   transform: translateY(2px);
   box-shadow: var(--lift), 0 12px 30px rgba(0, 0, 0, 0.35);
 }
-button.tile:focus-visible {
+.bento button.tile:focus-visible {
   outline: 3px solid var(--mustard);
   outline-offset: 3px;
 }
-.tile > img {
+.bento .tile > img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -3509,7 +3509,7 @@ button.tile:focus-visible {
   user-select: none;
   transition: transform 0.4s var(--ease);
 }
-button.tile:hover:not(:disabled) > img {
+.bento button.tile:hover:not(:disabled) > img {
   transform: scale(1.04);
 }
 .tile-body {
@@ -3545,18 +3545,18 @@ button.tile:hover:not(:disabled) > img {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
-.tile.classic {
+.bento .tile.classic {
   grid-column: span 2;
   grid-row: span 2;
 }
-.tile.classic .tile-body {
+.bento .tile.classic .tile-body {
   padding: 70px 24px 22px;
   gap: 8px;
 }
-.tile.classic h2 {
+.bento .tile.classic h2 {
   font-size: 50px;
 }
-.tile.classic p {
+.bento .tile.classic p {
   font-size: 15px;
 }
 .tile-actions {
@@ -3568,7 +3568,7 @@ button.tile:hover:not(:disabled) > img {
 .tile-actions .btn {
   padding: 10px 16px;
 }
-.tile.temperature {
+.bento .tile.temperature {
   grid-column: span 2;
 }
 .tile-go {
@@ -3584,7 +3584,7 @@ button.tile:hover:not(:disabled) > img {
   border: 2px solid var(--ink);
   transition: transform 0.18s var(--ease);
 }
-button.tile:hover .tile-go {
+.bento button.tile:hover .tile-go {
   transform: translateX(3px);
 }
 .tile-preview {
@@ -3628,10 +3628,10 @@ button.tile:hover .tile-go {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-auto-rows: 190px;
   }
-  .tile.classic {
+  .bento .tile.classic {
     grid-row: span 2;
   }
-  .tile.classic h2 {
+  .bento .tile.classic h2 {
     font-size: 40px;
   }
 }
@@ -3656,11 +3656,11 @@ button.tile:hover .tile-go {
     grid-auto-rows: 180px;
     gap: 12px;
   }
-  .tile.classic,
-  .tile.temperature {
+  .bento .tile.classic,
+  .bento .tile.temperature {
     grid-column: auto;
   }
-  .tile.classic {
+  .bento .tile.classic {
     grid-row: span 2;
   }
 }
@@ -3677,10 +3677,10 @@ button.tile:hover .tile-go {
     grid-auto-rows: 160px;
     gap: 12px;
   }
-  .tile.classic h2 {
+  .bento .tile.classic h2 {
     font-size: 40px;
   }
-  .tile.classic .tile-body {
+  .bento .tile.classic .tile-body {
     padding: 40px 20px 16px;
   }
 }
