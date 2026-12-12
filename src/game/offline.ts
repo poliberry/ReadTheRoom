@@ -26,6 +26,7 @@ import {
   playEffect,
   buy,
   reportCard,
+  endEarly,
 } from "../../shared/engine";
 import type { GameSettings, GameState, PackData } from "../../shared/types";
 import { useGame, type Controller } from "./store";
@@ -117,6 +118,7 @@ export function startOfflineGame(opts: {
     clearRoomMusic: async () => {},
     buy: async (item, text) => wrap(() => buy(s, meId, item, text ?? ""))(),
     rematch: async () => ctl.start(),
+    endGame: async () => wrap(() => endEarly(s, meId))(),
     report: async (text) => wrap(() => void reportCard(s, meId, text))(),
     start: async () => {
       const packs = await opts.loadPacks(s.settings.packIds);

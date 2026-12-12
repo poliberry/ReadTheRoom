@@ -327,6 +327,11 @@ func chat(text: String) -> void:
 
 ## Votes for a rematch at game over, or takes the vote back. Once every person still here has
 ## voted, the next game starts.
+## The host ends the game for everyone (the pause menu's End game): nobody wins.
+func end_game() -> bool:
+	return await run("end")
+
+
 func rematch() -> void:
 	var me_id := Auth.my_id()
 	var want := [null]  # fixed on the first run, so a re-run can't toggle it back

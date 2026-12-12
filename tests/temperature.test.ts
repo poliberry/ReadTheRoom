@@ -297,3 +297,17 @@ describe("Room Temperature: seats", () => {
     expect(() => E.startGame(s, "solo", PACKS, 1_000)).toThrow(/at least 3/);
   });
 });
+
+describe("Room Temperature: ending early", () => {
+  it("ends from any phase with nobody winning", () => {
+    const s = E.createGame("me", { mode: "temperature", smartBots: false });
+    E.addPlayer(s, { id: "me", name: "Me", isBot: false, avatar: 0, photo: null, cardPoints: 0 });
+    E.startGame(s, "me", [base as PackData], 1_000);
+    expect(s.phase).toBe("pitch");
+    E.endEarly(s, "me", 2_000);
+    expect(s.phase).toBe("gameOver");
+    expect(s.gameWinnerId).toBeNull();
+    E.tick(s, 600_000);
+    expect(s.phase).toBe("gameOver");
+  });
+});
