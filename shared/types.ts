@@ -252,6 +252,8 @@ export interface GameState {
   revealOrder: string[]; // shuffled playerIds, defines anonymous submission order
   roundWinnerId: string | null;
   gameWinnerId: string | null;
+  /** The host ended the game from the pause menu: nobody won. */
+  endedEarly?: boolean;
   deadline: number | null; // epoch ms for current phase timer
   botActAt: number | null; // epoch ms when a bot judge should decide
   botTimers: Record<string, number>; // bot playerId -> epoch ms when it plays
@@ -427,6 +429,8 @@ export interface PublicView {
   roundWinnerId: string | null;
   winningIndex: number | null;
   gameWinnerId: string | null;
+  /** The host ended the game from the pause menu: nobody won. */
+  endedEarly?: boolean;
   deadline: number | null;
   settings: GameSettings;
   sharedPacks: SharedPack[];

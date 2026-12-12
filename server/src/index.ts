@@ -614,6 +614,9 @@ app.post("/rooms/:id/:action", async (c) => {
     case "rematch":
       state = await rooms.actions.rematch(id, u);
       break;
+    case "end":
+      state = await rooms.actions.end(id, u);
+      break;
     case "report":
       state = await rooms.actions.report(id, u, String(b.text ?? ""), reason(b.reason));
       break;
