@@ -2,7 +2,7 @@ import type { BotPlan, BotWork } from "../../shared/bots";
 import type { Stats } from "../../shared/achievements";
 import type { BoardSound, GameMode, GameSettings, PackData, PackSummary, PublicView, ResponseCard, RoomInfo, SoundPack, SoundPackKind, SoundPackSummary, TempMine, TempReaction } from "../../shared/types";
 
-export const API_URL = (import.meta.env.VITE_API_URL || "https://br-dry-rain-be5eamp4-api.compute.c-9.us-east-2.aws.neon.tech").replace(/\/$/, "");
+export const API_URL = (import.meta.env.VITE_API_URL || "https://api.wildmouth.games/read-the-room").replace(/\/$/, "");
 
 /** The web version of the game: where audience and Discord links point. */
 export const WEB_URL = "https://poliberry.github.io/ReadTheRoom/";
