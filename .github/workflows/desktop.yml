@@ -162,8 +162,6 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # Discord application ID for Rich Presence (no Discord status without it).
           DISCORD_CLIENT_ID: ${{ vars.DISCORD_CLIENT_ID }}
-          # Optional API override baked into the build (defaults to the Neon function URL).
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
         with:
           releaseId: ${{ needs.release.outputs.id }}
           # latest.json is written once by the publish job, not raced by four build jobs.

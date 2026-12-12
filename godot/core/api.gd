@@ -4,7 +4,7 @@ extends Node
 ## Every call returns a Result: `ok`, the HTTP `status` (0 when the server couldn't be reached),
 ## the decoded JSON `data`, and an `error` message ready to show a player.
 
-const DEFAULT_URL := "https://br-dry-rain-be5eamp4-api.compute.c-9.us-east-2.aws.neon.tech"
+const DEFAULT_URL := "https://api.wildmouth.games/read-the-room"
 const WEB_URL := "https://poliberry.github.io/ReadTheRoom/"
 
 ## Server clock minus local clock in ms, estimated from response Date headers.

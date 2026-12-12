@@ -2,10 +2,8 @@ name: Deploy API
 
 # Bundles server/ and uploads it to the Neon Function loader.
 # Needs the repository secret DEPLOY_TOKEN (the token the loader was configured with).
+# Read The Room's server now runs on Wildmouth game services, so this no longer runs on push.
 on:
-  push:
-    branches: [main]
-    paths: ["server/**", "shared/**", ".github/workflows/server.yml"]
   workflow_dispatch:
 
 jobs:
