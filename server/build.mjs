@@ -1,4 +1,3 @@
-// Bundles the stand-in that passes requests on to game services (SERVER_ENTRY=src/index.ts builds the old game server)
 // Bundles the game server into a single ESM file and zips it for Neon Functions.
 //   node build.mjs           -> dist/index.mjs, dist/function.zip, dist/function.zip.b64
 import { build } from "esbuild";
@@ -13,7 +12,7 @@ rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist);
 
 await build({
-  entryPoints: [join(here, process.env.SERVER_ENTRY || "src/forward.ts")],
+  entryPoints: [join(here, "src/index.ts")],
   bundle: true,
   platform: "node",
   target: "node24",
