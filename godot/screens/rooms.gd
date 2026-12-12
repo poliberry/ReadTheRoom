@@ -100,6 +100,8 @@ func _tile(r: Dictionary) -> Control:
 	code.add_theme_font_override("font", UI.font(800, 100, 3))
 	names.add_child(code)
 	top.add_child(names)
+	if r.get("mode") == "temperature":
+		top.add_child(_top(PackUI.tag("Room Temperature", "teal")))
 	if r.get("nsfw"):
 		top.add_child(_top(PackUI.tag("18+", "nsfw")))
 	top.add_child(_top(PackUI.tag("In lobby", "mustard") if r.get("status") == "lobby" else PackUI.tag("Playing", "accent")))

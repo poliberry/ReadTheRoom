@@ -416,7 +416,7 @@ static var deal_clock := 0
 
 ## Keep the card unseen where it was placed (in the deck) until then, ms on the ticks clock.
 func hold(until_ms: int) -> void:
-	_held_until = until_ms
+	_held_until = maxi(until_ms, 1)  # (0 means not held: the first deal of all starts at clock 0)
 	visible = false
 
 
