@@ -134,6 +134,15 @@ The open questions below were settled with the plan's defaults: the spotlight bu
 totals stay hidden during the React, a game needs at least 3 players (bots fill seats), and the game
 plays to 12 points.
 
+How the web client does it: the table is the classic 3-D table, with each phase dressed as the
+classic phase that lays the cards out the same way (`src/screens/Temperature.tsx`). Your own
+prediction and tap, and the spotlight's three prompts, come with your snapshot rather than the live
+feed, so `room_hands` needs no new column: the client keeps the picks it made this round, and the
+spotlight fetches a snapshot once per turn for its prompts. When a game starts with fewer than 3
+players, bots take the empty seats.
+
+Progress: milestones 1 to 3 are built (engine, server, web client).
+
 ## Open questions (settled: see Decisions)
 
 - **Who builds the line?** This plan has the spotlight player pick a prompt and an answer. The

@@ -84,7 +84,9 @@ export function Lobby() {
   // the room's packs first, then yours, then the rest
   const rank = (p: PackSummary) => (s.packIds.includes(p.id) ? 0 : mine(p) ? 1 : 2);
   const shown = list.filter((p) => !q || p.name.toLowerCase().includes(q) || s.packIds.includes(p.id)).sort((a, b) => rank(a) - rank(b));
-  const canStart = view.players.length >= MIN_PLAYERS;
+  const temp = s.mode === "temperature";
+  // Room Temperature: bots take any empty seats when the game starts
+  const canStart = temp || view.players.length >= MIN_PLAYERS;
   const seats = Math.max(MIN_PLAYERS, Math.min(s.maxPlayers, view.players.length + 1));
 
   return (
@@ -160,7 +162,7 @@ export function Lobby() {
         <div className="paper col" style={{ padding: 24, gap: 16, minHeight: 0, animation: "deal-in 0.45s var(--spring)" }}>
           <div className="row">
             <div className="grow">
-              <div className="eyebrow">Room</div>
+              <div className="eyebrow">{temp ? "Room Temperature" : "Room"}</div>
               <div className="h2">
                 Players <span className="num muted">{view.players.length}/{s.maxPlayers}</span>
               </div>
@@ -215,7 +217,7 @@ export function Lobby() {
             <button data-sfx="none" className="btn primary xl block" disabled={!canStart} onClick={() => (sfx.deal(), act((c) => c.start()))}>
               {canStart ? (
                 <>
-                  Start game <Icon name="play" size={20} />
+                  {temp && view.players.length < MIN_PLAYERS ? `Start with ${MIN_PLAYERS - view.players.length} bot${MIN_PLAYERS - view.players.length > 1 ? "s" : ""}` : "Start game"} <Icon name="play" size={20} />
                 </>
               ) : (
                 `Need ${MIN_PLAYERS - view.players.length} more player${MIN_PLAYERS - view.players.length > 1 ? "s" : ""}`
@@ -248,6 +250,22 @@ export function Lobby() {
                 </span>
               )}
             </div>
+            {temp && (
+              <ol className="temp-rules">
+                <li>
+                  <b>Pitch.</b> The spotlight puts a prompt with a card from their hand.
+                </li>
+                <li>
+                  <b>Predict.</b> Everyone secretly guesses how the room will take it: laugh, groan, gasp or silence.
+                </li>
+                <li>
+                  <b>React.</b> Eight seconds to tap your honest reaction.
+                </li>
+                <li>
+                  <b>Read.</b> Up to 3 points for matching the room, double for the spotlight. Read everyone right for a Card Point.
+                </li>
+              </ol>
+            )}
             <SettingRow label="Points to win">
               <Stepper value={s.pointsToWin} min={1} max={20} onChange={(v) => set({ pointsToWin: v })} disabled={!isHost} />
             </SettingRow>
@@ -255,6 +273,8 @@ export function Lobby() {
             <SettingRow label="Cards in hand">
               <Stepper value={s.handSize} min={5} max={12} onChange={(v) => set({ handSize: v })} disabled={!isHost} />
             </SettingRow>
+            {!temp && (
+              <>
             <hr className="divider" />
             <SettingRow label="Time to play" hint="Off means no time limit">
               <Stepper value={s.submitSeconds} min={0} max={180} step={15} format={secs} onChange={(v) => set({ submitSeconds: v })} disabled={!isHost} />
@@ -271,6 +291,8 @@ export function Lobby() {
             <SettingRow label="Time to judge">
               <Stepper value={s.judgeSeconds} min={0} max={180} step={15} format={secs} onChange={(v) => set({ judgeSeconds: v })} disabled={!isHost} />
             </SettingRow>
+              </>
+            )}
             {online && (
               <>
                 <hr className="divider" />

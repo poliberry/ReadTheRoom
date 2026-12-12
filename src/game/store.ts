@@ -1,11 +1,15 @@
 import { create } from "zustand";
-import type { GameSettings, PackSummary, PublicView, Purchase, ResponseCard } from "../../shared/types";
+import type { GameSettings, PackSummary, PublicView, Purchase, ResponseCard, TempMine, TempReaction } from "../../shared/types";
 
 export interface Controller {
   mode: "offline" | "online";
   submit(cardIds: string[]): Promise<void>;
   judge(index: number): Promise<void>;
   choosePrompt(index: number): Promise<void>;
+  /** Room Temperature (online only): the spotlight's line, your prediction, your tap. */
+  pitch?(promptIndex: number, cardIds: string[]): Promise<void>;
+  predict?(reaction: TempReaction): Promise<void>;
+  tap?(reaction: TempReaction): Promise<void>;
   /** Bring one of your packs (public or private) into the room for everyone. */
   sharePack(pack: PackSummary): Promise<void>;
   unsharePack(packId: string): Promise<void>;
@@ -52,6 +56,8 @@ interface GameStore {
   view: PublicView | null;
   hand: ResponseCard[];
   mySubmitted: ResponseCard[];
+  /** Room Temperature: your own prediction and tap, and the spotlight's prompt choices. */
+  temp: TempMine | null;
   room: RoomMeta | null;
   error: string | null;
   connection: "live" | "polling" | "offline" | "connecting" | "reconnecting";
@@ -65,12 +71,13 @@ export const useGame = create<GameStore>((set) => ({
   view: null,
   hand: [],
   mySubmitted: [],
+  temp: null,
   room: null,
   error: null,
   connection: "offline",
   setError: (e) => set({ error: e ? (e instanceof Error ? e.message : String(e)) : null }),
   reset: () =>
-    set({ ctl: null, view: null, hand: [], mySubmitted: [], room: null, error: null, connection: "offline" }),
+    set({ ctl: null, view: null, hand: [], mySubmitted: [], temp: null, room: null, error: null, connection: "offline" }),
 }));
 
 /** Run an action, surfacing errors as a toast instead of throwing. */

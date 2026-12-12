@@ -18,6 +18,7 @@ import { ChatDock, EmoteButton, ExtrasButton, ReportModal, ShareButton } from ".
 import { SoundboardButton } from "../ui/Soundboard";
 import { focusFirst, onPad, rumble, usePad, type GlyphName } from "../lib/pad";
 import { Glyph, GlyphHint } from "../ui/Glyph";
+import { TempHud, tempPlateStatus, useTemperature } from "./Temperature";
 
 /** What the keyboard / controller cursor can be on. */
 type Target = { kind: "hand" | "choice" | "pile"; key: string; index: number; id?: string };
@@ -34,6 +35,7 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
   const hand = watch ? NO_CARDS : game.hand;
   const meId = watch ? "" : game.meId;
   const mySubmitted = watch ? NO_CARDS : game.mySubmitted;
+  const tempMine = watch ? null : game.temp;
   const online = spectator || ctl?.mode === "online";
   const settings = useSettings();
   const ui = useUI();
@@ -61,6 +63,8 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
   }, [roundKey]);
 
   useSounds(view, meId);
+  // Room Temperature: its own phases, laid out on the same table
+  const temp = useTemperature(view, hand, meId, tempMine, spectator);
 
   // Card Points toasts: everything you were awarded since the last update, in one message
   const awardSeq = useRef(view?.lastAward?.seq ?? 0);
@@ -174,6 +178,7 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
     paused,
     overlay: ui.overlay,
     confirmLeave: confirmLeave || writing,
+    temp: null as typeof temp,
     pad: null as null | { free: boolean; hudMode: boolean; picker: number | null; target: Target | null; moveCursor: (n: number) => void; selectAtCursor: () => void; confirm: () => void },
   });
   keyState.current = {
@@ -187,6 +192,7 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
     paused,
     overlay: ui.overlay,
     confirmLeave: confirmLeave || writing,
+    temp,
     pad: { free, hudMode, picker, target, moveCursor, selectAtCursor, confirm },
   };
   useEffect(() => {
@@ -200,6 +206,10 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
         return;
       }
       if (k.paused) return;
+      if (k.temp?.key(e)) {
+        e.preventDefault();
+        return;
+      }
       const pad = k.pad!;
       const onButton = !!t && (t.tagName === "BUTTON" || t.tagName === "A");
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -273,6 +283,7 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
         } else return false; // moving along the bar, pressing: the menu default
         return true;
       }
+      if (k.temp?.pad(a)) return true;
       const t = pad.target;
       switch (a) {
         case "left":
@@ -339,7 +350,8 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
   // plate sit just above it (the layout's hand: lowered once you've played or while you judge, put
   // away while judging and at the reveal)
   const handUp = (view.phase === "choosing" || view.phase === "submitting") && !!me && !me.waiting && hand.length > 0;
-  const handLine = !handUp ? 0 : isJudge || me?.submitted ? 0.0825 : 0.21;
+  // (Room Temperature: your hand is up only while you build a line; it waits lowered during the pitch)
+  const handLine = temp ? (temp.hud.step === "cards" ? 0.21 : view.phase === "pitch" && hand.length ? 0.0825 : 0) : !handUp ? 0 : isJudge || me?.submitted ? 0.0825 : 0.21;
   useToastsAtTop();
 
   // the buttons that do something now, over the big button (keyboard or controller, tips on)
@@ -347,7 +359,11 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
   if (input !== "mouse" && settings.tableHints && view.phase !== "gameOver" && !blocked && !paused) {
     if (hudMode) padHints.push(["accept", "Press"], ["cancel", "Back to the cards"]);
     else if (spectator) padHints.push(["chat", "Chat"], ["pause", "Menu"]);
-    else if (picker === null) {
+    else if (temp) {
+      if (temp.hud.step === "prompt") padHints.push(["move", "Pick"], ["confirm", "Use prompt"]);
+      else if (temp.hud.step === "cards") padHints.push(["move", "Move"], ["select", "Pick"], ["confirm", "Pitch"], ["back", "Other prompt"]);
+      padHints.push(["chat", "Chat"], ["hud", "Action bar"]);
+    } else if (picker === null) {
       if (canPlay) padHints.push(["move", "Move"], ["select", "Pick"], ["confirm", "Play"], ["back", "Clear"]);
       else if (canJudge || canChoose) padHints.push(["move", "Pick"], ["confirm", canJudge ? "Crown" : "Use prompt"]);
       else if (targets.length) padHints.push(["move", "Move"], ["favourite", "Favourite"], ["react", "React"]);
@@ -358,17 +374,17 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
   return (
     <div className="screen" style={{ ["--hand-line" as string]: `${handLine * 100}vh` }}>
       <TableScene
-        view={view}
+        view={temp ? temp.tableView : view}
         hand={hand}
         meId={meId}
         mySubmitted={mySubmitted}
-        selected={selected}
-        judgePick={judgePick}
-        onHandClick={toggleCard}
-        onHandDoubleClick={(id) => settings.doubleClickPlay && pick === 1 && canPlay && playCards([id])}
-        onJudgeClick={chooseSubmission}
-        onJudgeDoubleClick={(i) => settings.doubleClickPlay && (canJudge || canChoose) && crown(i)}
-        pointed={input !== "mouse" && free && target ? target.key : null}
+        selected={temp ? temp.selected : selected}
+        judgePick={temp ? temp.judgePick : judgePick}
+        onHandClick={temp ? temp.onHandClick : toggleCard}
+        onHandDoubleClick={(id) => (temp ? settings.doubleClickPlay && temp.onHandDoubleClick(id) : settings.doubleClickPlay && pick === 1 && canPlay && playCards([id]))}
+        onJudgeClick={temp ? temp.onJudgeClick : chooseSubmission}
+        onJudgeDoubleClick={(i) => (temp ? settings.doubleClickPlay && temp.onJudgeDoubleClick(i) : settings.doubleClickPlay && (canJudge || canChoose) && crown(i))}
+        pointed={input !== "mouse" && free ? (temp ? temp.pointed : target ? target.key : null) : null}
         renderSeats={(seats) => <Plates view={view} meId={meId} seats={seats} />}
         renderTags={(tags) => (
           <PileTags
@@ -440,7 +456,23 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
           <Timer deadline={view.deadline} phase={view.phase} />
         </div>
 
-        {(canPlay || canJudge || canChoose || padHints.length > 0) && (
+        {temp && (
+          <TempHud
+            t={temp.hud}
+            hints={settings.tableHints}
+            input={input}
+            padHints={
+              padHints.length > 0 && (
+                <div className="pad-hints">
+                  {padHints.map(([g, text]) => (
+                    <GlyphHint key={g} name={g} text={text} />
+                  ))}
+                </div>
+              )
+            }
+          />
+        )}
+        {!temp && (canPlay || canJudge || canChoose || padHints.length > 0) && (
           <div className="action-dock" key={view.phase}>
             {padHints.length > 0 && (
               <div className="pad-hints">
@@ -488,10 +520,10 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
         )}
 
         {/* the phase banner sits just above your hand (or at the bottom), over the reveal's answer */}
-        <div className="bottom-stack">
+        {!temp && <div className="bottom-stack">
           <Callout view={view} meId={meId} spectator={spectator} pick={pick} hints={settings.tableHints} mineCount={mySubmitted.length} />
           {view.phase === "reveal" && view.winningIndex !== null && view.prompt && <Reveal view={view} meId={meId} />}
-        </div>
+        </div>}
 
       </div>
 
@@ -554,14 +586,14 @@ function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: 
   }, [seats.blockers]);
   // remember scores to show +1 pops
   const prevScores = useRef<Record<string, number>>({});
-  const [pops, setPops] = useState<Record<string, number>>({});
+  const [pops, setPops] = useState<Record<string, { at: number; n: number }>>({});
   useEffect(() => {
     const next: Record<string, number> = {};
-    const gained: Record<string, number> = {};
+    const gained: Record<string, { at: number; n: number }> = {};
     for (const p of view.players) {
       next[p.id] = p.score;
       const before = prevScores.current[p.id];
-      if (before !== undefined && p.score > before) gained[p.id] = Date.now();
+      if (before !== undefined && p.score > before) gained[p.id] = { at: Date.now(), n: p.score - before };
     }
     prevScores.current = next;
     if (Object.keys(gained).length) {
@@ -629,6 +661,18 @@ function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: 
             );
         } else if (won) status = "+1 point";
         else if (!p.connected) status = "Away";
+        const ts = tempPlateStatus(view, p.id);
+        if (ts) {
+          status = ts.done && view.phase !== "read" ? (
+            <>
+              <Icon name="check" size={12} strokeWidth={3} /> {ts.text}
+            </>
+          ) : (
+            ts.text
+          );
+          done = ts.done;
+          if (!ts.text && !p.connected) status = "Away";
+        }
         if (p.waiting && !judge) status = "Next round";
         const em = latest[p.id] && nowServer - latest[p.id].at < EMOTE_SHOW_MS ? latest[p.id] : null;
         return (
@@ -640,8 +684,8 @@ function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: 
           >
             {judge && (
               <span className="tag accent judge-tab">
-                <Icon name="crown" size={11} strokeWidth={2.6} />
-                Judge
+                <Icon name={view.temperature ? "sparkle" : "crown"} size={11} strokeWidth={2.6} />
+                {view.temperature ? "Spotlight" : "Judge"}
               </span>
             )}
             <Avatar index={p.avatar} name={p.name} photo={p.photo} size={28} bot={p.isBot} />
@@ -651,8 +695,8 @@ function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: 
             </div>
             <div className="pts">{p.score}</div>
             {pops[p.id] && (
-              <span key={pops[p.id]} className="plus">
-                +1
+              <span key={pops[p.id].at} className="plus">
+                +{pops[p.id].n}
               </span>
             )}
             {view.doubles?.includes(p.id) && view.phase === "submitting" && (
@@ -976,6 +1020,7 @@ function awardMessage(mine: CardPointAward[]) {
   if (sum("backed")) parts.push(`you favourited the winner: +${pts(sum("backed"))}`);
   if (sum("time")) parts.push(`an hour of play: +${pts(sum("time"))}`);
   if (sum("crowd")) parts.push(`the audience loved your card: +${pts(sum("crowd"))}`);
+  if (sum("read")) parts.push(`you read the whole room: +${pts(sum("read"))}`);
   const text = parts.join(", ");
   return text.charAt(0).toUpperCase() + text.slice(1) + (sum("game") ? "! Spend them on custom cards." : "");
 }
@@ -1264,7 +1309,7 @@ function useSounds(view: PublicView | null, meId: string) {
   useEffect(() => {
     if (!view) return;
     const p = prev.current;
-    if (p.round !== view.round && (view.phase === "choosing" || view.phase === "submitting")) {
+    if (p.round !== view.round && (view.phase === "choosing" || view.phase === "submitting" || view.phase === "pitch")) {
       sfx.deal();
       if (view.czarId === meId) {
         setTimeout(sfx.yourTurn, 400);
@@ -1278,6 +1323,16 @@ function useSounds(view: PublicView | null, meId: string) {
         rumble(0.35, 0, 150);
       }
       if (view.phase === "judging") setTimeout(sfx.card, 150);
+      // Room Temperature: the line lands, the React starts, the Read comes in
+      if (view.phase === "predict") setTimeout(sfx.card, 120);
+      if (view.phase === "react") {
+        sfx.yourTurn();
+        rumble(0.4, 0.2, 160);
+      }
+      if (view.phase === "read") {
+        const mine = view.temperature?.results?.find((r) => r.id === meId);
+        mine && mine.points > 0 ? sfx.win() : sfx.card();
+      }
       if (view.phase === "reveal") view.roundWinnerId === meId ? (sfx.win(), rumble(0.5, 0.35, 300)) : sfx.card();
       if (view.phase === "gameOver") view.gameWinnerId === meId ? (sfx.win(), rumble(0.8, 0.7, 700)) : sfx.lose();
     } else if (view.phase === "submitting" && (p.subs ?? 0) < view.submissions.length) sfx.card();

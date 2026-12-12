@@ -283,3 +283,17 @@ describe("Room Temperature games", () => {
     expect(E.toPublicView(s).temperature).toBeUndefined();
   });
 });
+
+describe("Room Temperature: seats", () => {
+  it("fills empty seats with bots on start", () => {
+    const s = game({ humans: ["solo"] });
+    expect(s.players.length).toBe(3);
+    expect(s.players.filter((p) => p.isBot).length).toBe(2);
+    expect(s.phase).toBe("pitch");
+  });
+  it("leaves classic's minimum alone", () => {
+    const s = E.createGame("solo", { smartBots: false });
+    E.addPlayer(s, human("solo"));
+    expect(() => E.startGame(s, "solo", PACKS, 1_000)).toThrow(/at least 3/);
+  });
+});

@@ -2,7 +2,7 @@
 // The audience's favourite earns its player a bonus Card Point.
 import { useEffect, useRef, useState } from "react";
 import type { SealedLiveQuery } from "@neon/realtime/client";
-import type { PublicView } from "../../shared/types";
+import { TEMP_REACTIONS, TEMP_REACTION_LABELS, type PublicView, type TempReaction } from "../../shared/types";
 import { realtimeClient } from "../game/online";
 import { api, ApiError, type WatchSnapshot } from "../lib/api";
 import { errorMessage, useUI } from "../lib/ui";
@@ -12,6 +12,7 @@ import { ChatLog, ShareButton } from "../ui/TableExtras";
 import { EffectsLayer } from "../ui/Effects";
 import { ConnDot } from "../ui/ConnDot";
 import { Game } from "./Game";
+import { REACTION_EMOJI } from "./Temperature";
 
 type Cred = { roomId: string; token: string };
 const credKey = (code: string) => `rtr.watch.${code.toUpperCase()}`;
@@ -28,6 +29,7 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
   const [err, setErr] = useState<string | null>(null);
   const [live, setLive] = useState(false);
   const [vote, setVote] = useState<{ round: number; index: number } | null>(null);
+  const [tap, setTap] = useState<{ round: number; reaction: TempReaction } | null>(null);
   const cred = useRef<Cred | null>(null);
   const liveRef = useRef(false);
   const ui = useUI();
@@ -164,6 +166,19 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
       ui.showToast(errorMessage(e));
     }
   };
+  // Room Temperature: the audience taps along at the React (shown at the Read, never scored)
+  const tv = v.temperature;
+  const myTap = tap && tap.round === v.round ? tap.reaction : null;
+  const sendTap = async (reaction: TempReaction) => {
+    if (v.phase !== "react" || !cred.current || myTap === reaction) return;
+    setTap({ round: v.round, reaction });
+    try {
+      apply(await api.watchTap(cred.current.roomId, cred.current.token, reaction));
+    } catch (e) {
+      ui.showToast(errorMessage(e));
+    }
+  };
+  const spot = tv ? v.players.find((p) => p.id === tv.spotlightId) : undefined;
   const ranked = [...v.players].sort((a, b) => b.score - a.score);
   const winner = v.players.find((p) => p.id === v.roundWinnerId);
   let headline = "";
@@ -172,6 +187,10 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
   else if (v.phase === "submitting") headline = `Players are answering · ${v.players.filter((p) => p.submitted).length}/${v.players.filter((p) => !p.waiting).length - 1}`;
   else if (v.phase === "judging") headline = "Vote for your favourite!";
   else if (v.phase === "reveal") headline = `${winner?.name ?? "Someone"} wins the round`;
+  else if (v.phase === "pitch") headline = `${spot?.name ?? "Someone"} is building a line`;
+  else if (v.phase === "predict") headline = `Players are predicting · ${tv?.predicted.length ?? 0}/${v.players.filter((p) => !p.waiting).length}`;
+  else if (v.phase === "react") headline = "React! How does it land with you?";
+  else if (v.phase === "read") headline = "The Read";
   else headline = `${v.players.find((p) => p.id === v.gameWinnerId)?.name ?? "Someone"} wins the game!`;
 
   return (
@@ -201,7 +220,44 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
       </div>
 
       <div className="watch-body">
-        {v.prompt && v.phase !== "gameOver" && (
+        {tv?.line && v.phase !== "gameOver" && v.phase !== "lobby" && (
+          <div className="watch-prompt">
+            {fill(tv.line.prompt.text, tv.line.cards.map((c) => c.text))}
+            <span className="pk">{spot?.name}'s line</span>
+          </div>
+        )}
+        {tv && (v.phase === "react" || v.phase === "predict") && (
+          <>
+            <p className="watch-hint">
+              {v.phase === "react" ? "Tap your honest reaction. The room sees the audience's at the Read." : "Get ready: when the timer flips, tap how it lands with you."}
+            </p>
+            <div className="watch-taps">
+              {TEMP_REACTIONS.map((r) => (
+                <button key={r} className={`temp-btn ${r} ${myTap === r ? "on" : ""}`} disabled={v.phase !== "react"} onClick={() => sendTap(r)}>
+                  <span className="em">{REACTION_EMOJI[r]}</span>
+                  <span className="lb">{TEMP_REACTION_LABELS[r]}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {tv && v.phase === "read" && tv.counts && (
+          <div className="watch-read">
+            {TEMP_REACTIONS.map((r) => (
+              <div key={r} className={`watch-read-row ${r === myTap ? "mine" : ""}`}>
+                <span className="em">{REACTION_EMOJI[r]}</span>
+                <span className="lb">{TEMP_REACTION_LABELS[r]}</span>
+                <b className="num">{tv.counts![r]}</b>
+                {tv.crowdCounts && (
+                  <span className="crowd">
+                    <Icon name="eye" size={12} /> {tv.crowdCounts[r]}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        {!tv && v.prompt && v.phase !== "gameOver" && (
           <div className="watch-prompt">
             {v.phase === "reveal" && v.winningIndex != null ? fill(v.prompt.text, (v.submissions[v.winningIndex]?.cards ?? []).map((c) => c.text)) : v.prompt.text.replace(/_+/g, "_____")}
             <span className="pk">Pick {v.prompt.pick}</span>
