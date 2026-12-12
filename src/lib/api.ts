@@ -6,10 +6,12 @@ export const API_URL = (import.meta.env.VITE_API_URL || "https://api.wildmouth.g
 
 /** The web version of the game: where audience and Discord links point. */
 export const WEB_URL = "https://poliberry.github.io/ReadTheRoom/";
-/** Link for watching a room from a phone (audience mode). */
+/** The Wildmouth phone page: the audience types the room code there, or opens this + code. */
+export const PHONE_URL = "https://play.wildmouth.games/";
 const webBase = () =>
   typeof location !== "undefined" && /^https?:$/.test(location.protocol) && !/tauri/.test(location.host) ? location.origin + location.pathname : WEB_URL;
-export const watchLink = (code: string) => `${webBase()}?watch=${encodeURIComponent(code)}`;
+/** Link for watching a room from a phone (audience mode), through the phone page. */
+export const watchLink = (code: string) => `${PHONE_URL}${encodeURIComponent(code)}`;
 /** Opens the game in a browser and joins the room once signed in: works for anyone, app or not. */
 export const joinLink = (code: string) => `${webBase()}?join=${encodeURIComponent(code)}`;
 
