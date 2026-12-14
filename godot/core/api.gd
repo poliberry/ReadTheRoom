@@ -6,6 +6,8 @@ extends Node
 
 const DEFAULT_URL := "https://api.wildmouth.games/read-the-room"
 const WEB_URL := "https://poliberry.github.io/ReadTheRoom/"
+## The Wildmouth phone page: the audience types the room code there, or opens PHONE_URL + code.
+const PHONE_URL := "https://play.wildmouth.games/"
 
 ## Server clock minus local clock in ms, estimated from response Date headers.
 var server_offset := 0.0
