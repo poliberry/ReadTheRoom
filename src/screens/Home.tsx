@@ -268,7 +268,7 @@ function JoinModal({ onClose, onJoined }: { onClose: () => void; onJoined: (s: S
       <form className="col" style={{ gap: 16 }} onSubmit={submit}>
         <input
           autoFocus
-          placeholder="ABCDE"
+          placeholder="CODE"
           maxLength={5}
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
@@ -283,13 +283,13 @@ function JoinModal({ onClose, onJoined }: { onClose: () => void; onJoined: (s: S
           <button
             type="button"
             className="btn"
-            disabled={code.length < 5}
+            disabled={code.length < 4}
             title="Watch without a seat, and vote for your favourite answers"
             onClick={() => (onClose(), useUI.setState({ watchCode: code }))}
           >
             <Icon name="eye" size={16} /> Watch
           </button>
-          <button className="btn primary" disabled={busy || code.length < 5}>
+          <button className="btn primary" disabled={busy || code.length < 4}>
             {busy ? "Joining…" : "Join"}
           </button>
         </div>

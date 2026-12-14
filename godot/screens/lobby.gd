@@ -114,10 +114,10 @@ func _top_bar() -> Control:
 		UI.toast_main(self, "Invite link copied. Paste it anywhere: it opens the game and joins this room."))
 	bar.add_child(invite)
 	var audience := UI.button("Audience link", "card", "sm", "eye")
-	audience.tooltip_text = "Anyone with this link can watch from their phone and vote for their favourite answers"
+	audience.tooltip_text = "Anyone with this link can watch from their phone and vote for their favourite answers. They can also type the room code at play.wildmouth.games"
 	audience.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	audience.pressed.connect(func():
-		DisplayServer.clipboard_set(Api.WEB_URL + "?watch=" + Room.code.uri_encode())
+		DisplayServer.clipboard_set(Api.PHONE_URL + Room.code.uri_encode())
 		UI.toast_main(self, "Audience link copied. Anyone with it can watch and vote from their phone."))
 	bar.add_child(audience)
 	# the chat sits in the bar (its panel opens below), clear of the cards underneath

@@ -142,7 +142,7 @@ export function Lobby() {
           <button
             className="btn sm"
             style={{ marginLeft: 8 }}
-            title="Anyone with this link can watch from their phone and vote for their favourite answers"
+            title="Anyone with this link can watch from their phone and vote for their favourite answers. They can also type the room code at play.wildmouth.games"
             onClick={() => {
               navigator.clipboard?.writeText(watchLink(room.code)).catch(() => {});
               ui.showToast("Audience link copied. Anyone with it can watch and vote from their phone.");
