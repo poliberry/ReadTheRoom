@@ -408,6 +408,111 @@ func _on_input(_cam: Node, event: InputEvent, _pos: Vector3, _normal: Vector3, _
 		clicked.emit(self)
 
 
+## How far a card under the pointer tips (radians at its edge): the side you point at dips away.
+const TILT := Vector2(0.3, 0.2)
+## Where the pointer is taken to be, in viewport pixels (Table3D.pointer_override); negative = the mouse.
+static var pointer_override := Vector2(-1, -1)
+
+
+## The tip of a hovered card toward where the pointer is on it (world-space axis * angle).
+func _pointer_tilt() -> Vector3:
+	var vp := get_viewport()
+	var cam := vp.get_camera_3d() if vp else null
+	if not cam:
+		return Vector3.ZERO
+	var at := pointer_override if pointer_override.x >= 0 else vp.get_mouse_position()
+	var from := cam.project_ray_origin(at)
+	var dir := cam.project_ray_normal(at)
+	var b := global_transform.basis.orthonormalized()
+	var facing := dir.dot(b.z)
+	if absf(facing) < 0.05:
+		return Vector3.ZERO
+	var hit := from + dir * ((global_transform.origin - from).dot(b.z) / facing)
+	var local := b.inverse() * (hit - global_transform.origin)
+	var u := local.x / (W / 2 * _scale)
+	var v := local.y / (H / 2 * _scale)
+	if absf(u) > 1.5 or absf(v) > 1.5:
+		return Vector3.ZERO  # the keyboard's cursor is on it, not the pointer
+	return b * Vector3(v * TILT.y, clampf(u, -1.0, 1.0) * TILT.x, 0.0).limit_length(TILT.x)
+
+
+const BLOB_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled;
+// The shade under a card: a soft rounded rectangle, tight and dark for a card lying on the
+// baize, wide and faint for one in the air.
+uniform vec2 size = vec2(1.0, 1.4);  // the quad's size
+uniform vec2 half = vec2(0.5, 0.7);  // the card's half-size
+uniform float soft = 0.05;
+uniform float strength = 0.4;
+void fragment() {
+	vec2 p = (UV - 0.5) * size;
+	vec2 q = abs(p) - half + 0.07;
+	float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.07;
+	float a = 1.0 - smoothstep(-soft * 0.5, soft, d);
+	ALBEDO = vec3(0.0);
+	ALPHA = a * a * strength;
+}
+"""
+static var _blob_shader: Shader
+
+
+## The contact-shadow shader (the decks use it too).
+static func blob_shader() -> Shader:
+	if not _blob_shader:
+		_blob_shader = Shader.new()
+		_blob_shader.code = BLOB_SHADER
+	return _blob_shader
+
+
+static var _blob_mesh: PlaneMesh
+## Lying on (or flying low over) the table: the card shades the baize under it. Set by the table.
+var grounded := false
+var _blob: MeshInstance3D
+var _blob_mat: ShaderMaterial
+
+
+func _update_blob() -> void:
+	var o := global_transform.origin
+	var h := o.y - 0.02
+	var r := Vector2(o.x, o.z).length()
+	var strength := 0.0
+	if grounded and visible and h < 1.8:
+		strength = 0.62 * (1.0 - smoothstep(0.0, 1.8, h)) * (1.0 - smoothstep(5.2, 5.75, r))
+	if strength < 0.01:
+		if _blob:
+			_blob.visible = false
+		return
+	if not _blob:
+		if not _blob_mesh:
+			_blob_mesh = PlaneMesh.new()
+			_blob_mesh.size = Vector2.ONE
+		_blob = MeshInstance3D.new()
+		_blob.mesh = _blob_mesh
+		_blob.top_level = true
+		_blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_blob_mat = ShaderMaterial.new()
+		_blob_mat.shader = blob_shader()
+		_blob_mat.render_priority = -1
+		_blob.material_override = _blob_mat
+		add_child(_blob)
+	_blob.visible = true
+	# the card's outline as it falls on the table: its own axes, flattened
+	var b := global_transform.basis.orthonormalized()
+	var ax := Vector3(b.x.x, 0, b.x.z)
+	var ay := Vector3(b.y.x, 0, b.y.z)
+	var half := Vector2(maxf(ax.length(), 0.05) * W / 2, maxf(ay.length(), 0.05) * H / 2) * _scale
+	var soft := 0.035 + maxf(h, 0.0) * 0.3
+	var size := (half + Vector2.ONE * soft) * 2.0
+	var x := ax.normalized() if ax.length() > ay.length() else ay.normalized().cross(Vector3.UP)
+	var z := x.cross(Vector3.UP)
+	_blob.global_transform = Transform3D(Basis(x * size.x, Vector3.UP, z * size.y), Vector3(o.x, 0.0075, o.z))
+	_blob_mat.set_shader_parameter("size", size)
+	_blob_mat.set_shader_parameter("half", half)
+	_blob_mat.set_shader_parameter("soft", soft)
+	_blob_mat.set_shader_parameter("strength", strength)
+
+
 var _held_until := 0  ## (msec of deal_clock) waiting in the deck to be dealt: unseen and still till then
 ## Game time for dealing, in msec: it advances by the frames drawn, not the wall clock, so a slow
 ## or hitched frame can't let several cards out of the deck at once.
@@ -462,6 +567,7 @@ func _process(delta: float) -> void:
 		_held_until = 0
 	if _held_until:
 		if deal_clock < _held_until:
+			_update_blob()
 			return
 		_held_until = 0
 		visible = true
@@ -484,6 +590,8 @@ func _process(delta: float) -> void:
 		if flat.length() > 0.05:
 			var angle := minf(flat.length() * LEAN, LEAN_MAX)
 			lean_goal = Vector3.UP.cross(flat).normalized() * -angle
+		if _hover:
+			lean_goal += _pointer_tilt()
 		_lean = _lean.lerp(lean_goal, 1.0 - exp(-delta * 10.0))
 	_keep_above_table()
 	_carry()
@@ -502,6 +610,7 @@ func _process(delta: float) -> void:
 		_glow_now = glow_goal if near else g
 		_draw_glow()
 	_apply_body()
+	_update_blob()
 
 
 ## Coming down onto a pile or a deck: how far to hold the card up so it can't cut through the

@@ -33,7 +33,8 @@ static func environment(background: Color) -> WorldEnvironment:
 
 
 ## Adds the overhead lamp (with soft shadows unless quality is low) and the front light.
-static func add_lights(parent: Node) -> void:
+## Returns the lamp.
+static func add_lights(parent: Node) -> SpotLight3D:
 	var spot := SpotLight3D.new()
 	spot.position = Vector3(0, 12, 2.5)
 	parent.add_child(spot)
@@ -55,3 +56,4 @@ static func add_lights(parent: Node) -> void:
 	dir.look_at_from_position(dir.position, Vector3.ZERO)
 	dir.light_energy = 0.85 / PI
 	dir.light_color = Color("#fff8ee")
+	return spot
