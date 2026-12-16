@@ -1,20 +1,12 @@
 #!/usr/bin/env node
-// Records the web client's synthesized sounds and music into the Godot client's audio files.
-//
-// The web version builds every sound in code with Web Audio (src/ui/sound.ts, src/ui/music.ts).
-// This script serves that code with Vite, renders it in headless Chromium through an
-// OfflineAudioContext (see harness.js) and encodes the result to Ogg Vorbis with ffmpeg:
+// Records the web client's synthesized sounds and music into godot/audio: serves src/ui/sound.ts and music.ts with Vite,
+// renders them in headless Chromium through an OfflineAudioContext (harness.js) and encodes Ogg Vorbis with ffmpeg:
 //   godot/audio/sfx/<name>.ogg               one per sound, mono, as sfx.gd names them
 //   godot/audio/music/<style>/<track>.ogg    seamless loops, stereo (round also as round_tense)
 //   godot/audio/music/pause.ogg              the pause loop is the same in every style
-//
-// Levels are the web's own, baked in at full volume: sound effects at volume 1 x sfxVolume 1, the
-// music through its 0.55 master gain and compressor at volume 1 x musicVolume 1. sfx.gd then
-// scales them with the same settings on its buses, so music and effects keep the web's balance.
-//
+// Levels are baked in at full volume (music through its 0.55 master gain and compressor); sfx.gd scales them with the settings on its buses.
 // Usage: node godot/tools/audio_export/export.cjs [--web <checkout>] [--only sfx|music]
-// --web is the checkout whose src/ is recorded and whose node_modules (vite) serve it; it defaults
-// to the repository this script is in. The files are written to this repository's godot/audio.
+// --web is the checkout whose src/ is recorded and whose node_modules (vite) serve it; it defaults to this repository.
 // DUMP=<dir> also saves each raw music render (left channel, float32) there, for inspection.
 const fs = require("fs");
 const path = require("path");

@@ -3,7 +3,6 @@ import { useSettings } from "../lib/settings";
 
 const COLORS = ["#e8472b", "#e9b23a", "#fbf8f1", "#2f8f83", "#16130f"];
 
-/** Paper-scrap confetti: flat rectangles that flutter as they fall. */
 export function Confetti() {
   const ref = useRef<HTMLCanvasElement>(null);
   const reduce = useSettings((s) => s.reduceMotion);

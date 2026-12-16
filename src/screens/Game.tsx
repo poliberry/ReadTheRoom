@@ -19,11 +19,10 @@ import { SoundboardButton } from "../ui/Soundboard";
 import { focusFirst, onPad, rumble, usePad, type GlyphName } from "../lib/pad";
 import { Glyph, GlyphHint } from "../ui/Glyph";
 import { TempHud, tempPlateStatus, useTemperature } from "./Temperature";
+import { ChaosHud, PileStamps, PlateChaos, chaosCallout, chaosSits } from "./Chaos";
 
-/** What the keyboard / controller cursor can be on. */
 type Target = { kind: "hand" | "choice" | "pile"; key: string; index: number; id?: string };
 
-/** Watching a room you're not in (the bot arena): the table as the players see it, read-only. */
 export type WatchSource = { view: PublicView; code: string; live: boolean; onExit: () => void };
 const NO_CARDS: ResponseCard[] = [];
 
@@ -50,7 +49,6 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
   const [busy, setBusy] = useState(false);
   const roundKey = view ? `${view.round}-${view.phase}` : "";
 
-  // the keyboard / controller cursor over the cards you can pick, the action bar mode and the emoji picker
   const [cursor, setCursor] = useState(-1);
   const [hudMode, setHudMode] = useState(false);
   const [picker, setPicker] = useState<number | null>(null);
@@ -64,10 +62,8 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
   }, [roundKey]);
 
   useSounds(view, meId);
-  // Room Temperature: its own phases, laid out on the same table
   const temp = useTemperature(view, hand, meId, tempMine, spectator);
 
-  // Card Points toasts: everything you were awarded since the last update, in one message
   const awardSeq = useRef(view?.lastAward?.seq ?? 0);
   useEffect(() => {
     const fresh = (view?.awards ?? (view?.lastAward ? [view.lastAward] : [])).filter((a) => a.seq > awardSeq.current);
@@ -80,7 +76,8 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
   const me = view?.players.find((p) => p.id === meId);
   const isJudge = view?.czarId === meId;
   const pick = view?.prompt?.pick ?? 1;
-  const canPlay = !!view && !spectator && view.phase === "submitting" && !isJudge && !me?.submitted && !me?.waiting;
+  const sits = view ? chaosSits(view, meId) : { judge: isJudge, benched: false };
+  const canPlay = !!view && !spectator && view.phase === "submitting" && !sits.judge && !sits.benched && !me?.submitted && !me?.waiting;
   const canJudge = !!view && !spectator && view.phase === "judging" && isJudge;
   const canChoose = !!view && !spectator && view.phase === "choosing" && isJudge;
 
@@ -108,7 +105,6 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
     sfx.play();
     run(() => act((c) => c.submit(ids)));
   };
-  // the judge's two picks share one selection: the prompt (choosing) and the winner (judging)
   const chooseSubmission = (i: number) => {
     if (!canJudge && !canChoose) return;
     sfx.select();
@@ -121,8 +117,7 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
       run(() => act((c) => c.choosePrompt(index)));
     } else if (canJudge) run(() => act((c) => c.judge(index)));
   };
-  // the cursor moves over your hand while you play, the prompt choices or played cards while you
-  // judge, the played cards (to favourite or react) for everyone else
+    // cursor: your hand while you play, prompts or played cards while you judge, played cards otherwise
   const targets: Target[] = !view || spectator
     ? []
     : canPlay
@@ -141,7 +136,6 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
     const next = cur < 0 ? (step > 0 ? 0 : targets.length - 1) : Math.max(0, Math.min(targets.length - 1, cur + step));
     setCursor(next);
     const t = targets[next];
-    // the judge's pick follows the cursor
     if ((canJudge || canChoose) && t.kind !== "hand") chooseSubmission(t.index);
     else sfx.hover?.();
   };
@@ -159,7 +153,6 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
   };
   const openChat = () => document.querySelector<HTMLButtonElement>(".hud-top-left .chat-dock .dock-btn:not(.on)")?.click();
   const exitHud = () => {
-    // close any pop-out left open, and let go of the focus
     document.querySelectorAll<HTMLButtonElement>(".hud-top-left .dock-btn.on").forEach((b) => b.click());
     (document.activeElement as HTMLElement | null)?.blur?.();
     setHudMode(false);
@@ -167,7 +160,6 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
   const leave = () => (watch ? watch.onExit() : act((c) => c.leave()));
   const requestLeave = () => (settings.confirmLeave && !spectator ? setConfirmLeave(true) : leave());
 
-  // keyboard: 1-9 select, Enter play/crown, Esc pause
   const keyState = useRef({
     canPlay,
     canJudge,
@@ -255,7 +247,6 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // the controller (src/lib/pad.ts): buttons the menus don't take
   const padState = useRef({ fromChat: false });
   useEffect(() =>
     onPad((a) => {
@@ -329,7 +320,6 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
       return true;
     }),
   []);
-  // closing the chat opened from the cards goes back to them
   useEffect(() => {
     if (!hudMode || !padState.current.fromChat) return;
     const id = window.setInterval(() => {
@@ -340,22 +330,17 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
     }, 250);
     return () => window.clearInterval(id);
   }, [hudMode]);
-  // the mouse takes over: back to the cards
   useEffect(() => {
     if (input === "mouse") setHudMode(false);
   }, [input]);
 
   if (!view || (!ctl && !spectator)) return null;
 
-  // the top of your hand, as a share of the window's height: the banner, the big button and your
-  // plate sit just above it (the layout's hand: lowered once you've played or while you judge, put
-  // away while judging and at the reveal)
+  // top of your hand as a share of the window height; banner, big button and plate sit above it
   const handUp = (view.phase === "choosing" || view.phase === "submitting") && !!me && !me.waiting && hand.length > 0;
-  // (Room Temperature: your hand is up only while you build a line; it waits lowered during the pitch)
-  const handLine = temp ? (temp.hud.step === "cards" ? 0.21 : view.phase === "pitch" && hand.length ? 0.0825 : 0) : !handUp ? 0 : isJudge || me?.submitted ? 0.0825 : 0.21;
+  const handLine = temp ? (temp.hud.step === "cards" ? 0.21 : view.phase === "pitch" && hand.length ? 0.0825 : 0) : !handUp ? 0 : sits.judge || sits.benched || me?.submitted ? 0.0825 : 0.21;
   useToastsAtTop();
 
-  // the buttons that do something now, over the big button (keyboard or controller, tips on)
   const padHints: [GlyphName, string][] = [];
   if (input !== "mouse" && settings.tableHints && view.phase !== "gameOver" && !blocked && !paused) {
     if (hudMode) padHints.push(["accept", "Press"], ["cancel", "Back to the cards"]);
@@ -435,7 +420,6 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
               <Icon name="eye" size={13} /> {view.audience}
             </span>
           )}
-          {/* the action bar: each button's pop-out opens below it */}
           <div className="side-dock">
             <ChatDock view={view} meId={meId} readOnly={spectator} />
             {!spectator && (
@@ -449,6 +433,7 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
           </div>
         </div>
         <EffectsLayer effects={view.effects} players={view.players} />
+        {view.chaos && <ChaosHud view={view} meId={meId} spectator={spectator} selected={selected} />}
         <div className="hud-top-right">
           <div className="deck-info">
             <span>Round {view.round}</span>
@@ -520,7 +505,6 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
           </div>
         )}
 
-        {/* the phase banner sits just above your hand (or at the bottom), over the reveal's answer */}
         {!temp && <div className="bottom-stack">
           <Callout view={view} meId={meId} spectator={spectator} pick={pick} hints={settings.tableHints} mineCount={mySubmitted.length} />
           {view.phase === "reveal" && view.winningIndex !== null && view.prompt && <Reveal view={view} meId={meId} />}
@@ -603,17 +587,13 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
   );
 }
 
-/* ---------------------------------------------------------------- plates */
-
 function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: Seats }) {
-  // your plate sits by your hand: it steps back too when a card you lift comes over it
   const mePlate = useRef<HTMLDivElement>(null);
   const [meUnder, setMeUnder] = useState(false);
   useLayoutEffect(() => {
     const r = mePlate.current?.getBoundingClientRect();
     setMeUnder(!!r && seats.blockers.some(([bx, by, bw, bh]) => r.right > bx && r.left < bx + bw && r.bottom > by && r.top < by + bh));
   }, [seats.blockers]);
-  // remember scores to show +1 pops
   const prevScores = useRef<Record<string, number>>({});
   const [pops, setPops] = useState<Record<string, { at: number; n: number }>>({});
   useEffect(() => {
@@ -631,7 +611,6 @@ function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: 
     }
   }, [view.players]);
 
-  // emotes show over the plate for a few seconds
   const [, redraw] = useState(0);
   const latest = useMemo(() => {
     const out: Record<string, { emote: string; seq: number; at: number; key?: string }> = {};
@@ -656,15 +635,13 @@ function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: 
   return (
     <div className="plates">
       {view.players.map((p) => {
-        // each plate sits at the player's seat, in front of their fan of cards; yours sits by your hand
         const spot = seats.spots.find((x) => x.id === p.id);
         const me = p.id === meId;
         if (!me && !spot) return null;
         const x = spot ? Math.min(Math.max(spot.x, 90), window.innerWidth - 90) : 0;
         const y = spot ? Math.max(spot.y - 16, 64) : 0; // over the foot of their fan, out on the rail
-        // a plate under the cards held up to you steps back so the cards read
         const under = me ? meUnder : seats.blockers.some(([bx, by, bw, bh]) => x + 70 > bx && x - 70 < bx + bw && y + 44 > by && y < by + bh);
-        const judge = p.id === view.czarId && view.phase !== "gameOver";
+        const judge = p.id === view.czarId && view.phase !== "gameOver" && !(view.chaos?.event === "mutiny" && view.phase !== "choosing");
         const won = (view.phase === "reveal" || view.phase === "gameOver") && view.roundWinnerId === p.id;
         let status: React.ReactNode = "";
         let done = false;
@@ -688,7 +665,10 @@ function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: 
                 </span>
               </>
             );
-        } else if (won) status = "+1 point";
+        } else if (won) {
+          const n = view.winningIndex !== null ? (view.submissions[view.winningIndex]?.chaos?.points ?? 1) : 1;
+          status = `+${n} point${n === 1 ? "" : "s"}`;
+        }
         else if (!p.connected) status = "Away";
         const ts = tempPlateStatus(view, p.id);
         if (ts) {
@@ -723,6 +703,7 @@ function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: 
               <div className={`st ${done ? "done" : ""}`}>{status}</div>
             </div>
             <div className="pts">{p.score}</div>
+            <PlateChaos view={view} id={p.id} />
             {pops[p.id] && (
               <span key={pops[p.id].at} className="plus">
                 +{pops[p.id].n}
@@ -748,8 +729,6 @@ function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: 
 
 const EMOTE_SHOW_MS = 3500;
 
-/* ---------------------------------------------------------------- callout */
-
 function Callout({
   view,
   meId,
@@ -771,7 +750,9 @@ function Callout({
   let big = "";
   let tone = "";
   let small = "";
-  if (view.phase === "choosing") {
+  const chaos = chaosCallout(view, meId);
+  if (chaos) ({ big, tone, small } = chaos);
+  else if (view.phase === "choosing") {
     if (isJudge) {
       big = "Pick this round's prompt";
       tone = "mustard";
@@ -782,12 +763,12 @@ function Callout({
     small = "Watch this one: you'll be dealt a hand when the next round starts.";
   } else if (view.phase === "submitting") {
     const played = view.players.filter((p) => p.submitted).length;
-    const total = view.players.filter((p) => !p.waiting).length - 1;
+    const total = view.players.filter((p) => !p.waiting && !chaosSits(view, p.id).judge && !chaosSits(view, p.id).benched).length;
     const second = !!view.doubles?.includes(meId) && !me?.submitted;
     if (spectator) {
       big = played >= total && total > 0 ? "All in" : "Everyone's answering";
       small = `${played}/${total} played`;
-    } else if (isJudge) {
+    } else if (isJudge && view.chaos?.event !== "mutiny") {
       big = "You're the judge";
       tone = "mustard";
       small = `${played}/${total} played`;
@@ -825,8 +806,6 @@ function Callout({
     </div>
   );
 }
-
-/* ---------------------------------------------------------------- timer */
 
 function Timer({ deadline, phase }: { deadline: number | null; phase: string }) {
   const [now, setNow] = useState(Date.now());
@@ -874,9 +853,6 @@ function Timer({ deadline, phase }: { deadline: number | null; phase: string }) 
   );
 }
 
-/* ---------------------------------------------------------------- name tags */
-
-/** Every played card gets a tag: reactions and a favourite, and who played it once the judge picks. */
 function PileTags({
   tags,
   view,
@@ -892,9 +868,7 @@ function PileTags({
   view: PublicView;
   meId: string;
   mySubmitted: ResponseCard[];
-  /** watching: the names and counts, no buttons */
   readOnly?: boolean;
-  /** the play whose emoji picker is open (the keyboard's R and the controller's LB open it too) */
   picker: number | null;
   setPicker: (i: number | null) => void;
   onReact: (index: number, emoji: string | null) => void;
@@ -1018,6 +992,7 @@ function PileTags({
                 )}
               </div>
             )}
+            <PileStamps sub={sub} view={view} meId={meId} />
             {canReact && !readOnly && picker === t.index && (
               <div className="react-picker" data-pad-scope="">
                 {REACTIONS.map((e) => (
@@ -1054,8 +1029,6 @@ function awardMessage(mine: CardPointAward[]) {
   return text.charAt(0).toUpperCase() + text.slice(1) + (sum("game") ? "! Spend them on custom cards." : "");
 }
 
-/* ---------------------------------------------------------------- reveal */
-
 function Reveal({ view, meId }: { view: PublicView; meId: string }) {
   const sub = view.submissions[view.winningIndex!];
   const answers = (sub?.cards ?? []).map((c) => c.text.replace(/\.$/, ""));
@@ -1087,8 +1060,6 @@ function Reveal({ view, meId }: { view: PublicView; meId: string }) {
   );
 }
 
-/* ---------------------------------------------------------------- pause */
-
 function PauseMenu({
   online,
   spectator,
@@ -1105,7 +1076,6 @@ function PauseMenu({
   onResume: () => void;
   onSettings: () => void;
   onHelp: () => void;
-  /** The host's End game (for everyone). */
   onEnd?: () => void;
   onLeave: () => void;
 }) {
@@ -1150,8 +1120,6 @@ function PauseMenu({
   );
 }
 
-/* ---------------------------------------------------------------- results */
-
 function Results({
   view,
   meId,
@@ -1172,8 +1140,6 @@ function Results({
   const people = view.players.filter((p) => !p.isBot && p.connected);
   const votes = view.rematch ?? [];
   const iVoted = votes.includes(meId);
-  // the funniest rounds of the game: most favourites, then reactions and audience votes
-  // stats and achievements were just updated on the server
   useEffect(() => {
     if (!online) return;
     const t = window.setTimeout(() => useAuth.getState().refreshMe().catch(() => {}), 1500);
@@ -1313,7 +1279,6 @@ function Results({
   );
 }
 
-/** The bot arena between games: when the next one starts. */
 export function ArenaNext({ at }: { at: number | null }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -1328,15 +1293,12 @@ export function ArenaNext({ at }: { at: number | null }) {
   );
 }
 
-/** A prompt with its answers filled in, as plain text. */
 function fillAnswers(prompt: string, answers: string[]) {
   const clean = answers.map((a) => a.replace(/\.$/, ""));
   if (!prompt.includes("_")) return `${prompt} ${answers.join(" / ")}`;
   let i = 0;
   return prompt.replace(/_+/g, () => clean[i++] ?? "____");
 }
-
-/* ---------------------------------------------------------------- sounds */
 
 function useSounds(view: PublicView | null, meId: string) {
   const prev = useRef<{ phase?: string; round?: number; subs?: number }>({});

@@ -6,7 +6,6 @@ import { api } from "./api";
 const files = import.meta.glob<PackData>("../../shared/packs/*.json", { import: "default" });
 const loader = (id: string) => files[`../../shared/packs/${id}.json`];
 
-/** Official packs that ship with the game (summaries only; see loadPacks for the cards). */
 export const BUNDLED: PackSummary[] = index.map((p) => ({
   ...p,
   ownerId: null,
@@ -22,7 +21,6 @@ export const isNsfw = (p: Pick<PackSummary, "id"> & { nsfw?: boolean }) => !!p.n
 
 const remoteCache = new Map<string, PackData>();
 
-/** Load full pack data for a game: bundled packs locally, community packs from the API. */
 export async function loadPacks(ids: string[]): Promise<PackData[]> {
   const out: PackData[] = [];
   for (const id of ids) {

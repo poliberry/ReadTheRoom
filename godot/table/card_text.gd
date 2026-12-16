@@ -1,7 +1,6 @@
 class_name CardText
-## How a card's words are laid out, as on the web (src/three/cardText.ts): one size, wrapped to
-## the card's width, a word too long for a line broken across lines (with a hyphen), and anything
-## past the last line that fits cut off with "…".
+## How a card's words are laid out: one size, wrapped to the card's width, a too-long word broken with a hyphen,
+## and anything past the last line that fits cut off with "…".
 
 const ELLIPSIS := "\u2026"
 ## The text size on hand cards (in 500-wide card pixels, before the font's own scale).
@@ -15,7 +14,6 @@ static var _letters_re: RegEx
 static var _alnum_re: RegEx
 
 
-## How many letters and digits a piece has.
 static func _letters(piece: String) -> int:
 	if not _letters_re:
 		_letters_re = RegEx.create_from_string("(*UCP)[\\p{L}\\p{N}]")
@@ -49,7 +47,6 @@ static func _parts(word: String) -> PackedStringArray:
 	return parts
 
 
-## The same, with any measure (a Callable giving a string's width).
 static func layout_with(text: String, measure: Callable, max_width: float, max_lines: int) -> PackedStringArray:
 	var words := RegEx.create_from_string("\\s+").sub(text.replace("\u2009", " "), " ", true).split(" ", false)
 	var lines := PackedStringArray()

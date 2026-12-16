@@ -10,7 +10,6 @@ import { nope } from "./Nope";
 import { sfx } from "./sound";
 import { useMyCardPoints } from "./WriteCard";
 
-/** Close a popover when clicking anywhere outside `ref`. */
 export function useOutside(ref: React.RefObject<HTMLElement | null>, open: boolean, close: () => void) {
   useEffect(() => {
     if (!open) return;
@@ -19,8 +18,6 @@ export function useOutside(ref: React.RefObject<HTMLElement | null>, open: boole
     return () => window.removeEventListener("pointerdown", fn);
   }, [open]);
 }
-
-/* ---------------------------------------------------------------- chat */
 
 export function ChatLog({ chat, players, meId, compact }: { chat: ChatMessage[]; players: PublicView["players"]; meId: string; compact?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -54,7 +51,6 @@ export function ChatLog({ chat, players, meId, compact }: { chat: ChatMessage[];
   );
 }
 
-/** Round chat button with an unread count; opens the room chat. */
 export function ChatDock({
   view,
   meId,
@@ -64,7 +60,6 @@ export function ChatDock({
   view: PublicView;
   meId: string;
   placement?: "hud" | "lobby";
-  /** watching: read the table's chat, no box to type in */
   readOnly?: boolean;
 }) {
   const chat = view.chat ?? [];
@@ -152,8 +147,6 @@ export function ChatDock({
   );
 }
 
-/* ---------------------------------------------------------------- emotes */
-
 export function EmoteButton() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -188,15 +181,12 @@ export function EmoteButton() {
   );
 }
 
-/* ---------------------------------------------------------------- extras */
-
 const EXTRAS: { item: Purchase; name: string; desc: string; icon: Parameters<typeof Icon>[0]["name"] }[] = [
   { item: "swap", name: "New hand", desc: "Throw your hand away and draw a fresh one", icon: "swap" },
   { item: "double", name: "Second answer", desc: "Play two answers this round; the judge picks from both", icon: "cards" },
   { item: "blank", name: "Blank card", desc: "Write a one-off answer straight into your hand", icon: "edit" },
 ];
 
-/** Why an extra can't be bought right now (or null if it can). */
 function blocked(item: Purchase, v: PublicView, meId: string, handSize: number, playedCount: number): string | null {
   const me = v.players.find((p) => p.id === meId);
   if (!me) return "You're not playing";
@@ -329,11 +319,8 @@ export function ExtrasButton() {
   );
 }
 
-/* ---------------------------------------------------------------- reports */
-
 const REASONS = ["Hateful or harassing", "Sexual content in a non-18+ game", "Personal information", "Spam", "Something else"];
 
-/** Ask why, then send a report. `onReport` does the sending. */
 export function ReportModal({ what, onReport, onClose }: { what: string; onReport: (reason: string) => Promise<void>; onClose: () => void }) {
   const [reason, setReason] = useState(REASONS[0]);
   const [busy, setBusy] = useState(false);
@@ -377,8 +364,6 @@ export function ReportModal({ what, onReport, onClose }: { what: string; onRepor
     </Modal>
   );
 }
-
-/* ---------------------------------------------------------------- sharing */
 
 export function ShareButton({ round, label = "Share", className = "btn sm" }: { round: ShareRound; label?: string; className?: string }) {
   const ui = useUI();

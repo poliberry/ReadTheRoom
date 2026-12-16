@@ -1,9 +1,6 @@
-// Auth proxy: Wildmouth game services (see below), or Neon Auth (Managed Better Auth) before it.
-//
-// Desktop webviews (tauri://localhost) cannot reliably hold the third-party HttpOnly session
-// cookie that Neon Auth uses, so the client never talks to Neon Auth directly. Instead this
-// function signs users in server-side, hands the client the opaque session token to keep, and
-// exchanges it for short-lived (15 min) JWTs that all game endpoints verify.
+// Auth proxy. Desktop webviews cannot reliably hold Neon Auth's third-party HttpOnly cookie, so the client
+// never talks to Neon Auth directly: this signs users in server-side, hands back an opaque session
+// token and exchanges it for 15-minute JWTs that the game endpoints verify.
 
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -102,17 +99,9 @@ async function neonSignOut(c: Context, session: string) {
   await upstream("/sign-out", { method: "POST", body: "{}", session, origin: authOrigin(c.req.raw) }).catch(() => {});
 }
 
-// ---------------------------------------------------------------- Wildmouth Account (game services)
-//
-// Wildmouth game services now holds every Wildmouth Account (the same user ids, password hashes
-// and sessions, copied from Neon Auth). When the setting GAME_SERVICES_URL is set (environment, or
-// private.settings so it can be flipped from the Neon console without a redeploy), the /auth/
-// routes forward to game services and its JWTs are accepted. Clients don't change: they keep one
-// opaque session token and swap it for 15-minute JWTs at /auth/token, as before.
-//   INSERT INTO private.settings (name, value) VALUES ('GAME_SERVICES_URL', 'https://api.wildmouth.games')
-//   ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
-// Removing the row (or setting it empty) points sign-in back at Neon Auth. Neon Auth's JWTs stay
-// accepted either way, so nobody is signed out mid-switch.
+// Wildmouth game services holds every account (copied from Neon Auth). When GAME_SERVICES_URL is set
+// (environment, or private.settings so it can change without a redeploy), /auth/ routes forward there
+// and its JWTs are accepted; Neon Auth JWTs stay accepted so nobody is signed out mid-switch.
 
 const GS_TTL_MS = 15_000;
 let gsCached: { url: string | null; at: number } = { url: null, at: 0 };
@@ -180,8 +169,6 @@ async function gsSignedIn(base: string, r: Response) {
   if (!t) throw new HTTPException(500, { message: "Could not create session" });
   return { session, ...t };
 }
-
-// ---------------------------------------------------------------- the /auth/ routes
 
 export async function signUp(c: Context, email: string, password: string, name: string) {
   const base = await gsUrl();

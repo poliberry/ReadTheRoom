@@ -1,10 +1,8 @@
 class_name WriteCardModal
 extends "res://screens/overlays/overlay_modal.gd"
-## The web's <WriteCardModal> (src/ui/WriteCard.tsx): spend Card Points on a card of your own,
-## an answer or a prompt, for this room's deck. A little preview card shows it as you type.
-##   Nav.show_modal(WriteCardModal.new())
+## Spend Card Points on a card of your own (an answer or a prompt) for this room's deck. A little preview card shows it as you type.
 
-const CARD_COST := {"response": 10, "prompt": 10}  # shared/types.ts
+const CARD_COST := {"response": 10, "prompt": 10}
 
 var _kind := "response"
 var _eyebrow: Label
@@ -36,13 +34,13 @@ func _init() -> void:
 	body.add_child(_blurb)
 
 	_seg = Seg.new([["response", "Answer · %d pts" % CARD_COST.response], ["prompt", "Prompt · %d pts" % CARD_COST.prompt]], _kind)
-	_seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL  # .seg: full width, options at their own size
+	_seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL  # full width, options at their own size
 	_seg.changed.connect(func(v: String):
 		_kind = v
 		_update())
 	body.add_child(_seg)
 
-	# .write-card-row: the preview card beside the text box
+	# the preview card beside the text box
 	var row := UI.hbox(16)
 	_mini = PanelContainer.new()
 	_mini.custom_minimum_size = Vector2(132, 132 * 7 / 5.0)
@@ -85,7 +83,6 @@ func _init() -> void:
 	row.add_child(field)
 	body.add_child(UI.margin(row, 0, 2, 0, 0))
 
-	# footer: what's missing, Cancel, Create
 	var foot := UI.hbox(10)
 	_need = UI.label("", 13, 700, UI.MUTED)
 	_need.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -142,7 +139,7 @@ func _on_text() -> void:
 	_update()
 
 
-## Enter makes the card (Shift+Enter is a new line), as on the web.
+## Enter makes the card (Shift+Enter is a new line).
 func _on_key(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and (e.keycode == KEY_ENTER or e.keycode == KEY_KP_ENTER) and not e.shift_pressed:
 		_box.accept_event()
@@ -165,8 +162,8 @@ func _update() -> void:
 	_blurb.text = ("It gets shuffled into this game's deck straight away, so anyone might draw it. It stays in the room for the next game too." if in_game else "It goes into the deck for the next game in this room.") \
 		+ " You earn Card Points when your card wins a round (1-3), when you win a game (2-5), when someone favourites your card (+1), when the card you favourited wins (+1), and for every hour you play (+10)."
 	var prompt := _kind == "prompt"
-	# .mini-card (.prompt: red with paper text)
-	var sb := UI.pad(UI.box(Color("#e8472b") if prompt else Color("#fbf8f1"), 10, 2, UI.INK), 12, 12)
+	# red with paper text for prompts
+	var sb := UI.pad(UI.box(Color("#e8472b") if prompt else Color("#fbf8f1"), 10, 2, UI.EDGE), 12, 12)
 	sb.shadow_color = Color(0, 0, 0, 0.18)
 	sb.shadow_size = 9
 	sb.shadow_offset = Vector2(0, 8)

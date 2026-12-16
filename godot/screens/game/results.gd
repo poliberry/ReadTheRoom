@@ -1,6 +1,5 @@
 extends Control
-## The web's <Results> (src/screens/Game.tsx): the game-over sheet. Who won, the final standings,
-## the rematch vote (or the host's "Play again"), and the best rounds of the game.
+## The game-over sheet: who won, the final standings, the rematch vote (or the host's "Play again"), and the best rounds.
 
 signal leave
 signal write  ## the "Write a card" button
@@ -10,7 +9,6 @@ const PauseMenu := preload("res://screens/game/pause_menu.gd")
 var _panel: PanelContainer
 var _scroll: ScrollContainer
 var _actions: HBoxContainer
-var _cp_count: Label
 var _view: Dictionary
 var _me := ""
 var _actions_key := ""
@@ -37,10 +35,7 @@ func _init(v: Dictionary, me_id: String, watching := false) -> void:
 	var rounds := int(v.get("round", 0))
 
 	_panel = PanelContainer.new()
-	var sb := UI.box(UI.CARD, 20, 2, UI.INK, 6)
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 30
-	sb.shadow_offset = Vector2(0, 18)
+	var sb := UI.shadow(UI.paper_box(20), 30, 18, 0.4)
 	_panel.add_theme_stylebox_override("panel", sb)
 	add_child(_panel)
 	var outer := UI.vbox(0)
@@ -52,7 +47,7 @@ func _init(v: Dictionary, me_id: String, watching := false) -> void:
 	hsb.corner_radius_top_left = 18
 	hsb.corner_radius_top_right = 18
 	hsb.border_width_bottom = 2
-	hsb.border_color = UI.INK
+	hsb.border_color = UI.BRASS_LO if i_won else UI.BRASS
 	UI.pad(hsb, 30, 0)
 	hsb.content_margin_top = 26
 	hsb.content_margin_bottom = 22
@@ -151,7 +146,7 @@ static func arena_next_text(v: Dictionary) -> String:
 	return ("Next game in %ds" % left) if left > 0 else "Dealing the next game…"
 
 
-## Centred, as wide as the web's .modal.wide, and no taller than 88% of the window (the body scrolls).
+## Centred, a wide modal no taller than 88% of the window (the body scrolls).
 func _layout() -> void:
 	var vp := get_viewport_rect().size
 	var w := minf(760.0, vp.x * 0.94)
@@ -165,6 +160,7 @@ func _layout() -> void:
 		_panel.custom_minimum_size.x = w
 		_panel.reset_size()
 		_panel.size.x = w
+	_panel.size.y = 0  # shrink back to the content: the header settles a frame after the first layout
 	_panel.pivot_offset = _panel.size / 2
 	_panel.position = ((vp - _panel.size) / 2).round() + Vector2(0, _rise)
 
@@ -175,13 +171,10 @@ func update_view(v: Dictionary) -> void:
 	_fill_actions(v)
 
 
-# ---------------------------------------------------------------- pieces
-
-
 func _standing(p: Dictionary, i: int, target: float) -> Control:
 	var first := i == 0
 	var row := PanelContainer.new()
-	var sb := UI.box(Color("#fff3da") if first else Color(0, 0, 0, 0), 12, 2, UI.INK if first else Color(UI.INK, 0.1), 4 if first else 0)
+	var sb := UI.box(Color("#fff3da") if first else Color(0, 0, 0, 0), 12, 2, UI.BRASS_LO if first else Color(UI.EDGE, 0.14), 4 if first else 0)
 	UI.pad(sb, 14, 10)  # padding 8px 12px inside the 2px border
 	if first:
 		sb.content_margin_bottom = 14
@@ -206,7 +199,7 @@ func _standing(p: Dictionary, i: int, target: float) -> Control:
 	var bar := Panel.new()
 	bar.custom_minimum_size = Vector2(140, 10)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.add_theme_stylebox_override("panel", UI.box(UI.PAPER, 999, 2, UI.INK))
+	bar.add_theme_stylebox_override("panel", UI.box(UI.PAPER, 999, 2, UI.EDGE))
 	bar.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	var fill := Panel.new()
 	fill.add_theme_stylebox_override("panel", UI.box(UI.ACCENT, 0))
@@ -264,7 +257,6 @@ func _fill_actions(v: Dictionary) -> void:
 	menu.set_meta("sfx", "back")
 	menu.pressed.connect(func(): leave.emit())
 	_actions.add_child(menu)
-	# the web's <CardPointsButton>
 	var cp := CardPointsButton.new()
 	cp.pressed.connect(func(): write.emit())
 	cp.custom_minimum_size.y = menu.get_combined_minimum_size().y  # level with Main menu beside it
@@ -274,7 +266,7 @@ func _fill_actions(v: Dictionary) -> void:
 	if voting:
 		var count := UI.label("%d/%d want a rematch" % [votes.size(), people.size()], 13, 750, UI.MUTED)
 		count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		# a flex item on the web: it wraps before the buttons get squeezed
+		# wraps before the buttons get squeezed
 		count.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		count.custom_minimum_size.x = 72
 		var names := votes.map(func(id):
@@ -328,7 +320,7 @@ func _best(history: Array) -> Array:
 
 func _highlight(h: Dictionary) -> Control:
 	var tile := PanelContainer.new()
-	tile.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.CARD, 14, 2, Color(UI.INK, 0.14)), 12, 10))
+	tile.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.CARD, 14, 2, Color(UI.EDGE, 0.2)), 12, 10))
 	var row := UI.hbox(12)
 	var text := UI.vbox(3)
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -344,7 +336,7 @@ func _highlight(h: Dictionary) -> Control:
 		meta += " · %d audience vote%s" % [int(h.crowd), "" if int(h.crowd) == 1 else "s"]
 	text.add_child(UI.label(meta, 12, 700, UI.MUTED))
 	row.add_child(text)
-	# the web's <ShareButton>: this round as an image
+	# this round as an image
 	var share_slot := HBoxContainer.new()
 	share_slot.name = "ShareSlot"
 	share_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER

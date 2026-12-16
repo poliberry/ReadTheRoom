@@ -48,9 +48,7 @@ function LyingCard({ c }: { c: Scatter }) {
 
 const FPS = 30;
 
-/** Slow camera drift. The scene renders on demand at 30fps, and stops while the window is
- *  hidden, a menu panel covers it, or motion is reduced. The shadows never change, so the
- *  shadow map is drawn once. */
+/** Slow camera drift, rendered on demand at 30fps; stops while hidden, covered or with reduced motion. */
 function Drift({ active }: { active: boolean }) {
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
@@ -85,7 +83,6 @@ function Drift({ active }: { active: boolean }) {
   return null;
 }
 
-/** A messy card table seen from above, used behind the menus. */
 export function MenuBackdrop({ active = true }: { active?: boolean }) {
   const quality = useSettings((s) => s.quality);
   const dpr = useDpr();

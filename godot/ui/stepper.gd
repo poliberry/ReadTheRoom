@@ -1,6 +1,6 @@
 class_name Stepper
 extends PanelContainer
-## − value + (the web's .stepper).
+## − value +
 
 signal changed(value: int)
 
@@ -22,7 +22,7 @@ func _init(start: int, min_value: int, max_value: int, step_by := 1, fmt := Call
 	format = fmt
 	size_flags_horizontal = Control.SIZE_SHRINK_END
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	add_theme_stylebox_override("panel", UI.box(UI.CARD, 10, 2, UI.INK))
+	add_theme_stylebox_override("panel", UI.box(UI.CARD, 10, 2, UI.BRASS_LO))
 	var row := UI.hbox(0)
 	add_child(row)
 	_minus = _btn("minus", -1)
@@ -30,9 +30,9 @@ func _init(start: int, min_value: int, max_value: int, step_by := 1, fmt := Call
 	var mid := PanelContainer.new()
 	var line := StyleBoxFlat.new()
 	line.bg_color = Color(0, 0, 0, 0)
-	line.border_color = UI.INK
-	line.border_width_left = 2
-	line.border_width_right = 2
+	line.border_color = Color(UI.BRASS_LO, 0.7)
+	line.border_width_left = 1
+	line.border_width_right = 1
 	mid.add_theme_stylebox_override("panel", line)
 	_label = UI.label("", 15, 850, UI.INK)
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

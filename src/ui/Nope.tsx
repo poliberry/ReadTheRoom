@@ -11,7 +11,6 @@ export function isSixSeven(text: string) {
   return t === "67" || t === "sixseven" || t === "sixtyseven";
 }
 
-/** Returns true (and says NO.) when the card shouldn't be made. */
 export function nope(text: string) {
   if (!isSixSeven(text)) return false;
   useNope.setState((s) => ({ n: s.n + 1 }));

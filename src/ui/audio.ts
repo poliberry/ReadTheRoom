@@ -1,9 +1,5 @@
-// One AudioContext shared by sound effects and music.
-//
-// Browsers only let audio start after a user gesture, and WebKit (the webview on macOS
-// and Linux) is stricter than Chromium: a context can start suspended, and it can be
-// suspended again later (window loses focus, audio device changes, "interrupted" state).
-// So rather than unlocking once, try to resume on every gesture until it's running.
+// One AudioContext shared by sound effects and music. WebKit can start it suspended or suspend it
+// again later, so we try to resume on every gesture until it is running.
 
 let ctx: AudioContext | null = null;
 
@@ -20,9 +16,8 @@ export function audioContext(): AudioContext | null {
   return ctx;
 }
 
-// iOS: Web Audio follows the ring/silent switch unless the page's audio session says it's
-// playing media. Safari 16.4+ exposes that directly; older versions only switch once an
-// <audio> element has played, so play a tiny silent clip on the first touch.
+// iOS: Web Audio follows the silent switch unless the audio session says media is playing;
+// older Safari only switches once an <audio> element has played, so play a tiny silent clip.
 const nav = navigator as Navigator & { audioSession?: { type: string } };
 if (nav.audioSession) {
   try {

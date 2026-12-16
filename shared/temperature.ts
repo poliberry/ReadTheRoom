@@ -1,12 +1,5 @@
-// Room Temperature: the second online mode. You don't score for being funny, you score for knowing
-// how your friends will react.
-//
-// A round: the spotlight player builds a line (Pitch), everyone sees it and privately predicts the
-// room's reaction (Predict), everyone taps their real reaction (React), and the split is shown with
-// points (Read). The spotlight rotates like the judge in classic (it lives in `czarId`).
-//
-// The engine hands off to this module by mode: startGame, tick, removePlayer and toPublicView call in
-// here for Room Temperature rooms, and the moves below are the mode's own.
+// Room Temperature, the second online mode: players score by predicting how the room will react.
+// Rounds run Pitch, Predict, React, Read; the spotlight (`czarId`) rotates like the judge in classic.
 
 import {
   TEMP_REACTIONS,
@@ -23,7 +16,6 @@ import { GameError, MIN_PLAYERS, PROMPT_CHOICES, getPlayer, kit, shuffle } from 
 
 type S = GameState;
 
-/** Phase lengths, in seconds. */
 export const TEMP_SECONDS = { pitch: 30, predict: 15, react: 8, read: 6 } as const;
 /** Taps that arrive this soon after the React timer still count (they were in flight). */
 export const REACT_GRACE_MS = 300;
@@ -40,24 +32,18 @@ function fresh(): TempState {
   return { line: null, predictions: {}, reactions: {}, crowd: {}, botAt: {} };
 }
 
-/** Everyone playing this round (not those who joined mid-round). */
 function active(s: S): Player[] {
   return s.players.filter((p) => !p.waiting);
 }
 
-// ---------------------------------------------------------------- rounds
-
-/** Deal the first round of a new game (decks are already built and shuffled). */
 export function tempStartGame(s: S, now: number) {
   const first = Math.floor(Math.random() * s.players.length);
   startRound(s, now, first);
 }
 
-/** The next player takes the spotlight and picks a line from three prompts and their hand. */
 function startRound(s: S, now: number, spotIndex?: number) {
   const prompts = s.promptDeck.length;
   if (prompts === 0) return kit.endGame(s, kit.leader(s), now);
-  // last round's line goes to the discard pile
   if (s.temp?.line) s.responseDiscard.push(...s.temp.line.cards);
   s.temp = fresh();
   s.round += 1;
@@ -75,7 +61,6 @@ function startRound(s: S, now: number, spotIndex?: number) {
   s.lastEvent = { type: "roundStart", round: s.round, czarId: s.czarId };
 }
 
-/** The spotlight's line: one of the three prompts, and as many answer cards from their hand as it asks for. */
 export function pitch(s: S, byId: string, promptIndex: number, cardIds: string[], now = Date.now(), auto = false) {
   if (s.phase !== "pitch" || !s.temp) throw new GameError("It's not time to pitch.");
   if (byId !== s.czarId) throw new GameError("Only the player in the spotlight pitches.");
@@ -109,7 +94,6 @@ function beginPredict(s: S, now: number) {
   s.lastEvent = { type: "promptChosen", round: s.round };
 }
 
-/** Lock in (or change) your prediction of how the room will react. Secret until the Read. */
 export function predict(s: S, byId: string, reaction: TempReaction, now = Date.now(), auto = false) {
   if (s.phase !== "predict" || !s.temp) throw new GameError("It's not time to predict.");
   if (!isReaction(reaction)) throw new GameError("That's not a reaction.");
@@ -119,7 +103,6 @@ export function predict(s: S, byId: string, reaction: TempReaction, now = Date.n
   s.temp.predictions[byId] = reaction;
   delete s.temp.botAt[byId];
   if (!auto) kit.playedAt(s, byId, now);
-  // everyone who's here has locked in: on to the React
   if (active(s).every((x) => s.temp!.predictions[x.id] || !x.connected)) beginReact(s, now);
   kit.bump(s);
 }
@@ -129,11 +112,9 @@ function beginReact(s: S, now: number) {
   s.phase = "react";
   s.deadline = now + TEMP_SECONDS.react * 1000;
   t.botAt = {};
-  // bots tap a little after the line lands, like people do
   for (const p of active(s)) if (p.isBot) t.botAt[p.id] = now + kit.between([900, 5500]);
 }
 
-/** Tap your real reaction (changeable until the timer ends). Audience taps go to the crowd and never score. */
 export function tempReact(s: S, byId: string, reaction: TempReaction, now = Date.now(), auto = false) {
   const t = s.temp;
   if (!t || s.phase !== "react") throw new GameError("It's not time to react.");
@@ -147,7 +128,6 @@ export function tempReact(s: S, byId: string, reaction: TempReaction, now = Date
   kit.bump(s);
 }
 
-/** The audience taps along: their split shows at the Read as "the crowd". */
 export function crowdReact(s: S, audienceId: string, reaction: TempReaction) {
   if (!s.temp || s.phase !== "react") throw new GameError("It's not time to react.");
   if (!isReaction(reaction)) throw new GameError("That's not a reaction.");
@@ -156,13 +136,7 @@ export function crowdReact(s: S, audienceId: string, reaction: TempReaction) {
   kit.bump(s);
 }
 
-// ---------------------------------------------------------------- scoring
-
-/**
- * Score the round. Each player is scored against everyone else's reactions, never their own:
- * round(3 × the share of the rest of the room that reacted as they predicted). The spotlight's
- * points count double. No tap counts as Silence. Pure, so it can be tested on its own.
- */
+/** Each player is scored against everyone else, never themselves: round(3 x share of the rest who reacted as predicted); the spotlight doubles. No tap counts as Silence. */
 export function scoreRound(
   players: string[],
   spotlightId: string | null,
@@ -202,7 +176,6 @@ function beginRead(s: S, now: number) {
     const p = getPlayer(s, r.id);
     if (!p) continue;
     p.score += r.points;
-    // a clean read of the whole room pays a Card Point
     if (r.clean) kit.award(s, p, 1, "read");
   }
   s.phase = "read";
@@ -212,8 +185,7 @@ function beginRead(s: S, now: number) {
   if (top && top.points > 0) s.roundWinnerId = top.id;
 }
 
-/** After the Read: a game winner if one player alone has reached the target, otherwise the next round
- *  (a tie at the top keeps playing: sudden death). */
+/** A game winner if one player alone has reached the target, else the next round (a tie at the top plays on). */
 function afterRead(s: S, now: number) {
   const target = s.settings.pointsToWin;
   const best = Math.max(...s.players.map((p) => p.score));
@@ -223,10 +195,7 @@ function afterRead(s: S, now: number) {
   startRound(s, now);
 }
 
-// ---------------------------------------------------------------- bots
-
-/** How a bot reacts: mostly laughs, sometimes the others, with a lean from its name so each bot has a
- *  personality that holds through the game. */
+/** Mostly laughs, with a lean from the bot name so each bot keeps a personality. */
 function botReaction(botId: string): TempReaction {
   let h = 0;
   for (const ch of botId) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -239,13 +208,11 @@ function botReaction(botId: string): TempReaction {
   return "laugh";
 }
 
-/** A bot's prediction: most rooms laugh, so mostly that, with enough noise that bots aren't all alike. */
 function botPrediction(): TempReaction {
   if (Math.random() < 0.35) return TEMP_REACTIONS[Math.floor(Math.random() * TEMP_REACTIONS.length)];
   return Math.random() < 0.7 ? "laugh" : "groan";
 }
 
-/** A bot in the spotlight: a random prompt, and random cards for it. */
 function botPitch(s: S, now: number) {
   const id = s.czarId!;
   const choices = s.promptChoices ?? [];
@@ -257,16 +224,12 @@ function botPitch(s: S, now: number) {
   pitch(s, id, i, cards, now, true);
 }
 
-// ---------------------------------------------------------------- clock
-
-/** Bot moves and phase changes. The engine's tick calls this for Room Temperature rooms. */
 export function tempTick(s: S, now: number) {
   const t = s.temp;
   if (!t) return;
   if (s.phase === "pitch") {
     const spot = s.czarId ? getPlayer(s, s.czarId) : undefined;
     const botDue = spot?.isBot && t.botAt[spot.id] && now >= t.botAt[spot.id];
-    // the clock ran out (or a bot's turn came): pitch for them
     if (botDue || (s.deadline && now >= s.deadline)) {
       if (s.czarId && getPlayer(s, s.czarId)) botPitch(s, now);
       else startRound(s, now);
@@ -275,7 +238,6 @@ export function tempTick(s: S, now: number) {
   } else if (s.phase === "predict") {
     for (const [id, at] of Object.entries(t.botAt)) if (now >= at && s.phase === "predict") predict(s, id, botPrediction(), now, true);
     if (s.phase === "predict" && s.deadline && now >= s.deadline) {
-      // no prediction, no points: on to the React
       beginReact(s, now);
       kit.bump(s);
     }
@@ -294,7 +256,6 @@ export function tempTick(s: S, now: number) {
   }
 }
 
-/** Earliest time the clock can move a Room Temperature round on. */
 export function tempTimers(s: S): number[] {
   const t = s.temp;
   if (!t) return [];
@@ -302,8 +263,6 @@ export function tempTimers(s: S): number[] {
   if (s.deadline) times.push(s.phase === "react" ? s.deadline + REACT_GRACE_MS : s.deadline);
   return times;
 }
-
-// ---------------------------------------------------------------- players leaving
 
 /** Someone left mid-game (the engine has already taken them out of the seats). */
 export function tempPlayerLeft(s: S, id: string, wasSpotlight: boolean, seat: number, now: number) {
@@ -314,7 +273,6 @@ export function tempPlayerLeft(s: S, id: string, wasSpotlight: boolean, seat: nu
   delete t.botAt[id];
   if (s.players.length < MIN_PLAYERS) return kit.backToLobby(s);
   if (wasSpotlight && s.phase === "pitch") {
-    // their prompts go back, and the next player takes the spotlight
     s.promptDeck.push(...(s.promptChoices ?? []));
     s.promptChoices = [];
     s.czarId = null;
@@ -323,9 +281,6 @@ export function tempPlayerLeft(s: S, id: string, wasSpotlight: boolean, seat: nu
   if (s.phase === "predict" && active(s).every((x) => t.predictions[x.id] || !x.connected)) beginReact(s, now);
 }
 
-// ---------------------------------------------------------------- views
-
-/** What everyone may see of the round: who's done, not what, until the Read. */
 export function tempView(s: S): TempView | undefined {
   if (!isTemperature(s)) return undefined;
   const t = s.temp;
@@ -342,7 +297,6 @@ export function tempView(s: S): TempView | undefined {
   };
 }
 
-/** A player's own prediction and tap this round, for their snapshot only. */
 export function tempMine(s: S, playerId: string): TempMine | undefined {
   if (!isTemperature(s) || !s.temp) return undefined;
   const mine: TempMine = { predicted: s.temp.predictions[playerId] ?? null, reacted: s.temp.reactions[playerId] ?? null };

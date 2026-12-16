@@ -1,9 +1,7 @@
 class_name Look
 extends RefCounted
-## Card and table appearance (the web's src/three/look.ts): card colour themes, card fonts, card
-## layouts and table themes, read from Prefs. Anything drawn in the current look connects to
-##   Look.bus().changed  (card / table look changed)   and   Look.bus().ui_font_changed
-## and redraws itself.
+## Card and table appearance: card colour themes, fonts, layouts and table themes, read from Prefs.
+## Anything drawn in the current look connects to Look.bus().changed and ui_font_changed and redraws.
 
 signal changed  ## cardTheme, cardFont, cardStyle or tableTheme changed
 signal ui_font_changed  ## uiFont changed
@@ -53,7 +51,6 @@ const CARD_THEMES := {
 		"backPrompt": Color("#1f6fb2"), "backResponse": Color("#0e2a3d"), "backInk": Color("#eef6fb"), "backAccent": Color("#5fd3c6"),
 		"grain": 0.03, "glow": Color("#5fd3c6"),
 	},
-	# white panels, square corners, Roboto Mono, near-black ink and a deep teal accent
 	"skyline": {
 		"name": "Skyline",
 		"prompt": {"bg": Color("#007595"), "fg": Color("#ffffff"), "edge": Color("#005a72"), "footer": Color("#ffffffbf")},
@@ -96,10 +93,9 @@ const SYSTEM_FONT := "system:"
 const CARD_KEYS := ["cardTheme", "cardFont", "cardStyle", "tableTheme"]
 
 static var _bus: Look
-static var _files := {}  # font id -> Font (bundled file or SystemFont)
+static var _files := {}
 
 
-## The object to connect to for look changes (created on first use).
 static func bus() -> Look:
 	if _bus == null:
 		_bus = Look.new()
@@ -134,13 +130,11 @@ static func card_style() -> String:
 	return id if CARD_STYLES.has(id) else "classic"
 
 
-## The current card theme's corner radius (Skyline is square-cornered).
 static func corner() -> float:
 	return float(card_theme().get("corner", 0.075))
 
 
-## The font for a setting value (the web's fontFor): {name, file, weight, scale, system}.
-## Unknown ids fall back to Archivo.
+## The font for a setting value: {name, file, weight, scale, system}. Unknown ids fall back to Archivo.
 static func font_for(id: String) -> Dictionary:
 	var sys := system_font_name(id)
 	if sys != "":

@@ -1,6 +1,5 @@
-// Fonts installed on this computer: the desktop app asks its Rust side; browsers that support
-// Local Font Access (Chrome, Edge) ask the browser, which shows a permission prompt once.
-// Anywhere else this returns null and the picker lets people type a font name instead.
+// Installed fonts: from the Rust side in the desktop app, or Local Font Access in Chrome/Edge.
+// Elsewhere this returns null and the picker lets people type a name.
 
 let cache: Promise<string[] | null> | null = null;
 

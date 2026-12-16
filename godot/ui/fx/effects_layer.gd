@@ -1,11 +1,8 @@
 class_name EffectsLayer
 extends Control
-## The web's <EffectsLayer> (src/ui/Effects.tsx): table effects bought with Card Points. New
-## effects in the view play their sound and visual, with a "who did it" banner under the phase
-## heading. Soundboard clips play their MP3 and credit their maker.
-##   layer.update_effects(view.get("effects", []), view.players)
+## Table effects bought with Card Points. New effects in the view play their sound and visual, with a "who did it" banner under the phase heading.
+## Soundboard clips play their MP3 and credit their maker.
 
-## The web's EFFECTS (shared/types.ts).
 const EFFECTS := {
 	"airhorn": {"kind": "sound", "name": "Air horn", "icon": "📯"},
 	"drumroll": {"kind": "sound", "name": "Drum roll", "icon": "🥁"},
@@ -27,7 +24,7 @@ const FIREWORK := [Color("#ffd166"), Color("#ef476f"), Color("#06d6a0"), Color("
 
 var _seen := -1
 var _banners: VBoxContainer
-var _parts: Array = []  ## particles of the visuals playing now
+var _parts: Array = []
 var _t := 0.0
 
 
@@ -83,9 +80,6 @@ func _play(e: Dictionary, players: Array) -> void:
 		_build(str(e.effect), 0.35 if calm else 1.0)
 
 
-# ---------------------------------------------------------------- banners
-
-
 func _banner(icon: String, who: String, what: String, credit := "") -> void:
 	var b := PanelContainer.new()
 	var st := UI.box(UI.PAPER, 999)
@@ -118,7 +112,7 @@ func _banner(icon: String, who: String, what: String, credit := "") -> void:
 	_banners.add_child(b)
 	while _banners.get_child_count() > 4:
 		_banners.get_child(0).free()
-	# fx-banner: drop in, hold, lift away
+	# drop in, hold, lift away
 	b.modulate.a = 0
 	b.pivot_offset = Vector2(120, 18)
 	b.scale = Vector2(0.9, 0.9)
@@ -131,15 +125,9 @@ func _banner(icon: String, who: String, what: String, credit := "") -> void:
 	tw.chain().tween_callback(b.queue_free)
 
 
-# ---------------------------------------------------------------- soundboard clips
-
-
 func _play_clip(url: String) -> void:
 	# shared with the soundboard: a cache, Ogg/WAV as well as MP3, at most three at once
 	SoundPacks.play_clip(url, CLIP_MAX_S)
-
-
-# ---------------------------------------------------------------- visuals
 
 
 func _build(effect: String, density: float) -> void:

@@ -1,7 +1,5 @@
 extends "res://screens/overlays/overlay_modal.gd"
-## The web's ReportModal (src/ui/TableExtras.tsx): ask why, then send a report.
-##   Nav.show_modal(ReportModal.new("Hall of fame card", func(reason) -> String: ...))
-## The callable sends it and returns "" or an error message.
+## Ask why, then send a report. The callable sends it and returns "" or an error message.
 
 const Kit := preload("res://screens/overlays/kit.gd")
 const REASONS := ["Hateful or harassing", "Sexual content in a non-18+ game", "Personal information", "Spam", "Something else"]
@@ -61,11 +59,11 @@ func _init(what: String, send: Callable) -> void:
 	_style()
 
 
-## .tile.sel for the chosen reason, .tile.flat for the rest.
+## A selected tile for the chosen reason, flat for the rest.
 func _style() -> void:
 	for r in _options:
 		var b: Button = _options[r]
-		var sb := UI.box(Color("#fff3da"), 14, 2, UI.INK, 4) if r == _reason else UI.box(UI.CARD, 14, 2, Color(UI.INK, 0.14))
+		var sb := UI.box(Color("#fff3da"), 14, 2, UI.BRASS_LO, 4) if r == _reason else UI.box(UI.CARD, 14, 2, Color(UI.INK, 0.14))
 		for st in ["normal", "hover", "pressed", "hover_pressed"]:
 			b.add_theme_stylebox_override(st, sb)
 		b.add_theme_stylebox_override("focus", UI._focus_ring())

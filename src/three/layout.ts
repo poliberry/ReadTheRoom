@@ -6,11 +6,9 @@ import { CARD_H, CARD_W } from "./cardTextures";
 export const CAMERA_FOV = 40;
 const TAN = Math.tan(((CAMERA_FOV / 2) * Math.PI) / 180);
 
-// world positions of the decks on the table
 export const PROMPT_DECK: V3 = [-3.3, 0.05, -0.6];
 export const RESPONSE_DECK: V3 = [3.3, 0.05, -0.6];
 const PILE_CENTER: V3 = [0.9, 0.03, -0.2];
-/** where the table's camera sits */
 export const CAM_POS: V3 = [0, 7.4, 7.6];
 /** the others sit out on the rail, clear of the cards in play */
 const SEAT_R = 5.85;
@@ -45,7 +43,6 @@ const worldFlat = (pos: V3, yaw = 0, faceUp = false, scale = 1): CardPose => ({
   scale,
 });
 
-/** The other players, in seat order: clockwise round the table from your left. */
 export function seatOrder(players: { id: string }[], meId: string): string[] {
   const ids = players.map((p) => p.id);
   const at = ids.indexOf(meId);
@@ -53,10 +50,7 @@ export function seatOrder(players: { id: string }[], meId: string): string[] {
   return ids.slice(at + 1).concat(ids.slice(0, at));
 }
 
-/**
- * Where seat i of k sits on the table (y = felt), at distance r from the middle. You sit at the
- * near edge (your hand); the others spread over the far side, left to right.
- */
+/** Seat i of k on the table (y = felt) at distance r: you at the near edge, the others across the far side. */
 export function seatPoint(i: number, k: number, r = SEAT_R): V3 {
   const span = Math.min(110, Math.max(0, 36 * (k - 1))); // wider, and the side seats drop down among the cards
   const deg = 90 + span / 2 - (k > 1 ? (span * i) / (k - 1) : 0);
@@ -104,23 +98,22 @@ function held(seat: V3, i: number, n: number): CardPose {
   return { space: "world", pos, rot: [_e.x, _e.y, _e.z], faceUp: true, scale: s };
 }
 
-/** The name of the pack a card came from (shown small on the card's face). */
 const packOf = (view: PublicView, packId: string | undefined) => (packId ? view.packNames?.[packId] : undefined);
 
 export function computeLayout(inp: LayoutInput): CardSpec[] {
   const { view, hand, meId, mySubmitted, selected, judgePick, aspect, hovered, submitOrder = [] } = inp;
   const specs: CardSpec[] = [];
-  const isCzar = view.czarId === meId;
+  // a Mutiny's judge plays like everyone else
+  const isCzar = view.czarId === meId && view.chaos?.event !== "mutiny";
   const pick = view.prompt?.pick ?? 1;
   const round = view.round;
-  const phase = view.phase;
+  // a vote window keeps the piles out on the table as they were for the judge
+  const phase = view.phase === "vote" ? "judging" : view.phase;
   const iSubmitted = !!view.players.find((p) => p.id === meId)?.submitted;
 
-  // camera-space helpers
   const hhAt = (d: number) => d * TAN;
   const hwAt = (d: number) => d * TAN * aspect;
 
-  // ---- the others' hands: a fan of card backs at each seat ----
   const handSize = view.settings.handSize ?? 10;
   const seatIds = seatOrder(view.players, meId);
   const heldCount: Record<string, number> = {};
@@ -138,7 +131,6 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
     }
   }
 
-  // ---- prompt choices (the judge picks this round's prompt) ----
   if (phase === "choosing" && view.promptChoices.length) {
     const d = 7;
     const hw = hwAt(d);
@@ -169,7 +161,6 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
     });
   }
 
-  // ---- prompt card ----
   if (view.prompt && phase !== "gameOver") {
     const d = 7;
     const hh = hhAt(d);
@@ -194,9 +185,7 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
     });
   }
 
-  // ---- submissions ----
   if (phase === "submitting") {
-    // face-down pile on the table
     let slot = 0;
     const pileSlot = (j: number, s: number): CardPose => {
       const r = hash(`${round}-${s}`);
@@ -249,10 +238,8 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
     const right = hw - 0.25;
     const top = hh * (1 - 2 * SEAT_BAND); // below the seats
     const bottom = -hh + 0.6; // clear of the big button in the corner
-    // multi-card answers sit side by side (a small gap between cards), not stacked
     const STEP = 1.05;
     const groupW = (s: number) => CARD_W * s * (1 + (pick - 1) * STEP);
-    // choose rows/scale to fit
     let best = { rows: 1, perRow: n, scale: 0.5 };
     for (let rows = 1; rows <= 3; rows++) {
       const perRow = Math.ceil(n / rows);
@@ -307,7 +294,6 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
     });
   }
 
-  // ---- hand ----
   if (phase !== "gameOver" && phase !== "lobby") {
     const d = 5;
     const hh = hhAt(d);
@@ -336,7 +322,7 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
           space: "camera",
           pos: [t * spacing + push, baseY - t * t * 0.012 + (sel ? 0.36 : 0), -d + i * 0.004 + (sel ? 0.1 : 0)],
           rot: [0, 0, -t * 0.035],
-          faceUp: true,
+          faceUp: !c.id.startsWith("blind:"), // Blackout: played blind
           scale,
         },
         spawn: worldFlat(RESPONSE_DECK, 0, false),

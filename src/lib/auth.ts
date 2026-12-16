@@ -23,7 +23,6 @@ interface AuthState {
   playAsGuest(name: string): void;
   refreshMe(): Promise<void>;
   updateProfile(patch: { name?: string; avatar?: number }): Promise<void>;
-  /** Set (data: URL) or clear (null) the profile picture. */
   setPhoto(data: string | null): Promise<void>;
 }
 
@@ -139,7 +138,6 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 }));
 
-/** Restore a saved session on startup. */
 export async function bootstrapAuth() {
   if (!session) {
     useAuth.setState({ status: "signedOut" });
@@ -168,7 +166,6 @@ export function displayCardPoints(): number {
   return s.status === "signedIn" ? (s.me?.cardPoints ?? 0) : (s.guest.cardPoints ?? 0);
 }
 
-/** Apply Card Points won or spent in an offline game to this account (or this device for guests). */
 export async function adjustCardPoints(delta: number) {
   if (!delta) return;
   const s = useAuth.getState();
@@ -189,7 +186,6 @@ export function displayAvatar() {
   return s.me?.avatar ?? s.guest.avatar ?? 0;
 }
 
-/** Toast achievements unlocked since this device last saw the profile (silent the first time). */
 function announceAchievements(me: Me) {
   if (!me.stats) return;
   const key = `rtr.achievements.${me.id}`;

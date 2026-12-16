@@ -1,15 +1,8 @@
-// Sound pack files live in Neon Object Storage (S3-compatible), in a public-read bucket, so
-// players stream them straight from storage. Uploads go there directly too, with short-lived
-// signed links this server hands out; the server never handles the audio itself.
+// Sound pack files live in a public-read Neon Object Storage bucket (S3-compatible). Uploads go there
+// directly with short-lived signed links; the server never handles the audio.
 //
-// The storage credential (storage:read + storage:write) comes from the environment, or else from
-// the database (private.settings), set from the Neon console's SQL editor without a redeploy:
-//   INSERT INTO private.settings (name, value) VALUES
-//     ('STORAGE_ACCESS_KEY_ID', 'nak_live_...'), ('STORAGE_SECRET_ACCESS_KEY', 'nsk_live_...')
-//   ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
-//
-// Requests are signed with AWS Signature Version 4 (query-string form), written out here rather
-// than pulling in the AWS SDK.
+// Credentials come from the environment, or from private.settings.
+// Requests are signed with AWS Signature V4 (query-string form), written out here to avoid the AWS SDK.
 import { createHash, createHmac } from "node:crypto";
 import { pool } from "./db";
 
@@ -43,7 +36,6 @@ export async function storageKeys(): Promise<StorageKeys | null> {
 
 export const uploadsEnabled = async () => !!(await storageKeys());
 
-/** Where anyone can stream an object from (the bucket is public-read). */
 export const publicUrl = (key: string) => `${ENDPOINT}/${BUCKET}/${encodePath(key)}`;
 
 // RFC 3986 encoding as SigV4 wants it: only A-Z a-z 0-9 - . _ ~ stay as they are
@@ -52,10 +44,7 @@ const encodePath = (key: string) => key.split("/").map(enc).join("/");
 const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
 const hmac = (k: Buffer | string, s: string) => createHmac("sha256", k).update(s, "utf8").digest();
 
-/**
- * A presigned URL for one request on one object. `headers` (lower-case names) must then be sent
- * exactly as given: they are part of the signature (a PUT binds its content type this way).
- */
+/** A presigned URL for one request; `headers` (lower-case) must be sent exactly as given, as they are signed. */
 export function presign(
   keys: StorageKeys,
   method: "GET" | "PUT" | "HEAD" | "DELETE",

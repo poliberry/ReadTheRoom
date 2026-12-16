@@ -1,9 +1,6 @@
 @import "@fontsource-variable/archivo/wdth.css";
 
-/* ============================================================
-   Read The Room — design tokens
-   Printed-cardboard look: ink, card stock, one loud accent.
-   ============================================================ */
+/* design tokens */
 :root {
   --ink: #16130f;
   --ink-2: #26211b;
@@ -75,7 +72,6 @@ body.reduce-motion *::after {
   transition-duration: 0.01ms !important;
 }
 
-/* ---------- type ---------- */
 .display {
   font-family: "Archivo Variable", "Archivo", system-ui, sans-serif;
   font-stretch: 72%;
@@ -120,7 +116,6 @@ body.reduce-motion *::after {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- layout ---------- */
 .screen {
   position: absolute;
   inset: 0;
@@ -184,7 +179,6 @@ body.reduce-motion *::after {
   z-index: 2;
 }
 
-/* ---------- surfaces ---------- */
 .paper {
   background: var(--card);
   color: var(--ink);
@@ -209,7 +203,6 @@ body.reduce-motion *::after {
   margin: 4px 0;
 }
 
-/* ---------- buttons ---------- */
 .btn {
   --bg: var(--card);
   --fg: var(--ink);
@@ -284,7 +277,6 @@ body.reduce-motion *::after {
   border-radius: 10px;
   box-shadow: 0 3px 0 var(--ink);
 }
-/* an icon on its own, in a square the height of a small button (side by side, they match) */
 .btn.sm.square {
   width: 34px;
   height: 34px;
@@ -305,7 +297,6 @@ body.reduce-motion *::after {
   margin-top: 2px;
 }
 
-/* round icon button that sits on the felt */
 .icon-btn {
   width: 44px;
   height: 44px;
@@ -351,7 +342,6 @@ body.reduce-motion *::after {
   padding: 0;
 }
 
-/* ---------- form controls ---------- */
 input,
 textarea,
 select {
@@ -400,7 +390,6 @@ textarea {
   font-size: 14px;
 }
 
-/* segmented control */
 .seg {
   display: inline-flex;
   padding: 4px;
@@ -440,7 +429,6 @@ textarea {
   flex: 1;
 }
 
-/* switch */
 .switch {
   position: relative;
   width: 48px;
@@ -473,7 +461,6 @@ textarea {
   background: var(--card);
 }
 
-/* stepper */
 .stepper {
   display: inline-flex;
   align-items: center;
@@ -510,7 +497,6 @@ textarea {
   line-height: 34px;
 }
 
-/* range slider */
 input[type="range"] {
   -webkit-appearance: none;
   appearance: none;
@@ -532,7 +518,6 @@ input[type="range"]::-webkit-slider-thumb {
   cursor: pointer;
 }
 
-/* checkbox square */
 .check {
   width: 22px;
   height: 22px;
@@ -549,7 +534,6 @@ input[type="range"]::-webkit-slider-thumb {
   background: var(--ink);
 }
 
-/* ---------- tags & avatars ---------- */
 .tag {
   display: inline-flex;
   align-items: center;
@@ -637,7 +621,6 @@ input[type="range"]::-webkit-slider-thumb {
   height: 62%;
 }
 
-/* ---------- cards / list tiles ---------- */
 .tile {
   background: var(--card);
   color: var(--ink);
@@ -687,7 +670,6 @@ input[type="range"]::-webkit-slider-thumb {
   color: var(--ink);
 }
 
-/* ---------- modal ---------- */
 .modal-bg {
   position: fixed;
   inset: 0;
@@ -723,7 +705,6 @@ input[type="range"]::-webkit-slider-thumb {
   margin-bottom: 18px;
 }
 
-/* ---------- toast ---------- */
 .toast {
   position: fixed;
   left: 50%;
@@ -754,7 +735,6 @@ input[type="range"]::-webkit-slider-thumb {
   background: var(--accent);
 }
 
-/* ---------- spinner ---------- */
 .spinner {
   width: 36px;
   height: 36px;
@@ -775,7 +755,6 @@ input[type="range"]::-webkit-slider-thumb {
   animation-delay: 0.45s;
 }
 
-/* ---------- keyframes ---------- */
 @keyframes fade {
   from {
     opacity: 0;
@@ -898,9 +877,6 @@ input[type="range"]::-webkit-slider-thumb {
   background-clip: content-box;
 }
 
-/* ============================================================
-   Main menu
-   ============================================================ */
 .menu {
   position: relative;
   z-index: 1;
@@ -997,9 +973,6 @@ input[type="range"]::-webkit-slider-thumb {
   font-weight: 600;
 }
 
-/* ============================================================
-   In-game HUD
-   ============================================================ */
 .hud {
   position: absolute;
   inset: 0;
@@ -1287,7 +1260,6 @@ input[type="range"]::-webkit-slider-thumb {
   text-underline-offset: 4px;
 }
 
-/* results */
 .standings {
   display: flex;
   flex-direction: column;
@@ -1344,9 +1316,6 @@ input[type="range"]::-webkit-slider-thumb {
   opacity: 0.7;
 }
 
-/* ============================================================
-   Sub pages (packs, rooms, editor)
-   ============================================================ */
 .page-title .eyebrow {
   color: var(--muted-2);
 }
@@ -1416,7 +1385,6 @@ input[type="range"]::-webkit-slider-thumb {
   display: flex;
 }
 
-/* pack tile with a little stacked-deck illustration */
 .pack {
   display: grid;
   grid-template-columns: 92px 1fr;
@@ -1506,7 +1474,6 @@ input[type="range"]::-webkit-slider-thumb {
   color: var(--card);
 }
 
-/* editor card rows */
 .card-row {
   display: flex;
   align-items: center;
@@ -1566,7 +1533,6 @@ input[type="range"]::-webkit-slider-thumb {
   margin-left: 0;
 }
 
-/* ---------- update card ---------- */
 .update-card {
   position: fixed;
   left: 50%;
@@ -1722,7 +1688,6 @@ input[type="range"]::-webkit-slider-thumb {
   border: 2px solid var(--card);
 }
 
-/* who played what (reveal) */
 .pile-tags {
   position: absolute;
   inset: 0;
@@ -1772,7 +1737,6 @@ input[type="range"]::-webkit-slider-thumb {
   }
 }
 
-/* reactions and favourites on played cards */
 .pile-tag-wrap.no-tag {
   transform: translate(-50%, 10px); /* just reactions: keep them clear of the cards */
 }
@@ -1874,7 +1838,6 @@ input[type="range"]::-webkit-slider-thumb {
   background: rgba(243, 237, 226, 0.2);
 }
 
-/* custom cards */
 .cp-btn .cp-count {
   min-width: 22px;
   height: 22px;
@@ -1925,7 +1888,6 @@ input[type="range"]::-webkit-slider-thumb {
   opacity: 0.6;
 }
 
-/* settings > look */
 .look-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -2082,7 +2044,6 @@ body.reduce-motion .nope span {
   animation: none !important;
 }
 
-/* ---------- small screens (phones, narrow browser windows) ---------- */
 .rotate-hint {
   display: none;
 }
@@ -2304,9 +2265,6 @@ body.reduce-motion .nope span {
   }
 }
 
-/* ============================================================
-   v0.5.0: chat, emotes, extras, highlights, audience
-   ============================================================ */
 .icon-btn.sm {
   width: 28px;
   height: 28px;
@@ -2598,7 +2556,6 @@ body.reduce-motion .nope span {
   }
 }
 
-/* audience (phones first) */
 .watch {
   background: radial-gradient(circle at 50% 0%, #22344a, #0e141c 70%);
   overflow-y: auto;
@@ -2743,7 +2700,6 @@ body.reduce-motion .nope span {
   padding: 12px 14px;
 }
 
-/* achievements */
 .achievements {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2794,7 +2750,6 @@ body.reduce-motion .nope span {
   }
 }
 
-/* ---------- table effects (Card Points) ---------- */
 .fx-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -2950,7 +2905,6 @@ body.reduce-motion .nope span {
   100% { opacity: 0; transform: translateY(34px) scale(1, 1.12); }
 }
 
-/* ---------- room music: a small bar you can drag around (size set in RoomMusic.tsx) */
 .room-player {
   position: fixed;
   z-index: 45; /* under modals */
@@ -2985,7 +2939,6 @@ body.reduce-motion .nope span {
   text-overflow: ellipsis;
 }
 
-/* ---------- soundboard */
 .sb-pop {
   width: min(360px, calc(100vw - 100px));
 }
@@ -3056,7 +3009,6 @@ body.reduce-motion .nope span {
   opacity: 0.7;
 }
 
-/* ---------- a new chat message, peeking out beside the chat button */
 .chat-peek {
   position: absolute;
   left: 56px;
@@ -3124,7 +3076,6 @@ body.reduce-motion .nope span {
   animation: none;
 }
 
-/* ---------- a font installed on this computer */
 .font-picker {
   display: flex;
   flex-direction: column;
@@ -3170,7 +3121,6 @@ body.reduce-motion .nope span {
   max-width: 100%;
 }
 
-/* sound packs */
 .btn.danger {
   --bg: var(--accent-2);
   --fg: var(--card);
@@ -3242,9 +3192,6 @@ body.reduce-motion .nope span {
   background: rgba(22, 19, 15, 0.09);
 }
 
-/* ============================================================
-   v0.8.5: seats round the table, the action bar along the top
-   ============================================================ */
 /* the action bar sits in the top-left row, after the room code; pop-outs open below */
 .hud-top-left .side-dock {
   position: static;
@@ -3263,7 +3210,6 @@ body.reduce-motion .nope span {
   translate: 0 0;
   max-height: calc(100vh - 90px);
 }
-/* the plates sit at each player's seat (placed by the table), yours by your hand */
 .plates {
   inset: 0;
   top: 0;
@@ -3356,8 +3302,6 @@ body.reduce-motion .nope span {
   }
 }
 
-/* ---------------------------------------------------------------- controllers and button prompts */
-/* (src/lib/pad.ts, src/ui/Glyph.tsx: glyphs in public/glyphs, drawn by assets/glyphs/make_glyphs.py) */
 .glyph {
   display: inline-block;
   vertical-align: middle;
@@ -3374,7 +3318,6 @@ body.reduce-motion .nope span {
 .action-dock .hint .glyph {
   margin-right: 3px;
 }
-/* the buttons that do something now, over the big button */
 .pad-hints {
   display: flex;
   gap: 14px;
@@ -3407,9 +3350,6 @@ body.pad-input :focus {
   display: flex;
   justify-content: center;
 }
-/* ============================================================
-   Home: a bento grid with one tile per way to play
-   ============================================================ */
 .wordmark.inline {
   white-space: nowrap;
 }
@@ -3685,8 +3625,6 @@ body:has(.home) .backdrop-layer .backdrop {
   }
 }
 
-/* ---------------------------------------------------------------- Room Temperature at the table */
-/* (src/screens/Temperature.tsx) the reaction pad and the Read sit at the bottom, centred */
 .temp-stage {
   position: absolute;
   left: 50%;
@@ -3831,7 +3769,6 @@ body:has(.home) .backdrop-layer .backdrop {
   border-radius: 8px;
 }
 
-/* the Read */
 .read-panel {
   width: min(560px, calc(100vw - 32px));
   background: var(--card);
@@ -4044,4 +3981,381 @@ body:has(.home) .backdrop-layer .backdrop {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+/* Chaos */
+.chaos-strip {
+  position: absolute;
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 3;
+}
+.chaos-chip {
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(14, 19, 26, 0.88);
+  border: 2px solid #b8322a;
+  color: var(--paper);
+  animation: rise 0.3s var(--ease);
+}
+.chaos-chip.match {
+  border-color: var(--mustard);
+}
+.chaos-chip.pot {
+  border-color: var(--teal);
+}
+.chaos-chip.ev-suddenDeath {
+  background: #5a0f0f;
+}
+.chaos-banner {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 20;
+  animation: fade-out 0.4s ease 2.6s forwards;
+}
+.chaos-banner .card-flip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 28px 20px;
+  max-width: min(440px, 80vw);
+  text-align: center;
+  background: #9e1f1a;
+  color: var(--card);
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  animation: chaos-flip 0.6s var(--spring);
+}
+.chaos-banner.ev-blackout .card-flip {
+  background: #111;
+}
+.chaos-banner .ico {
+  font-size: 40px;
+  line-height: 1;
+}
+.chaos-banner .nm {
+  font-stretch: 75%;
+  font-weight: 900;
+  font-size: 30px;
+  text-transform: uppercase;
+  line-height: 1;
+}
+.chaos-banner .tx {
+  font-weight: 700;
+  font-size: 14px;
+  opacity: 0.9;
+}
+@keyframes chaos-flip {
+  from {
+    transform: perspective(600px) rotateY(90deg) scale(0.7);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+.fuse {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background: rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  z-index: 4;
+}
+.fuse .burn {
+  position: relative;
+  height: 100%;
+  background: linear-gradient(90deg, #e9b23a, #e8472b);
+  transition: width 0.2s linear;
+}
+.fuse .spark {
+  position: absolute;
+  right: -10px;
+  top: -6px;
+  font-size: 16px;
+  animation: pop 0.3s ease infinite alternate;
+}
+.perk-btn {
+  position: absolute;
+  left: 18px;
+  bottom: calc(var(--hand-line, 0px) + 70px);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  font-weight: 900;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--mustard);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: var(--lift);
+  cursor: pointer;
+  z-index: 5;
+}
+.perk-btn.pulse {
+  animation: pop 0.6s var(--ease) infinite alternate;
+}
+.perk-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.perk-help {
+  margin: 0;
+  font-weight: 600;
+}
+.perk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.perk-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  text-align: left;
+  color: var(--ink);
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+}
+.perk-row.pick {
+  cursor: pointer;
+  box-shadow: var(--lift);
+  font: inherit;
+}
+.perk-row.pick:hover {
+  background: #fff6dd;
+}
+.perk-row .ico {
+  font-size: 24px;
+}
+.perk-row .txt {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.perk-row small {
+  font-weight: 600;
+  color: var(--muted);
+}
+.perk-targets,
+.peek-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.peek-card {
+  padding: 10px 12px;
+  border: 2px dashed var(--ink);
+  border-radius: 12px;
+}
+.peek-text {
+  font-weight: 800;
+}
+.perk-buy {
+  align-self: flex-start;
+}
+.vote-panel {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(560px, 92vw);
+  max-height: 60vh;
+  overflow: auto;
+  padding: 12px 14px;
+  color: var(--ink);
+  background: var(--card);
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  z-index: 6;
+  animation: rise 0.3s var(--ease);
+}
+.vote-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 18px;
+}
+.vote-clock {
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.vote-sub,
+.vote-foot {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 2px 0 8px;
+}
+.vote-foot {
+  margin: 8px 0 0;
+}
+.vote-options {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.vote-opt {
+  flex: 1 1 140px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: var(--lift);
+  cursor: pointer;
+}
+.vote-opt.standing {
+  border-style: dashed;
+}
+.vote-opt.on {
+  background: var(--mustard);
+}
+.vote-opt:disabled {
+  cursor: default;
+  opacity: 0.75;
+  box-shadow: none;
+}
+.vote-opt .lb {
+  font-weight: 900;
+  font-size: 13px;
+}
+.vote-opt .ans {
+  font-weight: 600;
+  font-size: 12.5px;
+  line-height: 1.25;
+}
+.pile-stamps {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  justify-content: center;
+  pointer-events: none;
+}
+.stamp {
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 2px solid var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  white-space: nowrap;
+  transform: rotate(-3deg);
+}
+.stamp.chip {
+  background: linear-gradient(#f7d57a, #e9b23a);
+  border-radius: 999px;
+  transform: none;
+}
+.stamp.stolen,
+.stamp.bribe {
+  color: #b8322a;
+  border-color: #b8322a;
+  text-transform: uppercase;
+}
+.stamp.burnt {
+  background: #2a1a12;
+  color: #ffb36b;
+}
+.stamp.pts.up {
+  background: var(--ok);
+  color: #fff;
+}
+.stamp.pts.down {
+  background: var(--accent);
+  color: #fff;
+}
+.plate-chaos {
+  position: absolute;
+  bottom: -9px;
+  right: -4px;
+  display: flex;
+  gap: 2px;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--mustard);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+}
+@media (max-height: 520px) {
+  .chaos-strip {
+    top: 46px;
+  }
+  .chaos-chip {
+    font-size: 10.5px;
+    padding: 2px 8px;
+  }
+  .chaos-banner .card-flip {
+    padding: 10px 18px 12px;
+  }
+  .chaos-banner .ico {
+    font-size: 28px;
+  }
+  .chaos-banner .nm {
+    font-size: 22px;
+  }
+  .perk-btn {
+    bottom: calc(var(--hand-line, 0px) + 62px);
+    padding: 5px 9px;
+    font-size: 13px;
+  }
+  .vote-panel {
+    bottom: 8px;
+    padding: 8px 10px;
+    max-height: 70vh;
+  }
+  .vote-head {
+    font-size: 15px;
+  }
+  .vote-sub {
+    display: none;
+  }
+  .vote-opt {
+    flex-basis: 110px;
+    padding: 5px 8px;
+  }
+}
+.watch-event {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #9e1f1a;
+  color: var(--card);
+  font-weight: 600;
+  font-size: 14px;
+}
+.watch-answer.big-vote {
+  min-height: 64px;
 }

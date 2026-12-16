@@ -1,6 +1,5 @@
 extends Modal
-## The web's <ReportModal> (src/ui/TableExtras.tsx), for the flag on a player-written card: ask
-## why, then send the report.
+## For the flag on a player-written card: ask why, then send the report.
 
 const REASONS := ["Hateful or harassing", "Sexual content in a non-18+ game", "Personal information", "Spam", "Something else"]
 
@@ -46,7 +45,7 @@ func _fill() -> void:
 		var b := Button.new()
 		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		b.set_meta("sfx", "tab")
-		var sb := UI.pad(UI.box(Color("#fff3da") if on else UI.CARD, 14, 2, UI.INK if on else Color(UI.INK, 0.14), 4 if on else 0), 12, 9)
+		var sb := UI.pad(UI.box(Color("#fff3da") if on else UI.CARD, 14, 2, UI.BRASS_LO if on else Color(UI.EDGE, 0.2), 4 if on else 0), 12, 9)
 		for s in ["normal", "hover", "pressed", "focus"]:
 			b.add_theme_stylebox_override(s, sb)
 		var row := UI.hbox(10)
@@ -54,7 +53,7 @@ func _fill() -> void:
 		var dot := Panel.new()
 		dot.custom_minimum_size = Vector2(16, 16)
 		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		dot.add_theme_stylebox_override("panel", UI.box(UI.INK if on else UI.CARD, 8, 2 if not on else 5, UI.INK if not on else UI.CARD) if on else UI.box(UI.CARD, 8, 2, UI.INK))
+		dot.add_theme_stylebox_override("panel", UI.box(UI.INK if on else UI.CARD, 8, 2 if not on else 5, UI.INK if not on else UI.CARD) if on else UI.box(UI.CARD, 8, 2, UI.EDGE))
 		row.add_child(dot)
 		row.add_child(UI.label(r, 15, 750, UI.INK))
 		b.add_child(row)

@@ -4,7 +4,6 @@ use std::sync::OnceLock;
 
 static FAMILIES: OnceLock<Vec<String>> = OnceLock::new();
 
-/// Font family names, sorted, without duplicates (each family once, whatever its styles).
 fn families() -> &'static Vec<String> {
     FAMILIES.get_or_init(|| {
         let mut db = fontdb::Database::new();

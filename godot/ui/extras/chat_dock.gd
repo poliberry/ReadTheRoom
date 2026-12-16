@@ -1,10 +1,7 @@
 class_name ChatDock
 extends DockPop
-## The web's <ChatDock> (src/ui/TableExtras.tsx): a round chat button with an unread count that
-## opens the room chat. The newest message from someone else peeks out beside the button for a
-## few seconds. Follows Room by itself.
-##   ChatDock.new()          # "hud": in the game's top bar; the panel opens below
-##   ChatDock.new("lobby")   # fixed to the screen's bottom-right corner; the panel opens above
+## A round chat button with an unread count that opens the room chat. The newest message from someone else peeks out beside it for a few seconds.
+## ChatDock.new() is for the game's top bar (panel opens below); ChatDock.new("lobby") is fixed to the bottom-right corner (panel opens above).
 
 const PEEK_SECONDS := 5.0
 
@@ -20,12 +17,12 @@ var read_only := false  ## watching: read the table's chat, no box to type in
 
 func _init(where := "hud") -> void:
 	super("chat", "Chat", where)
-	close_outside = false  # the web's chat stays open until closed
+	close_outside = false  # the chat stays open until closed
 
 
 func _ready() -> void:
 	if placement == "lobby":
-		# .chat-dock.lobby: position fixed, right 22px, bottom 22px
+		# fixed to the bottom-right corner, 22px in
 		set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 		offset_left = -22 - custom_minimum_size.x
 		offset_top = -22 - custom_minimum_size.y
@@ -80,11 +77,8 @@ func _opened(now_open: bool) -> void:
 	_refresh()
 
 
-# ---------------------------------------------------------------- the panel
-
-
 func _build_pop() -> Control:
-	# .chat-panel.paper: 340px wide, padding 12 12 10
+	# 340px wide, padding 12 12 10
 	var panel := DockPop.paper_panel(12, minf(340, get_viewport_rect().size.x - 100))
 	(panel.get_theme_stylebox("panel") as StyleBox).content_margin_bottom = 10
 	var col := UI.vbox(0)
@@ -106,7 +100,7 @@ func _build_pop() -> Control:
 	col.add_child(UI.margin(head, 0, 0, 0, 8))
 	_log = ChatLog.new()
 	col.add_child(_log)
-	# .chat-input: the text box and a small dark send button
+	# the text box and a small dark send button
 	var row := UI.hbox(6)
 	_field = DockPop.small_input("Say something…", 200)
 	_field.text_submitted.connect(func(_t): _say())
@@ -150,17 +144,14 @@ func _say() -> void:
 	await Room.chat(t)
 
 
-# ---------------------------------------------------------------- the peek
-
-
-## .chat-peek: the newest message beside the button, for 5 seconds. Click it to open the chat.
+## The newest message beside the button, for 5 seconds. Click it to open the chat.
 func _show_peek(m: Dictionary) -> void:
 	_hide_peek()
 	var b := Button.new()
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.tooltip_text = "Open chat"
 	b.focus_mode = Control.FOCUS_NONE
-	var sb := UI.pad(UI.box(UI.CARD, 14, 2, UI.INK), 12, 7)
+	var sb := UI.pad(UI.box(UI.CARD, 14, 2, UI.BRASS_LO), 12, 7)
 	sb.content_margin_bottom = 8
 	if placement == "lobby":
 		sb.corner_radius_bottom_right = 4
@@ -193,7 +184,7 @@ func _show_peek(m: Dictionary) -> void:
 	what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	what.max_lines_visible = 3
 	what.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	# max-width: min(280px, 100vw - 100px), else as wide as the text
+	# at most min(280px, window width - 100px) wide, else as wide as the text
 	var font: Font = what.get_theme_font("font")
 	var natural := font.get_string_size(what.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 	var natural_name := UI.font(850).get_string_size(name.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + (40 if m.get("bot", false) else 0)

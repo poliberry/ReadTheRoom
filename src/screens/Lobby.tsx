@@ -23,7 +23,6 @@ export function usePackChoices() {
     for (const p of [...BUNDLED, ...pub, ...mine]) if (!all.has(p.id)) all.set(p.id, p);
     return [...all.values()];
   };
-  // start from the last-known lists so the pack picker is complete immediately
   const [packs, setPacks] = useState<PackSummary[]>(() => merge(cachedPacks("public") ?? [], signedIn ? cachedPacks("mine") ?? [] : []));
   useEffect(() => {
     let alive = true;
@@ -57,7 +56,6 @@ export function Lobby() {
   const set = (patch: Partial<GameSettings>) => act((c) => c.updateSettings(patch));
   const myId = useAuth((a) => a.me?.id);
   const shared = new Map(view.sharedPacks.map((p) => [p.id, p]));
-  // Everything that can be in this room: official, public, your own, and packs other players shared.
   const all = new Map<string, PackSummary>(packs.map((p) => [p.id, p]));
   for (const sp of view.sharedPacks)
     if (!all.has(sp.id))
@@ -67,7 +65,6 @@ export function Lobby() {
   const togglePack = (p: PackSummary) => {
     const on = s.packIds.includes(p.id);
     const sp = shared.get(p.id);
-    // your own pack: share it with the room (or take it back)
     if (mine(p) && online && (!on || sp?.sharedBy === meId)) {
       if (on) return act((c) => c.unsharePack(p.id));
       return act((c) => c.sharePack(p));
@@ -81,7 +78,6 @@ export function Lobby() {
   const responses = chosen.reduce((n, p) => n + p.responseCount, 0);
   const prompts = chosen.reduce((n, p) => n + p.promptCount, 0);
   const q = packFilter.toLowerCase();
-  // the room's packs first, then yours, then the rest
   const rank = (p: PackSummary) => (s.packIds.includes(p.id) ? 0 : mine(p) ? 1 : 2);
   const shown = list.filter((p) => !q || p.name.toLowerCase().includes(q) || s.packIds.includes(p.id)).sort((a, b) => rank(a) - rank(b));
   const temp = s.mode === "temperature";
@@ -158,7 +154,6 @@ export function Lobby() {
       </div>
 
       <div className="layer lobby-grid" style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "1.15fr 1fr", gap: 22, padding: "6px 28px 28px" }}>
-        {/* ---------- players */}
         <div className="paper col" style={{ padding: 24, gap: 16, minHeight: 0, animation: "deal-in 0.45s var(--spring)" }}>
           <div className="row">
             <div className="grow">
@@ -235,8 +230,6 @@ export function Lobby() {
           )}
         </div>
 
-        {/* ---------- rules + packs */}
-        {/* the whole column scrolls, so the pack list is never squeezed into a small box */}
         <div className="col scroll lobby-side" style={{ gap: 22, minHeight: 0, margin: "-4px -8px -8px", padding: "4px 8px 8px" }}>
           <div className="paper lobby-rules" style={{ padding: "20px 24px 14px", flex: "none", animation: "deal-in 0.5s var(--spring) 0.05s backwards" }}>
             <div className="row" style={{ marginBottom: 4 }}>
@@ -290,6 +283,18 @@ export function Lobby() {
             <hr className="divider" />
             <SettingRow label="Time to judge">
               <Stepper value={s.judgeSeconds} min={0} max={180} step={15} format={secs} onChange={(v) => set({ judgeSeconds: v })} disabled={!isHost} />
+            </SettingRow>
+            <hr className="divider" />
+            <SettingRow label="Chaos" hint="Perks to draft and table events. Some: an event every few rounds. Lots: more events, and more ways to earn perks">
+              <Seg
+                value={s.chaos ?? "off"}
+                onChange={(v) => isHost && set({ chaos: v as GameSettings["chaos"] })} // "off" clears it (undefined wouldn't survive JSON)
+                options={[
+                  { value: "off", label: "Off" },
+                  { value: "some", label: "Some" },
+                  { value: "lots", label: "Lots" },
+                ]}
+              />
             </SettingRow>
               </>
             )}

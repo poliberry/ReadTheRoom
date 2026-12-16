@@ -1,10 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import pg from "pg";
 
-/**
- * Per-request timing: total handler time plus how many database queries ran and how long they took.
- * Reported in a Server-Timing header so the client (and devtools) can tell server time from network time.
- */
+/** Per-request timing (handler time, query count and time) reported in a Server-Timing header. */
 type Stats = { queries: number; dbMs: number };
 const store = new AsyncLocalStorage<Stats>();
 

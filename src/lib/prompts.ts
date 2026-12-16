@@ -1,7 +1,4 @@
-/**
- * Button prompts, without the browser: the actions and their glyphs, which kind of pad a name
- * means, and which prompts to show (used by src/lib/pad.ts; kept apart so the tests can load it).
- */
+// Button prompts without the browser, so the tests can load them (used by pad.ts).
 
 export type PadAction = "left" | "right" | "up" | "down" | "select" | "confirm" | "back" | "favourite" | "react" | "chat" | "hud" | "pause";
 export type PromptStyle = "keyboard" | "xbox" | "playstation";

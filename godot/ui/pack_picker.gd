@@ -1,19 +1,10 @@
 class_name PackPicker
 extends PanelContainer
-## The lobby's Packs panel (the Packs paper in the web's <Lobby>, with usePackChoices and
-## togglePack): which packs the room plays with, the room's custom cards, and a search.
-##
-## The host ticks packs on and off (Room.set_settings({"packIds": [...]})). Anyone can tap one of
-## their own packs to bring it into the room, private ones too ("share"), and take it back
-## ("unshare"). Everyone else sees the room's packs ticked.
-##
-##   var picker := PackPicker.new()
-##   picker.write_card.connect(_open_write_card)   # the "Write a card" button
-##   column.add_child(picker)
-##
+## The lobby's Packs panel: which packs the room plays with, the room's custom cards, and a search.
+## The host ticks packs on and off. Anyone can tap one of their own packs to bring it into the room ("share", private ones too) and take it back ("unshare").
 ## It follows Room.updated by itself; refresh() redraws it on demand.
 
-signal write_card  ## "Write a card" was pressed
+signal write_card
 
 const PackUI := preload("res://ui/pack_ui.gd")
 
@@ -27,9 +18,10 @@ var _sig := ""
 
 
 func _init() -> void:
-	var st := UI.pad(UI.box(UI.CARD, 20, 2, UI.INK, 6), 24, 20)
+	var st := UI.pad(UI.paper_box(20), 24, 20)
 	st.content_margin_bottom = 26
 	add_theme_stylebox_override("panel", st)
+	UI.grain(self, 6)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var col := UI.vbox(12)
 	add_child(col)
@@ -47,7 +39,6 @@ func _init() -> void:
 	head.add_child(_totals)
 	col.add_child(head)
 
-	# custom cards written in this room, and the Write a card button
 	var custom := PanelContainer.new()
 	var cs := UI.box(UI.CARD, 14, 2, Color(UI.INK, 0.14))
 	cs.content_margin_left = 12
@@ -197,7 +188,7 @@ func _row(p: Dictionary, on: bool, sp: Dictionary) -> Control:
 	return _tile(row, on, clickable, _toggle.bind(p))
 
 
-## .tile.flat (or .tile.sel when ticked); clickable ones lift on hover.
+## A flat tile, or a selected one when ticked; clickable ones lift on hover.
 func _tile(content: Control, on: bool, clickable: bool, action: Callable) -> Control:
 	var wrap := MarginContainer.new()
 	wrap.add_theme_constant_override("margin_top", 2)
@@ -228,17 +219,17 @@ func _tile(content: Control, on: bool, clickable: bool, action: Callable) -> Con
 
 
 func _box(sel: bool, lifted: bool) -> StyleBoxFlat:
-	var s := UI.box(PackUI.SEL_BG if sel else UI.CARD, 14, 2, UI.INK if lifted else Color(UI.INK, 0.14))
+	var s := UI.box(PackUI.SEL_BG if sel else UI.CARD, 14, 2, UI.BRASS_LO if lifted else Color(UI.EDGE, 0.2))
 	UI.pad(s, 14, 12)
 	if lifted:
 		# the lift as a hard shadow under the box, so hovering doesn't move the rows below
-		s.shadow_color = UI.INK
+		s.shadow_color = UI.BRASS_LO
 		s.shadow_size = 1
 		s.shadow_offset = Vector2(0, 3.5)
 	return s
 
 
-## The web's togglePack: share or take back your own pack; the host switches the rest.
+## Share or take back your own pack; the host switches the rest.
 func _toggle(p: Dictionary) -> void:
 	var ids := _pack_ids()
 	var on := ids.has(p.id)

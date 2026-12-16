@@ -88,10 +88,8 @@ export const useSettings = create<SettingsStore>((set, get) => ({
   },
 }));
 
-/** Side effects for settings that touch the OS window / document. */
 const LOOK_KEYS = ["cardTheme", "cardFont", "cardStyle", "tableTheme"] as const;
 
-/** Apply the card/table look and the interface font. */
 export async function applyLook(s: Settings = useSettings.getState()) {
   const ui = fontFor(s.uiFont);
   if (ui.load) await ui.load().catch(() => {});

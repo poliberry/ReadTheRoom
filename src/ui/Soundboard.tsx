@@ -1,6 +1,4 @@
-// The soundboard: search Freesound.org for a short clip, or pick one from a soundboard pack people
-// uploaded, try it yourself for free, then play it to the whole table for Card Points. The server
-// looks every clip up itself.
+// Soundboard: search Freesound.org or pick a pack clip, preview it free, play it to the table for Card Points.
 import { useEffect, useRef, useState } from "react";
 import { SOUNDBOARD_COST, SOUND_LIMITS, type BoardSound, type SoundPack, type SoundPackSummary } from "../../shared/types";
 import { act, useGame } from "../game/store";
@@ -14,7 +12,6 @@ import { useMyCardPoints } from "./WriteCard";
 
 const IDEAS = ["bruh", "fart", "laugh", "scream", "boing", "wow", "fail", "applause"];
 
-/** Whether the server has a Freesound key, and sound packs (asked once). */
 const soundboardOn = () =>
   (enabled ??= api.config().then(
     (c) => ({ search: !!c.soundboard, packs: !!c.uploads }),
@@ -22,7 +19,6 @@ const soundboardOn = () =>
   ));
 let enabled: Promise<{ search: boolean; packs: boolean }> | null = null;
 
-/** Sound effects volume, for clips played through <audio>. */
 export const clipVolume = () => {
   const s = useSettings.getState();
   return s.muted ? 0 : Math.max(0, Math.min(1, s.volume * s.sfxVolume));
@@ -74,7 +70,6 @@ export function SoundboardButton() {
   useEffect(() => () => stopPreview(), []);
 
   const me = view?.players.find((p) => p.id === meId && !p.isBot);
-  // the packs, once you look at them: official first, then yours, then everyone else's
   useEffect(() => {
     if (!open || tab !== "packs" || packs) return;
     let alive = true;

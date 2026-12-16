@@ -1,7 +1,6 @@
 import { dismissUpdate, download, installAndRestart, useUpdates } from "../lib/updater";
 import { Icon } from "./icons";
 
-/** Bottom-left card for an available / downloading / ready update. */
 export function UpdateNotice() {
   const u = useUpdates();
   const show = !u.dismissed && (u.status === "available" || u.status === "downloading" || u.status === "ready" || u.status === "installing");

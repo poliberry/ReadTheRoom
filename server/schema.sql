@@ -105,7 +105,6 @@ CREATE TABLE IF NOT EXISTS private.settings (
 );
 REVOKE ALL ON private.settings FROM PUBLIC;
 
--- v0.5.0 ---------------------------------------------------------------------------------
 -- Profile stats (achievements are worked out from these).
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS favs_received int NOT NULL DEFAULT 0;
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS favs_given int NOT NULL DEFAULT 0;

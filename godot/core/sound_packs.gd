@@ -1,43 +1,26 @@
 class_name SoundPacks
-## Sound packs: music packs (a private room's music) and soundboard packs (clips anyone at the table
-## plays for Card Points). The web's sound pack calls in src/lib/api.ts, src/lib/soundUpload.ts
-## (uploads), src/ui/webClip.ts (download, decode, cache, play) and src/ui/usePreview.ts (listen to
-## one sound yourself). Static, like Packs.
-##
-##   var r := await SoundPacks.list("public", "board")       # Api.Result, r.data an Array
-##   SoundPacks.toggle_preview("f:12", url, "SFX", 10.0)    # listen (again to stop)
-##   SoundPacks.play_clip(url)                               # a soundboard clip played to the table
-##
-## Files are MP3s (the server only takes MP3, the one format every player can play). Older uploads
-## may be Ogg or WAV, which play here too; M4A, AAC, Opus and WebM don't.
+## Sound packs: music packs (a private room's music) and soundboard packs (clips played for Card Points).
+## Files are MP3s (the only format the server takes); older Ogg or WAV uploads play too, M4A/AAC/Opus/WebM don't.
 
-## Kind names as the web shows them.
 const KIND_NAME := {"music": "Music", "board": "Soundboard"}
-## SOUND_LIMITS in shared/types.ts.
 const LIMITS := {
 	"music": {"fileBytes": 15 * 1024 * 1024, "files": 25},
 	"board": {"fileBytes": 1024 * 1024, "files": 40, "seconds": 10},
 }
-## Card Points to play a clip to the table (SOUNDBOARD_COST).
 const SOUNDBOARD_COST := 2
 const CLIP_SECONDS := 10.0
-## Biggest file we'll try to convert (soundUpload.ts INPUT_BYTES).
 const INPUT_BYTES := {"music": 250 * 1024 * 1024, "board": 30 * 1024 * 1024}
-## Short clips are kept decoded (a few); music tracks aren't.
+## Short clips are kept decoded; music tracks aren't.
 const KEEP := 8
-## The bus room music plays on: its own, so the built-in music (on "Music") can be faded out
-## under it. Its level follows the music volume setting.
+## Room music plays on its own bus so the built-in music (on "Music") can fade out under it.
 const ROOM_BUS := "RoomMusic"
 
-## Signals for the static parts (a static class can't have its own).
+## A static class can't have signals, so they live here.
 class Events extends RefCounted:
-	## The sound being previewed changed (its key, or null when nothing plays).
 	signal preview_changed(key: Variant)
-	## A preview couldn't load or play.
 	signal preview_failed(key: Variant)
 
 
-## One sound playing (the web's Playing). stop() ends it without `ended`.
 class Playing extends RefCounted:
 	signal ended  ## it finished by itself (or reached its cut-off)
 	var player: AudioStreamPlayer
@@ -62,17 +45,13 @@ class Playing extends RefCounted:
 
 static var events := Events.new()
 static var _config: Variant = null
-static var _clips := {}  ## url -> AudioStream (the KEEP most recent short clips)
+static var _clips := {}
 static var _preview: Playing
 static var _preview_key: Variant = null
 static var _preview_seq := 0
-static var _table_clips: Array = []  ## soundboard clips playing at the table now
+static var _table_clips: Array = []
 
 
-# ---------------------------------------------------------------- server
-
-
-## What the server offers, asked once: {search: Freesound search on, uploads: sound packs on}.
 static func config() -> Dictionary:
 	if _config is Dictionary:
 		return _config
@@ -93,8 +72,7 @@ static func list(scope: String, kind := "", q := "") -> Api.Result:
 	return r
 
 
-## The official packs, then the player's own, then everyone else's, without repeats, keeping only
-## those with something in them (the soundboard's and the room music picker's lists).
+## Official packs, then the player's own, then everyone else's, without repeats, skipping empty ones.
 static func choices(kind: String) -> Api.Result:
 	var pub: Api.Result = await list("public", kind)
 	if not pub.ok:
@@ -119,12 +97,10 @@ static func get_pack(id: String) -> Api.Result:
 	return await Api.get_json("/sound-packs/" + id.uri_encode())
 
 
-## body: {kind, name, description, isPublic}
 static func create(body: Dictionary) -> Api.Result:
 	return await Api.post("/sound-packs", body)
 
 
-## patch: {name?, description?, isPublic?}
 static func update(id: String, patch: Dictionary) -> Api.Result:
 	return await Api.request("PATCH", "/sound-packs/" + id.uri_encode(), patch)
 
@@ -141,7 +117,6 @@ static func report(id: String, reason: String) -> Api.Result:
 	return await Api.post("/sound-packs/%s/report" % id.uri_encode(), {"reason": reason})
 
 
-## The soundboard's Freesound search (the server looks it up with its own key).
 static func search(q: String) -> Api.Result:
 	var r: Api.Result = await Api.get_json("/sounds?q=" + q.uri_encode())
 	if r.ok:
@@ -149,13 +124,6 @@ static func search(q: String) -> Api.Result:
 	return r
 
 
-# ---------------------------------------------------------------- uploads
-
-
-## Uploads one audio file to a pack (soundUpload.ts uploadSound): an MP3 goes up as it is; anything
-## else is converted to MP3 first with ffmpeg when this computer has it. Measures it, asks the server
-## for a signed link, sends the file straight to storage, then tells the server it's there.
-## progress(p: float, stage: "converting" | "uploading"). r.data is the pack afterwards.
 static func upload(pack: Dictionary, path: String, progress: Callable) -> Api.Result:
 	var kind := str(pack.kind)
 	var file_name := path.get_file()
@@ -221,13 +189,11 @@ static func upload(pack: Dictionary, path: String, progress: Callable) -> Api.Re
 	return await Api.post("/sound-packs/%s/files/%d/done" % [str(pack.id).uri_encode(), int(start.data.get("fileId", 0))])
 
 
-## The extensions soundUpload.ts knows (BY_EXT).
 static func _maybe_audio(file_name: String) -> bool:
 	return file_name.get_extension().to_lower() in ["mp3", "m4a", "aac", "ogg", "oga", "opus", "webm", "wav", "flac"]
 
 
-## Converts a file to MP3 with ffmpeg on a thread (the web encodes in a worker). Empty if there's
-## no ffmpeg on this computer or it can't read the file.
+## Converts a file to MP3 with ffmpeg on a thread. Empty if there's no ffmpeg or it can't read the file.
 static func _to_mp3(path: String, kbps: int) -> PackedByteArray:
 	var out := OS.get_user_data_dir().path_join("sound-convert.mp3")
 	var args := ["-y", "-loglevel", "error", "-i", path, "-vn", "-ac", "2", "-ar", "44100", "-c:a", "libmp3lame", "-b:a", "%dk" % kbps, out]
@@ -247,9 +213,6 @@ static func _to_mp3(path: String, kbps: int) -> PackedByteArray:
 	var bytes := FileAccess.get_file_as_bytes(out)
 	DirAccess.remove_absolute(out)
 	return bytes
-
-
-# ---------------------------------------------------------------- audio
 
 
 ## An MP3 (ID3 tag or an MPEG audio frame at the start)?
@@ -276,8 +239,7 @@ static func decode(b: PackedByteArray) -> AudioStream:
 	return null
 
 
-## Downloads and decodes a sound file (webClip.ts loadBuffer). keep: remember it (short clips
-## played again and again). null when it can't be loaded or played.
+## Downloads and decodes a sound file; keep remembers short clips. null when it can't be loaded.
 static func load_stream(url: String, keep := false) -> AudioStream:
 	if _clips.has(url):
 		var hit: AudioStream = _clips[url]
@@ -330,11 +292,7 @@ static func _room_bus_volume() -> void:
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(ROOM_BUS), linear_to_db(maxf(float(Prefs.get_value("musicVolume")), 0.0001)))
 
 
-# ---------------------------------------------------------------- previews (usePreview.ts)
-
-
 ## Listen to a sound yourself, one at a time: starts it, or stops it when it is the one playing.
-## bus "SFX" for clips, "Music" for tracks.
 static func toggle_preview(key: Variant, url: String, bus := "SFX", max_seconds := 0.0) -> void:
 	if _preview_key != null and _preview_key == key:
 		stop_preview()
@@ -367,21 +325,14 @@ static func stop_preview() -> void:
 		events.preview_changed.emit(null)
 
 
-## The key of the sound being previewed, or null.
 static func previewing() -> Variant:
 	return _preview_key
 
 
-## The preview's player (for tests), or null.
 static func preview_player() -> AudioStreamPlayer:
 	return _preview.player if _preview and is_instance_valid(_preview.player) else null
 
 
-# ---------------------------------------------------------------- the table's clips (Effects.tsx)
-
-
-## Plays a soundboard clip someone played to the table: at most three at once (the oldest stop),
-## cut off at ten seconds, silent when sound effects are off.
 static func play_clip(url: String, max_seconds := CLIP_SECONDS) -> void:
 	var level: float = 0.0 if Prefs.get_value("muted") else float(Prefs.get_value("volume")) * float(Prefs.get_value("sfxVolume"))
 	if url == "" or level <= 0.0:
@@ -395,31 +346,23 @@ static func play_clip(url: String, max_seconds := CLIP_SECONDS) -> void:
 	_table_clips.append(play(s, "SFX", max_seconds))
 
 
-## The clips playing at the table now (for tests).
 static func table_clips() -> Array:
 	return _table_clips.filter(func(c: Playing): return c.is_playing())
 
 
-# ---------------------------------------------------------------- text
-
-
-## 1:05
 static func format_time(s: float) -> String:
 	return "%d:%02d" % [floori(s / 60.0), floori(fmod(s, 60.0))]
 
 
-## 18 KB, 2.4 MB
 static func format_size(b: int) -> String:
 	return "%d KB" % maxi(1, roundi(b / 1024.0)) if b < 1024 * 1024 else "%.1f MB" % (b / 1024.0 / 1024.0)
 
 
-## "3 clips", "1 track".
 static func count_text(p: Dictionary) -> String:
 	var n := int(p.get("fileCount", 0))
 	return "%d %s%s" % [n, "track" if p.get("kind") == "music" else "clip", "" if n == 1 else "s"]
 
 
-## Who made it: "Read The Room" for official packs.
 static func owner_text(p: Dictionary) -> String:
 	if p.get("isOfficial"):
 		return "Read The Room"

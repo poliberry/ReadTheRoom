@@ -270,9 +270,6 @@ func _mount_picker() -> Control:
 	return host
 
 
-# ---------------------------------------------------------------- helpers
-
-
 func _page() -> Control:
 	return get_tree().current_scene._screen
 

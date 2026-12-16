@@ -1,7 +1,6 @@
 class_name TopRight
 extends HBoxContainer
-## The top-right corner of the menus (the web's <TopRight>): how to play, mute, settings and the
-## profile card.
+## The top-right corner of the menus: how to play, mute, settings and the profile card.
 
 var _mute: Button
 var _profile: Button
@@ -23,9 +22,9 @@ func _ready() -> void:
 	add_child(gear)
 	_profile = Button.new()
 	_profile.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var st := UI.pad(UI.box(UI.SLAB, 14, 2, Color(UI.PAPER, 0.16)), 10, 8)
+	var st := UI.pad(UI.box(UI.SLAB, 14, 2, Color(UI.BRASS, 0.42)), 10, 8)
 	_profile.add_theme_stylebox_override("normal", st)
-	_profile.add_theme_stylebox_override("hover", UI.pad(UI.box(Color(UI.SLAB, 0.95), 14, 2, Color(UI.PAPER, 0.4)), 10, 8))
+	_profile.add_theme_stylebox_override("hover", UI.pad(UI.box(Color(UI.SLAB, 0.95), 14, 2, UI.BRASS), 10, 8))
 	_profile.add_theme_stylebox_override("pressed", st)
 	_profile.add_theme_stylebox_override("focus", UI._focus_ring())
 	_profile.tooltip_text = "Your profile"

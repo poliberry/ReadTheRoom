@@ -1,8 +1,6 @@
 extends Control
-## Sign in or create an account (the same accounts as the web version). Mirrors AuthScreen.tsx:
-## the wordmark and tagline on the left, the paper form (Seg tabs, fields, submit) beside it.
-## The web's Guest tab plays a local offline engine; the desktop client plays bots on the server,
-## which needs an account, so it isn't offered here.
+## Sign in or create an account (the same accounts as the web version): the wordmark and tagline on the left, the paper form beside it.
+## There's no guest tab: the desktop client plays bots on the server, which needs an account.
 
 var _mode := "signIn"
 var _title: Label
@@ -17,7 +15,7 @@ var _submit: Button
 
 
 func _ready() -> void:
-	# .menu: a two-column grid, minmax(380px, 440px) then the form, 40px apart, padding 0 64 48
+	# a two-column grid, minmax(380px, 440px) then the form, 40px apart, padding 0 64 48
 	var outer := UI.margin(UI.hbox(40), 64, 0, 64, 48)
 	outer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(outer)
@@ -43,7 +41,7 @@ func _ready() -> void:
 	var col := UI.vbox(16)
 	form.add_child(col)
 	_eyebrow = UI.eyebrow("")
-	_title = UI.heading("", 34, UI.INK)
+	_title = UI.title("", 32, UI.INK)
 	col.add_child(UI.vbox(4, [_eyebrow, _title]))
 
 	_seg = Seg.new([["signIn", "Sign in"], ["signUp", "New account"]], "signIn", false, true)
@@ -85,7 +83,7 @@ func _set_mode(mode: String) -> void:
 	_mode = mode
 	var up := mode == "signUp"
 	_eyebrow.text = "Wildmouth Account".to_upper()
-	_title.text = ("Sign up" if up else "Sign in").to_upper()
+	_title.text = "New account" if up else "Sign in"
 	_name_row.visible = up
 	_submit.text = ("Create account" if up else "Sign in").to_upper()
 	_error.visible = false
@@ -122,7 +120,7 @@ func _show_error(msg: String) -> void:
 	Sfx.play("nope")
 
 
-## The wordmark and tagline fade in one after the other (.stagger).
+## The wordmark and tagline fade in one after the other.
 func _stagger(box: Control) -> void:
 	if Prefs.get_value("reduceMotion"):
 		return

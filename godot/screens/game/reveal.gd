@@ -1,20 +1,18 @@
 extends PanelContainer
-## The web's <Reveal> (src/screens/Game.tsx): after the judge picks, a sheet of paper at the
-## bottom of the table with the winning sentence, the answers dropped into the prompt's blanks.
+## After the judge picks, a sheet of paper at the bottom of the table with the winning sentence (the banner above it names the winner), the answers dropped into the prompt's blanks.
 
-var _who: HBoxContainer
 var _line: RichTextLabel
 var _shown := ""
+
+const TAB := 30  ## how far the winner's banner hangs over the sheet's top edge
 
 
 func _ready() -> void:
 	add_theme_stylebox_override("panel", _style())
+	UI.grain(self, 6)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var col := UI.vbox(8)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_who = UI.hbox(8)
-	_who.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_child(_who)
 	_line = RichTextLabel.new()
 	_line.bbcode_enabled = true
 	_line.fit_content = true
@@ -32,19 +30,17 @@ func _ready() -> void:
 
 
 static func _style() -> StyleBox:
-	var sb := UI.box(UI.CARD, 20, 2, UI.INK, 6)
-	# padding 16px 22px 18px inside the 2px border, plus the 6px lift under it
+	var sb := UI.paper_box(20)
+	# padding 16px 22px 18px inside the 2px border; the top leaves room for the winner's banner, which sits across the sheet's edge
 	sb.content_margin_left = 24
 	sb.content_margin_right = 24
-	sb.content_margin_top = 18
-	sb.content_margin_bottom = 26
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 30
-	sb.shadow_offset = Vector2(0, 18)
+	sb.content_margin_top = TAB + 6
+	sb.content_margin_bottom = 16
+	UI.shadow(sb, 30, 18, 0.4)
 	return sb
 
 
-## The sheet's width (the web's min(720px, 64vw)); the text wraps to fit it.
+## The sheet's width; the text wraps to fit it.
 func set_width(w: float) -> void:
 	if absf(custom_minimum_size.x - w) < 0.5:
 		return
@@ -54,7 +50,7 @@ func set_width(w: float) -> void:
 
 
 ## Shows the round's winning answer, or hides when there isn't one.
-func update_view(v: Dictionary, me_id: String) -> void:
+func update_view(v: Dictionary, _me_id: String) -> void:
 	var idx = v.get("winningIndex")
 	var subs: Array = v.get("submissions", [])
 	var prompt = v.get("prompt")
@@ -64,22 +60,11 @@ func update_view(v: Dictionary, me_id: String) -> void:
 		_shown = ""
 		return
 	var cards: Array = subs[int(idx)].get("cards", []) if subs[int(idx)].get("cards") != null else []
-	var winner := {}
-	for p in v.get("players", []):
-		if p.id == v.get("roundWinnerId"):
-			winner = p
-	var key := "%s|%s|%s" % [v.get("round"), idx, winner.get("id")]
+	var key := "%s|%s|%s" % [v.get("round"), idx, v.get("roundWinnerId")]
 	visible = true
 	if key == _shown:
 		return
 	_shown = key
-	for c in _who.get_children():
-		c.queue_free()
-	if not winner.is_empty():
-		_who.add_child(UI.avatar(winner, 24))
-	var eb := UI.eyebrow("Your answer" if winner.get("id") == me_id else "%s's answer" % winner.get("name", "Winner"), UI.INK)
-	eb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_who.add_child(eb)
 	_line.text = "[center]%s[/center]" % sentence(str(prompt.text), cards.map(func(c): return str(c.text)))
 	# deal-in: rises, untilts and fades up
 	if not Prefs.get_value("reduceMotion"):

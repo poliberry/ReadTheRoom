@@ -1,9 +1,6 @@
-// A stand-in for the Neon Realtime proxy, for testing the Godot client's live connection
-// (core/live_query.gd) against the local test server. It speaks protocol v3 as the
-// @neon/realtime client expects: the seals are real (the local server issues them with
-// TEST_SECRET), the query in each is run against the local Postgres every POLL_MS, and changed
-// rows go out as keyed_results + commit. Every frame either way is checked against the official
-// protocol schema, so a client message the real proxy would refuse fails here too.
+// A stand-in for the Neon Realtime proxy, for testing the live connection (core/live_query.gd) against the local test server.
+// It speaks protocol v3: the seals are real (the local server issues them with TEST_SECRET), each seal's query runs against the local
+// Postgres every POLL_MS, and changed rows go out as keyed_results + commit. Every frame is checked against the official schema.
 //
 //   node godot/tools/mock_realtime.mjs        (listens on :8810; the server's NEON_REALTIME_URL)
 //

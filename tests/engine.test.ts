@@ -7,7 +7,6 @@ import { EFFECTS, PURCHASES, REWARDS, SOUNDBOARD_COST, type GameState, type Pack
 const PACKS = [base as PackData];
 const human = (id: string, cardPoints = 0) => ({ id, name: id.toUpperCase(), isBot: false, avatar: 0, photo: null, cardPoints });
 
-/** A started game: humans "me" and "you", plus bots, no timers. */
 function game(opts: { bots?: number; points?: number; settings?: Record<string, unknown> } = {}) {
   const s = E.createGame("me", { submitSeconds: 0, judgeSeconds: 0, smartBots: false, pointsToWin: 50, choosePrompt: false, ...opts.settings });
   E.addPlayer(s, human("me", opts.points ?? 0));
@@ -21,7 +20,6 @@ const pick = (s: GameState) => s.prompt?.pick ?? 1;
 const cardsOf = (s: GameState, id: string) => s.hands[id].slice(0, pick(s)).map((c) => c.id);
 const pointsOf = (s: GameState, id: string) => s.players.find((p) => p.id === id)!.cardPoints ?? 0;
 
-/** Every human who isn't judging plays; bots play when their timers fire. */
 function playRound(s: GameState, now: number) {
   for (const id of ["me", "you"]) {
     const p = E.getPlayer(s, id);
@@ -30,7 +28,6 @@ function playRound(s: GameState, now: number) {
   E.tick(s, now + 60_000);
 }
 
-/** Advance until `cond` holds (or give up). */
 function until(s: GameState, cond: () => boolean, start = 10_000) {
   let now = start;
   for (let i = 0; i < 400 && !cond(); i++) {

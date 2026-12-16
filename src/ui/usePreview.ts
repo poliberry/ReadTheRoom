@@ -1,5 +1,4 @@
-// Listen to a sound yourself (one at a time), at the sound effects volume or the music volume.
-// Through Web Audio, like the room's music packs (see webClip.ts).
+// Preview a sound one at a time, at the sfx or music volume, through Web Audio (see webClip.ts).
 import { useEffect, useState } from "react";
 import { playAny, type Bus, type Playing } from "./webClip";
 

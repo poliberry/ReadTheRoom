@@ -2,9 +2,8 @@
 
 ## Automated run
 
-`autotest.gd` signs in, starts a private game with three bots, plays a round and saves
-screenshots. It needs the local test server (it accepts `x-test-user` headers in place of a
-real sign-in):
+`autotest.gd` starts a private game with three bots, plays a round and saves screenshots. It needs
+the local test server (which accepts `x-test-user` headers in place of a sign-in):
 
 ```bash
 RTR_API_URL=http://localhost:8801 \
@@ -17,10 +16,9 @@ The exit code is 0 when the round finished.
 
 ## Sync check
 
-`sync_test.gd` checks that your own moves (playing a card, the judge picking a prompt) don't
-flicker back while the server confirms them, and that polls bringing nothing new don't redraw.
-It goes through `slow_proxy.mjs`, which delays the local test server so a poll answers in the
-middle of a move:
+`sync_test.gd` checks that your own moves don't flicker back while the server confirms them, and
+that polls bringing nothing new don't redraw. It goes through `slow_proxy.mjs`, which delays the
+local test server so a poll answers in the middle of a move:
 
 ```bash
 node godot/tools/slow_proxy.mjs &
@@ -32,11 +30,9 @@ xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot
 
 ## Live connection check
 
-`live_test.gd` checks the push connection (`core/live_query.gd`, Neon Realtime): the room goes
-live, polling stops, and a guest's moves still arrive. `mock_realtime.mjs` stands in for the
-Realtime proxy: it opens the real seals the server issues, runs their query on the local
-Postgres and sends changes as protocol v3 frames, checking every frame either way against the
-official schema. `FAULTS=drop,suberror` makes it drop connections and fail subscriptions.
+`live_test.gd` checks the push connection (`core/live_query.gd`): the room goes live, polling
+stops, and a guest's moves still arrive. `mock_realtime.mjs` stands in for the Realtime proxy.
+`FAULTS=drop,suberror` makes it drop connections and fail subscriptions.
 
 ```bash
 node godot/tools/mock_realtime.mjs &
@@ -50,25 +46,66 @@ xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot
 
 ## Card motion and card text
 
-`motion_test.gd` films the cards (a hand dealt from the deck, a card picked, then played) and
-checks that every card comes to rest exactly on its pose. `--fixed-fps 30` makes each frame 1/30 s
-of game time however slowly the machine draws; `RTR_CALM=1` turns on Reduce motion. No server is
-needed:
+`motion_test.gd` films the cards (dealt, picked, played) and checks every card comes to rest
+exactly on its pose. `--fixed-fps 30` makes each frame 1/30 s of game time; `RTR_CALM=1` turns on
+Reduce motion. No server is needed:
 
 ```bash
 RTR_AUTOTEST=res://tools/motion_test.gd RTR_SHOTS=/tmp/rtr-motion \
 xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --fixed-fps 30
 ```
 
-`card_text_test.gd` draws awkward card texts (question marks, long words, accents) in every card
-font, to check the words on the cards. `RTR_FONTS` picks fonts (comma-separated) and
-`RTR_CARD_SCALE` zooms in.
+`room3d_test.gd` stages the table for screenshots, also with no server: a round in play, a hand
+card under the pointer, the judging row and the reveal. `RTR_TAG` prefixes the file names,
+`RTR_THEME` picks a table theme, `RTR_QUALITY` a quality setting, `RTR_CALM=1` turns on Reduce motion:
+
+```bash
+RTR_AUTOTEST=res://tools/room3d_test.gd RTR_SHOTS=/tmp/rtr-room RTR_TAG=after \
+xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --fixed-fps 30
+```
+
+`chaos_test.gd` stages Chaos, again with no server: a fake API stands behind `Room` and feeds it the
+views and snapshots the server would send. It checks what each perk and ballot sends and the music
+cues, and saves a screenshot of every Chaos moment (lobby control, draft, perk sheet, each event,
+Hot Potato, Blackout, Sudden Death, the votes, stamps and chips). `RTR_CALM=1` and `RTR_QUALITY=low`
+check Reduce motion and low quality; `RTR_ONLY=votes,reveal` runs just those scenes:
+
+```bash
+RTR_AUTOTEST=res://tools/chaos_test.gd RTR_SHOTS=/tmp/rtr-chaos \
+xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --fixed-fps 30
+```
+
+The table's models and textures come from `tools/blender/make_table_props.py` (Blender as a
+Python module) and `make_textures.py`; see `table/models/LICENSES.md`.
+
+## The room
+
+The card room round the table (`table/room_set.gd`) is modelled and light-baked by
+`tools/blender/make_room.py`: run `make_textures.py` first, then `make_room.py` (a few minutes on
+the CPU, mostly the Cycles bake; `ROOM_SAMPLES=8 ROOM_LIGHTMAP=1024` for a quick draft), then
+`godot --headless --import --path godot`. The room is unshaded and lit only by the bake, so it
+costs no lights.
+
+`room_look_test.gd` shoots it: the menu backdrop at four points of its swing, a new game's opening
+shot (start, middle, settled) and a Sudden Death round. `RTR_ONLY=backdrop` or `game` for one half,
+`RTR_CAM="x,y,z;x,y,z"` for the backdrop from any camera. `room_bench.gd` times the backdrop and the
+table in play (wall-clock, so no `--fixed-fps`):
+
+```bash
+RTR_API_URL=http://127.0.0.1:9 RTR_AUTOTEST=res://tools/room_look_test.gd RTR_SHOTS=/tmp/rtr-room \
+xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --fixed-fps 30
+RTR_API_URL=http://127.0.0.1:9 RTR_AUTOTEST=res://tools/room_bench.gd \
+xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot
+```
+
+`card_text_test.gd` draws awkward card texts in every card font. `RTR_FONTS` picks fonts
+(comma-separated) and `RTR_CARD_SCALE` zooms in.
 
 ## Seats, hover and double-click
 
-`seats_test.gd` starts a full table (`RTR_BOTS` bots, default 7) and checks that every other
-player has a fan of cards at their seat, that hovering a hand card spreads its neighbours, and that
-double-clicking a card plays it onto the table, face down like everyone else's, after others have played:
+`seats_test.gd` starts a full table (`RTR_BOTS` bots, default 7) and checks each other player has a
+fan of cards at their seat, that hovering a hand card spreads its neighbours, and that
+double-clicking a card plays it:
 
 ```bash
 tools/run_local.sh res://tools/seats_test.gd /tmp/rtr-seats 300
@@ -76,12 +113,10 @@ tools/run_local.sh res://tools/seats_test.gd /tmp/rtr-seats 300
 
 ## Walkthrough
 
-`walkthrough.gd` visits every screen and modal (home, create and join, each settings tab, help,
-profile, hall of fame, the rooms, packs and sound packs pages), then plays a whole game against
-`RTR_BOTS` bots (default 3, first to 2) with the keyboard. It saves a screenshot of each screen and
-phase, films moving frames to `film/`, and checks every frame for cards that cut through the felt,
-the rail or each other, printing `WALK clash` lines and saving a `clip-*.png` of the first of each
-kind. `RTR_ONLY=screens` or `RTR_ONLY=game` runs just one half:
+`walkthrough.gd` visits every screen and modal, then plays a whole game against `RTR_BOTS` bots
+(default 3, first to 2) with the keyboard. It saves screenshots, films moving frames to `film/`,
+and checks every frame for cards that cut through the felt, the rail or each other (`WALK clash`
+lines, with a `clip-*.png` of the first of each kind). `RTR_ONLY=screens` or `game` runs one half:
 
 ```bash
 RTR_GODOT_ARGS="--fixed-fps 30" tools/run_local.sh res://tools/walkthrough.gd /tmp/rtr-walk 1500
@@ -89,12 +124,10 @@ RTR_GODOT_ARGS="--fixed-fps 30" tools/run_local.sh res://tools/walkthrough.gd /t
 
 ## Bot arena
 
-`arena_test.gd` opens the bot arena from the home screen's **Bot arena** tile and watches the
-bots play at the game table through a whole game and into the next, with only this watcher ticking
-it. It checks there's nothing to press (no hand, no big button, no live reaction buttons, a
-read-only chat and nothing else in the action bar), that the results offer only **Stop watching**,
-that B doesn't drop you out, and that stopping lets go of the arena and brings the menus' backdrop
-back:
+`arena_test.gd` opens the bot arena from the home screen and watches the bots play through a
+whole game and into the next, with only this watcher ticking it. It checks there's nothing to
+press, that the results offer only **Stop watching**, that B doesn't drop you out, and that
+stopping lets go of the arena:
 
 ```bash
 tools/run_local.sh res://tools/arena_test.gd /tmp/rtr-arena 400
@@ -102,11 +135,8 @@ tools/run_local.sh res://tools/arena_test.gd /tmp/rtr-arena 400
 
 ## Controller
 
-`pad_test.gd` plays a bots game with simulated controller buttons only (`Input.parse_input_event`):
-the card cursor and button hints, picking with A and playing with Y, clearing with B, the judge's
-choice and crown, the emoji picker on LB, favourites on X, pausing with Menu, the action bar on
-View, chat on RB, and the results taking the focus at game over. It checks each step and saves
-screenshots, then shows the help and settings with PlayStation prompts:
+`pad_test.gd` plays a bots game with simulated controller buttons only, checking each step and
+saving screenshots, then shows the help and settings with PlayStation prompts:
 
 ```bash
 tools/run_local.sh res://tools/pad_test.gd /tmp/rtr-pad 420
@@ -114,9 +144,8 @@ tools/run_local.sh res://tools/pad_test.gd /tmp/rtr-pad 420
 
 ## Fonts
 
-`font_size_test.gd` sets every bundled card font and the installed system fonts it finds in a label
-beside Archivo, and flags any that come out far taller or wider (a font drawing at twice the size),
-saving sheets of samples:
+`font_size_test.gd` sets every bundled card font and installed system font beside Archivo, flags any
+that come out far taller or wider, and saves sheets of samples:
 
 ```bash
 tools/run_local.sh res://tools/font_size_test.gd /tmp/rtr-fonts 300
@@ -132,5 +161,22 @@ tools/run_local.sh res://tools/font_size_test.gd /tmp/rtr-fonts 300
 | `RTR_SHOTS` | Where `autotest.gd` saves its screenshots |
 | `RTR_CALM` | `motion_test.gd`: `1` turns on Reduce motion |
 | `RTR_BOTS` | `seats_test.gd`, `walkthrough.gd`: how many bots to seat (default 7, 3) |
-| `RTR_ONLY` | `walkthrough.gd`: `screens` or `game` |
+| `RTR_ONLY` | `walkthrough.gd`: `screens` or `game`; `chaos_test.gd`: scene names, comma-separated |
 | `RTR_LIVE_RENEW_MS` | Renew live-query seals this often (default 40000; tests use less) |
+
+`ui_look_test.gd` stages the menus for screenshots, also with no server: the sign-in screen, home
+(a made-up signed-in player), each settings tab, the dialogs, the menu pages, the loading screen and
+the bare menu backdrop. `RTR_TAG`, `RTR_THEME`, `RTR_QUALITY` and `RTR_CALM` work as above;
+`RTR_ONLY` takes a comma list of `auth`, `home`, `settings`, `dialogs`, `pages`, `backdrop`.
+The style it should show is described in `ui/STYLE.md`.
+
+`hud_look_test.gd` does the same for the table: a lobby, a Classic round (to play, picked, played),
+judging, the reveal (also with the button hints showing), results, Room Temperature and a Bot Arena
+table. `RTR_ONLY` takes `lobby`, `round`, `judging`, `reveal`, `results`, `temperature`, `arena`.
+`RTR_MODES=<dir>` also saves the home screen's mode pictures (`classic`, `bots`, `arena`,
+`temperature`, 960x600 webp); point it at `godot/ui/modes` and re-import to replace them.
+
+```bash
+RTR_API_URL=http://127.0.0.1:9 RTR_AUTOTEST=res://tools/ui_look_test.gd RTR_SHOTS=/tmp/rtr-ui RTR_TAG=after \
+xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --fixed-fps 30
+```

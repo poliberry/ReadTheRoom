@@ -29,11 +29,6 @@ func _on_prompts(_style: String) -> void:
 	_refresh()
 
 
-func set_action(a: String) -> void:
-	action = a
-	_refresh()
-
-
 func _refresh() -> void:
 	texture = Pad.glyph(action, style)
 	visible = texture != null

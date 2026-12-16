@@ -1,11 +1,8 @@
 class_name SoundboardButton
 extends DockPop
-## The web's <SoundboardButton> (src/ui/Soundboard.tsx): a round dock button that opens the
-## soundboard. Search Freesound.org for a short clip (the server searches with its own key), or
-## pick one from a soundboard pack people uploaded; listen yourself for free, then play it to the
-## whole table for Card Points. Clips other players play reach everyone through the room view and
-## are played by the EffectsLayer (SoundPacks.play_clip), so this never plays one to the table itself.
-##   _soundboard_slot.add_child(SoundboardButton.new())
+## A round dock button that opens the soundboard: search Freesound.org for a short clip, or pick one from an uploaded soundboard pack;
+## listen for free, then play it to the whole table for Card Points. Clips other players play are played by the EffectsLayer
+## (SoundPacks.play_clip), so this never plays one to the table itself.
 
 const SoundUI := preload("res://ui/sound/sound_ui.gd")
 const PackUI := preload("res://ui/pack_ui.gd")
@@ -69,7 +66,7 @@ func _points() -> int:
 	return int(Room.me().get("cardPoints", 0))
 
 
-## .extras-pop.sb-pop: paper, 12px padding, 360px wide (less in a narrow window).
+## The pop-out: paper, 12px padding, 360px wide (less in a narrow window).
 func _build_pop() -> Control:
 	var p := DockPop.paper_panel(12, minf(360.0, get_viewport_rect().size.x - 100.0))
 	_pop_body = UI.vbox(0)
@@ -83,9 +80,6 @@ func _build_pop() -> Control:
 func _opened(now_open: bool) -> void:
 	if not now_open:
 		SoundPacks.stop_preview()
-
-
-# ---------------------------------------------------------------- the panel
 
 
 var _points_tag: Control
@@ -200,15 +194,15 @@ func _build_search() -> void:
 		_pop_body.add_child(_list(_sounds))
 
 
-## A word to search for (.tag.outline.click).
+## A word to search for.
 func _idea(word: String) -> Button:
 	var b := Button.new()
 	b.text = word.to_upper()
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_font_override("font", UI.font(850, 100, 1))
 	b.add_theme_font_size_override("font_size", 11)
-	var sb := UI.pad(UI.box(Color(0, 0, 0, 0), 6, 2, UI.INK), 7, 2)
-	var hover := UI.pad(UI.box(Color(UI.INK, 0.06), 6, 2, UI.INK), 7, 2)
+	var sb := UI.pad(UI.box(Color(0, 0, 0, 0), 6, 2, UI.EDGE), 7, 2)
+	var hover := UI.pad(UI.box(Color(UI.INK, 0.06), 6, 2, UI.EDGE), 7, 2)
 	b.add_theme_stylebox_override("normal", sb)
 	b.add_theme_stylebox_override("hover", hover)
 	b.add_theme_stylebox_override("pressed", hover)
@@ -265,7 +259,7 @@ func _build_packs() -> void:
 		_pop_body.add_child(list[0])
 
 
-## .sb-row.sb-pack: a pack to open.
+## A pack to open.
 func _pack_row(p: Dictionary) -> Control:
 	var b := Button.new()
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -325,7 +319,7 @@ func _build_pack() -> void:
 		_pop_body.add_child(_list(sounds))
 
 
-## .sb-list: listen (free) and Play (Card Points) for each sound.
+## Listen (free) and Play (Card Points) for each sound.
 func _list(items: Array) -> Control:
 	var list := SoundUI.scroll_list(minf(360.0, get_viewport_rect().size.y * 0.5))
 	var poor := _points() < SoundPacks.SOUNDBOARD_COST

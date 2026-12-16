@@ -1,6 +1,5 @@
 extends "res://screens/overlays/overlay_modal.gd"
-## The web's HallOfFame (src/screens/Overlays.tsx): the funniest winning cards this week, of all
-## time, or your own, with the 18+ filter (the hallNsfw pref), sharing as an image and reporting.
+## The funniest winning cards this week, of all time, or your own, with the 18+ filter (the hallNsfw pref), sharing as an image and reporting.
 
 const Kit := preload("res://screens/overlays/kit.gd")
 const ReportModal := preload("res://screens/overlays/report.gd")
@@ -130,7 +129,7 @@ static func fill(h: Dictionary) -> String:
 	return out + prompt.substr(last)
 
 
-## One entry (.tile.flat.highlight): rank, the filled-in card, who won it, share and report.
+## One entry: rank, the filled-in card, who won it, share and report.
 func _row(i: int, h: Dictionary) -> Control:
 	var t := PanelContainer.new()
 	var sb := Kit.tile_box(12)

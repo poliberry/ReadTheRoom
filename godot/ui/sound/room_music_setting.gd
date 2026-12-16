@@ -1,11 +1,7 @@
 class_name RoomMusicSetting
 extends VBoxContainer
-## The lobby's Room music row (the web's <RoomMusicSetting> and <MusicPackPicker>,
-## src/ui/RoomMusic.tsx). In a private room the host picks a music pack; everyone sees what's on.
-## Public rooms keep the built-in music. Room music this app can't play (a link a host set on the
-## web) shows as the built-in music; the host can still clear it.
-## It follows Room by itself:
-##   _rules.add_child(RoomMusicSetting.new())
+## The lobby's Room music row. In a private room the host picks a music pack; everyone sees what's on. Public rooms keep the built-in music.
+## Room music this app can't play (a link a host set on the web) shows as the built-in music; the host can still clear it.
 
 const SoundUI := preload("res://ui/sound/sound_ui.gd")
 const PackUI := preload("res://ui/pack_ui.gd")
@@ -155,8 +151,7 @@ func _load_packs() -> void:
 	_refresh()
 
 
-## Runs a room music action (a Room call) and shows the server's message if it fails, as the web
-## does. True when it worked.
+## Runs a room music action (a Room call) and shows the server's message if it fails. True when it worked.
 func _act(action: Callable) -> bool:
 	if _busy:
 		return false

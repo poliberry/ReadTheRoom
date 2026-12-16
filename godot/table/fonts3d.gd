@@ -1,7 +1,6 @@
 class_name Fonts3D
-## Fonts for text drawn in 3D (card faces): signed-distance-field versions of Archivo for the
-## labels in it (footer, badge, the back), crisp at any distance and angle; card_font() is the
-## Look's card font, for the card's own words.
+## Fonts for text drawn in 3D (card faces): signed-distance-field Archivo for the labels, crisp at any distance and angle.
+## card_font() is for the card's own words.
 
 static var _base: FontFile
 static var _cache := {}
@@ -24,10 +23,8 @@ static func font(weight := 780, width := 100) -> FontVariation:
 	return f
 
 
-## The card text font for a card font setting (a Look.CARD_FONTS id or "system:<family>"), at
-## that font's weight. Unlike font(), it is not a distance field: MSDF draws a glyph whose
-## outlines overlap as blobs, and many fonts have them (Fraunces' "?", say, or any font installed
-## on the player's computer). Card3D draws it at TEXT_SCALE times the size, so it stays sharp.
+## The card text font for a card font setting, at that font's weight. Not a distance field: MSDF draws glyphs whose outlines
+## overlap as blobs (Fraunces' "?", fonts installed on the player's computer). Card3D draws it at TEXT_SCALE times the size so it stays sharp.
 static func card_font(id: String) -> Font:
 	var key := "card " + id
 	if _cache.has(key):

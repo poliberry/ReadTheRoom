@@ -1,16 +1,15 @@
 import type { BotPlan, BotWork } from "../../shared/bots";
 import type { Stats } from "../../shared/achievements";
+import type { ChaosMine } from "../../shared/chaos";
 import type { BoardSound, GameMode, GameSettings, PackData, PackSummary, PublicView, ResponseCard, RoomInfo, SoundPack, SoundPackKind, SoundPackSummary, TempMine, TempReaction } from "../../shared/types";
 
 export const API_URL = (import.meta.env.VITE_API_URL || "https://api.wildmouth.games/read-the-room").replace(/\/$/, "");
 
-/** The web version of the game: where audience and Discord links point. */
 export const WEB_URL = "https://poliberry.github.io/ReadTheRoom/";
 /** The Wildmouth phone page: the audience types the room code there, or opens this + code. */
 export const PHONE_URL = "https://play.wildmouth.games/";
 const webBase = () =>
   typeof location !== "undefined" && /^https?:$/.test(location.protocol) && !/tauri/.test(location.host) ? location.origin + location.pathname : WEB_URL;
-/** Link for watching a room from a phone (audience mode), through the phone page. */
 export const watchLink = (code: string) => `${PHONE_URL}${encodeURIComponent(code)}`;
 /** Opens the game in a browser and joins the room once signed in: works for anyone, app or not. */
 export const joinLink = (code: string) => `${webBase()}?join=${encodeURIComponent(code)}`;
@@ -31,6 +30,7 @@ export interface Snapshot {
   submitted: ResponseCard[];
   /** Room Temperature: your own secret picks this round. */
   temp?: TempMine;
+  chaos?: ChaosMine;
 }
 
 export interface AuthResult {
@@ -124,7 +124,6 @@ const post = <T>(path: string, body?: unknown) => request<T>(path, { method: "PO
 export const api = {
   config: () => request<{ realtimeUrl: string | null; realtime: boolean; soundboard?: boolean; uploads?: boolean }>("/config", { auth: false }),
 
-  /** Sound packs (music and soundboard). */
   soundPacks: (scope: "public" | "mine", kind?: SoundPackKind, q = "") =>
     request<SoundPackSummary[]>(`/sound-packs?scope=${scope}${kind ? `&kind=${kind}` : ""}&q=${encodeURIComponent(q)}`, { auth: scope === "mine" }),
   soundPack: (id: string) => request<SoundPack>(`/sound-packs/${encodeURIComponent(id)}`),
@@ -139,7 +138,6 @@ export const api = {
     request<SoundPack>(`/sound-packs/${encodeURIComponent(id)}/files/${fileId}`, { method: "PATCH", body: { name } }),
   deleteSoundFile: (id: string, fileId: number) => request<SoundPack>(`/sound-packs/${encodeURIComponent(id)}/files/${fileId}`, { method: "DELETE" }),
   reportSoundPack: (id: string, reason = "") => post(`/sound-packs/${encodeURIComponent(id)}/report`, { reason }),
-  /** Soundboard: short clips from Freesound.org. */
   searchSounds: (q: string) => request<{ sounds: BoardSound[] }>(`/sounds?q=${encodeURIComponent(q)}`),
 
   signUp: (email: string, password: string, name: string) =>
@@ -149,7 +147,6 @@ export const api = {
   refresh: (session: string) => request<AuthResult>("/auth/token", { method: "POST", body: { session }, auth: false }),
   signOut: (session: string) => request("/auth/sign-out", { method: "POST", body: { session }, auth: false }),
 
-  /** Smarter bots for offline games: ask the server's free model what the bots should do. */
   botThink: (work: BotWork) => request<{ plan: BotPlan }>("/bots/think", { method: "POST", body: work, auth: false }),
 
   me: () => request<Me>("/me"),
@@ -185,19 +182,17 @@ export const api = {
   watchView: (id: string, cred: string) => request<WatchSnapshot>(`/watch/${id}`, { auth: false, headers: { "x-audience": cred } }),
   watchVote: (id: string, cred: string, index: number) =>
     request<WatchSnapshot>(`/watch/${id}/vote`, { method: "POST", body: { index }, auth: false, headers: { "x-audience": cred } }),
-  /** Room Temperature: the audience's tap at the React (shown at the Read, never scored). */
+  watchBallot: (id: string, cred: string, option: number) =>
+    request<WatchSnapshot>(`/watch/${id}/ballot`, { method: "POST", body: { option }, auth: false, headers: { "x-audience": cred } }),
   watchTap: (id: string, cred: string, reaction: TempReaction) =>
     request<WatchSnapshot>(`/watch/${id}/tap`, { method: "POST", body: { reaction }, auth: false, headers: { "x-audience": cred } }),
   watchTick: (id: string, cred: string) => request<WatchSnapshot>(`/watch/${id}/tick`, { method: "POST", body: {}, auth: false, headers: { "x-audience": cred } }),
-  /** The bot arena's room code (a bots-only game anyone can watch). */
   arena: () => request<{ code: string }>("/arena", { method: "POST", body: {}, auth: false }),
   watchLive: (id: string, cred: string) => request<{ sealed: unknown }>(`/watch/${id}/live`, { method: "POST", body: {}, auth: false, headers: { "x-audience": cred } }),
 };
 
 /** Full URL for a player photo: API paths (/photos/...) get the API host; data: URLs pass through. */
-// ---------------------------------------------------------------- last-known results
-// Lists (packs, open rooms) are shown straight away from the last response while a fresh copy loads,
-// so moving between screens never waits on the network.
+// Lists show the last response while a fresh copy loads, so screens never wait on the network.
 const lastResult = new Map<string, unknown>();
 const packsKey = (scope: "public" | "mine", q = "") => `packs:${scope}:${q}`;
 function remember<T>(key: string, p: Promise<T>): Promise<T> {
@@ -212,11 +207,8 @@ function forgetPacks<T>(p: Promise<T>): Promise<T> {
     return v;
   });
 }
-/** The last successful result of `listPacks(scope, q)`, if any. */
 export const cachedPacks = (scope: "public" | "mine", q = "") => lastResult.get(packsKey(scope, q)) as PackSummary[] | undefined;
-/** The last successful result of `listRooms()`, if any. */
 export const cachedRooms = () => lastResult.get("rooms") as RoomInfo[] | undefined;
-/** Drop everything (e.g. when the signed-in user changes). */
 export const clearCache = () => lastResult.clear();
 
 export const photoUrl = (photo: string | null | undefined) => (!photo ? null : photo.startsWith("/") ? API_URL + photo : photo);

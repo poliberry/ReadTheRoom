@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { brainMessages, cleanQuip, parseBrainReply, sanitizeWork, QUIP_MAX, type BotWork } from "../shared/bots";
+import * as X from "../shared/chaos";
 import * as E from "../shared/engine";
 import base from "../shared/packs/base.json";
-import type { PackData } from "../shared/types";
+import type { GameState, PackData } from "../shared/types";
 
 const play: BotWork = {
   kind: "play",
@@ -60,10 +61,11 @@ describe("sanitizeWork", () => {
 
 describe("plans in the engine", () => {
   it("bots wait for the plan, play it, and the winner's quip lands in chat", () => {
-    const s = E.createGame("me", { smartBots: true, choosePrompt: false, submitSeconds: 0, judgeSeconds: 0, pointsToWin: 50 });
+    const s = E.createGame("me", { smartBots: true, choosePrompt: false, submitSeconds: 0, judgeSeconds: 0, pointsToWin: 50, chaos: "lots" });
     E.addPlayer(s, { id: "me", name: "Me", isBot: false, avatar: 0 });
     for (let i = 0; i < 3; i++) E.addPlayer(s, E.makeBot(s));
     E.startGame(s, "me", [base as PackData], 0);
+    delete s.chaos; // Lots banter, without perks and events in the way
     // make me the judge so every bot plays
     let now = 0;
     for (let i = 0; i < 50 && !(s.phase === "submitting" && s.czarId === "me"); i++) {
@@ -91,7 +93,7 @@ describe("plans in the engine", () => {
 
 describe("bot table talk", () => {
   const lobby = () => {
-    const s = E.createGame("me", { smartBots: true });
+    const s = E.createGame("me", { smartBots: true, chaos: "lots" });
     E.addPlayer(s, { id: "me", name: "Me", isBot: false, avatar: 0 });
     for (let i = 0; i < 2; i++) E.addPlayer(s, E.makeBot(s));
     return s;
@@ -141,10 +143,11 @@ describe("bot table talk", () => {
     expect(plan?.banter).toEqual({ by: "b2", text: "Prepare to be destroyed." });
   });
   it("a bot judge always says something about the card it picks", () => {
-    const s = E.createGame("me", { smartBots: false, choosePrompt: false, submitSeconds: 0, judgeSeconds: 0, pointsToWin: 50 });
+    const s = E.createGame("me", { smartBots: false, choosePrompt: false, submitSeconds: 0, judgeSeconds: 0, pointsToWin: 50, chaos: "lots" });
     E.addPlayer(s, { id: "me", name: "Me", isBot: false, avatar: 0 });
     for (let i = 0; i < 3; i++) E.addPlayer(s, E.makeBot(s));
     E.startGame(s, "me", [base as PackData], 0);
+    delete s.chaos; // Lots banter, without perks and events in the way
     let now = 0;
     for (let i = 0; i < 40 && !(s.chat ?? []).some((m) => m.by === s.czarId && m.bot); i++) {
       now += 100_000;
@@ -160,10 +163,11 @@ describe("bot table talk", () => {
 describe("savage bots", () => {
   /** A game with one person and three bots, played until a round is won (the person judges, so it's quick). */
   const toReveal = (opts: Partial<import("../shared/types").GameSettings> = {}, keepLines = false) => {
-    const s = E.createGame("me", { smartBots: true, choosePrompt: false, submitSeconds: 0, judgeSeconds: 0, pointsToWin: 50, ...opts });
+    const s = E.createGame("me", { smartBots: true, choosePrompt: false, submitSeconds: 0, judgeSeconds: 0, pointsToWin: 50, chaos: "lots", ...opts });
     E.addPlayer(s, { id: "me", name: "Me", isBot: false, avatar: 0 });
     for (let i = 0; i < 3; i++) E.addPlayer(s, E.makeBot(s));
     E.startGame(s, "me", [base as PackData], 0);
+    delete s.chaos; // Lots banter, without perks and events in the way
     let now = 0;
     for (let i = 0; i < 60 && s.phase !== "reveal"; i++) {
       now += 20_000;
@@ -247,10 +251,11 @@ describe("savage bots", () => {
     let s = E.createGame("me");
     let work: BotWork | null = null;
     for (let i = 0; i < 40 && !(work?.kind === "play" && work.prompt.pick === 1); i++) {
-      s = E.createGame("me", { smartBots: true, choosePrompt: false, pointsToWin: 50 });
+      s = E.createGame("me", { smartBots: true, choosePrompt: false, pointsToWin: 50, chaos: "lots" });
       E.addPlayer(s, { id: "me", name: "Me", isBot: false, avatar: 0 });
       for (let j = 0; j < 3; j++) E.addPlayer(s, E.makeBot(s));
       E.startGame(s, "me", [base as PackData], 0);
+      delete s.chaos; // Lots banter, without perks and events in the way
       work = E.claimBotWork(s, 1);
     }
     if (work?.kind !== "play") throw new Error("no play work");
@@ -301,5 +306,176 @@ describe("savage bots", () => {
     s.arenaRestartAt = 5_000;
     expect(E.nextTimerAt(s, 0)).toBe(5_000);
     expect(E.toPublicView(s).arena).toBe(true);
+  });
+});
+
+describe("bots and the Chaos level", () => {
+  type Level = "some" | "lots" | undefined;
+  /** The model, faked: it always says three lines, sets something off, and writes every card it may. */
+  const fakeModel = (s: GameState, now: number) => {
+    const work = E.claimBotWork(s, now);
+    if (work?.kind === "play") {
+      const plays = Object.fromEntries(work.bots.map((b) => [b.id, b.hand.slice(0, work.prompt.pick).map((c) => c.id)]));
+      const quips = Object.fromEntries(work.bots.map((b) => [b.id, "Mine!"]));
+      const write = work.write ? { write: { by: work.bots[0].id, text: "A homemade answer" } } : {};
+      E.applyBotPlan(s, work.key, { plays, quips, banter: { by: work.bots[0].id, text: "Watch this." }, ...write }, now);
+    } else if (work) E.applyBotPlan(s, work.key, { index: 0, quip: "Easy." }, now);
+    const talk = E.claimBotChat(s, now);
+    if (talk?.kind === "chat") {
+      const says = talk.bots.slice(0, 3).map((b, i) => ({ by: b.id, text: `Line ${i}` }));
+      E.applyBotChat(s, talk.key, { says, effect: "airhorn", card: { by: talk.bots[0].id, kind: "response", text: "A bot-written card" } }, now);
+    }
+    return talk;
+  };
+
+  /** Whole games with one person (who talks a lot) and three bots, counting what the bots did. */
+  const simulate = (chaos: Level, games: number, model: boolean) => {
+    const out = { lines: 0, chaosLines: 0, deck: 0, blanks: 0, rounds: 0, talks: [] as BotWork[] };
+    const stock = new Set(Object.values(E.CHAOS_LINES).flat().map((l) => l.split("{p}")[0]));
+    for (let g = 0; g < games; g++) {
+      const s = E.createGame("me", { smartBots: model, choosePrompt: false, submitSeconds: 0, judgeSeconds: 0, pointsToWin: 5, chaos });
+      E.addPlayer(s, { id: "me", name: "Me", isBot: false, avatar: 0 });
+      for (let i = 0; i < 3; i++) E.addPlayer(s, E.makeBot(s));
+      E.startGame(s, "me", [base as PackData], 0);
+      const seen = new Set<number>();
+      let now = 0;
+      for (let i = 0; i < 400 && s.phase !== "gameOver"; i++) {
+        now += 3_000;
+        if (i % 4 === 0) E.say(s, "me", "Clanky, you're going down", now);
+        try {
+          if (s.phase === "submitting" && !s.submissions.me && s.hands.me?.length) E.submit(s, "me", s.hands.me.slice(0, s.prompt!.pick).map((c) => c.id), now);
+          if (s.phase === "judging" && s.czarId === "me") E.judge(s, "me", 0, now);
+        } catch {
+          /* not mine to play this round */
+        }
+        if (model) {
+          const talk = fakeModel(s, now);
+          if (talk) out.talks.push(talk);
+        }
+        E.tick(s, now);
+        for (const m of s.chat ?? [])
+          if (m.bot && !seen.has(m.seq)) {
+            seen.add(m.seq);
+            out.lines++;
+            if ([...stock].some((l) => l && m.text.startsWith(l))) out.chaosLines++;
+          }
+      }
+      // let the game-over talk land
+      for (let i = 0; i < 5; i++) {
+        now += 3_000;
+        if (model) fakeModel(s, now);
+        E.tick(s, now);
+      }
+      for (const m of s.chat ?? []) if (m.bot && !seen.has(m.seq)) (seen.add(m.seq), out.lines++);
+      out.rounds += s.round;
+      out.deck += (s.customCards ?? []).filter((c) => s.players.find((p) => p.id === c.by)?.isBot).length;
+      out.blanks += s.botWrites?.blank ?? 0;
+    }
+    return out;
+  };
+
+  it("Classic bots never chat, with or without the model", () => {
+    for (const model of [true, false]) {
+      const r = simulate(undefined, 12, model);
+      expect(r.rounds).toBeGreaterThan(30);
+      expect(r.lines).toBe(0);
+      expect(r.deck).toBe(0);
+      // the model is only asked for an effect or a sound now and then, never for lines
+      for (const t of r.talks) expect(t.kind === "chat" && t.mute).toBe(true);
+      expect(r.talks.length).toBeLessThan(r.rounds);
+    }
+  });
+
+  it("Some is quieter than Lots, and only Lots writes cards into the decks", () => {
+    for (const model of [true, false]) {
+      const some = simulate("some", 12, model);
+      const lots = simulate("lots", 12, model);
+      expect(some.lines).toBeGreaterThan(0);
+      expect(some.lines / some.rounds).toBeLessThan((lots.lines / lots.rounds) * 0.6);
+      expect(some.deck).toBe(0);
+      if (model) {
+        expect(lots.deck).toBeGreaterThan(0);
+        expect(some.blanks).toBeLessThanOrEqual(12 * 2);
+        for (const t of some.talks) expect(t.kind === "chat" && t.event).not.toBe("chatter");
+        expect(lots.talks.some((t) => t.kind === "chat" && t.event === "chatter")).toBe(true);
+      }
+    }
+  });
+
+  it("Some keeps exchanges to one line, mild, with no firing back", () => {
+    const s = E.createGame("me", { smartBots: true, chaos: "some" });
+    E.addPlayer(s, { id: "me", name: "Me", isBot: false, avatar: 0 });
+    for (let i = 0; i < 3; i++) E.addPlayer(s, E.makeBot(s));
+    let work: BotWork | null = null;
+    for (let i = 0; i < 100 && !work; i++) {
+      E.say(s, "me", `hello ${i}`, i * 10_000);
+      work = E.claimBotChat(s, i * 10_000 + 1);
+      if (work?.kind === "chat" && work.mute) work = null;
+    }
+    if (work?.kind !== "chat") throw new Error("no chat work");
+    expect(work.tone).toBe("mild");
+    expect(brainMessages(work)[1].content).toMatch(/light/);
+    expect(work.can?.card).toBeFalsy();
+    const says = work.bots.map((b) => ({ by: b.id, text: "Hi." }));
+    E.applyBotChat(s, work.key, { says, card: { by: work.bots[0].id, kind: "response", text: "Nope" } }, 2_000_000);
+    expect(s.botLines).toBeUndefined();
+    expect(s.botChat?.chatterAt).toBeUndefined();
+    expect(s.customCards ?? []).toHaveLength(0);
+  });
+
+  /** A Lots game in its first round, cards being played, with a bot holding a Veto. */
+  const vetoGame = (smartBots: boolean) => {
+    const s = E.createGame("me", { smartBots, choosePrompt: false, submitSeconds: 0, judgeSeconds: 0, pointsToWin: 50, chaos: "lots" });
+    E.addPlayer(s, { id: "me", name: "Me", isBot: false, avatar: 0 });
+    for (let i = 0; i < 3; i++) E.addPlayer(s, E.makeBot(s));
+    E.startGame(s, "me", [base as PackData], 0);
+    const vetoer = s.players.find((p) => p.isBot && p.id !== s.czarId)!;
+    s.chaos!.held[vetoer.id] = ["veto"];
+    X.usePerk(s, vetoer.id, "veto", {}, 1_000);
+    return { s, vetoer };
+  };
+
+  it("Lots bots react to Chaos from stock lines when there's no model", () => {
+    const { s, vetoer } = vetoGame(false);
+    vi.spyOn(Math, "random").mockReturnValue(0.1);
+    expect(E.nextTimerAt(s, 1_100)).toBeLessThanOrEqual(2_500);
+    E.tick(s, 2_600);
+    const line = (s.chat ?? []).find((m) => m.bot && m.text.includes(vetoer.name));
+    expect(line).toBeTruthy();
+    expect(line!.by).not.toBe(vetoer.id);
+    // once
+    const n = (s.chat ?? []).length;
+    E.tick(s, 5_000);
+    expect((s.chat ?? []).length).toBe(n);
+    vi.restoreAllMocks();
+  });
+
+  it("Lots bots get the Chaos news from the model's side", () => {
+    const { s, vetoer } = vetoGame(true);
+    vi.spyOn(Math, "random").mockReturnValue(0.1);
+    const work = E.claimBotChat(s, 1_100);
+    vi.restoreAllMocks();
+    if (work?.kind !== "chat") throw new Error("expected chat");
+    expect(work.event).toBe("chaos");
+    expect(work.chaos).toContain(`${vetoer.name} used Veto`);
+    expect(brainMessages(work)[1].content).toContain("Chaos mode is on");
+    expect(sanitizeWork(work)).toMatchObject({ event: "chaos", chaos: work.chaos });
+    // claimed, so no stock line follows
+    E.tick(s, 5_000);
+    expect((s.chat ?? []).some((m) => m.bot)).toBe(false);
+  });
+
+  it("Some has no Chaos lines, and Room Temperature bots play as Classic", () => {
+    const s = E.createGame("me", { smartBots: false, choosePrompt: false, submitSeconds: 0, judgeSeconds: 0, chaos: "some" });
+    E.addPlayer(s, { id: "me", name: "Me", isBot: false, avatar: 0 });
+    for (let i = 0; i < 3; i++) E.addPlayer(s, E.makeBot(s));
+    E.startGame(s, "me", [base as PackData], 0);
+    const bot = s.players.find((p) => p.isBot && p.id !== s.czarId)!;
+    s.chaos!.held[bot.id] = ["veto"];
+    X.usePerk(s, bot.id, "veto", {}, 1_000);
+    E.tick(s, 5_000);
+    expect((s.chat ?? []).some((m) => m.bot)).toBe(false);
+    expect(E.botLevel(E.createGame("me", { mode: "temperature", chaos: "lots" }))).toBe("off");
+    expect(E.botLevel(E.createGame("me"))).toBe("off");
   });
 });

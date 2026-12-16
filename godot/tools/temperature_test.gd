@@ -1,7 +1,5 @@
 extends Node
-## Room Temperature against bots, at the table: builds a line from the keyboard when it's our turn
-## in the spotlight, predicts and reacts with keys 1–4, and saves a screenshot of every phase as
-## the spotlight and as a player (the Pitch, the Predict, the React, the Read and game over).
+## Room Temperature against bots at the table: builds a line from the keyboard, predicts and reacts with keys 1–4, and saves a screenshot of every phase.
 ## Run: tools/run_local.sh res://tools/temperature_test.gd /tmp/temp-shots 400
 
 var shots := OS.get_environment("RTR_SHOTS")

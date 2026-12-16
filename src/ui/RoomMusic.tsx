@@ -1,5 +1,4 @@
-// The room's music (private online rooms; the host picks it in the lobby): a music pack of
-// uploaded tracks. Plays through Web Audio, with a small bar you can drag around.
+// The room's music pack (private rooms, picked by the host), played through Web Audio in a small draggable bar.
 import { useEffect, useRef, useState } from "react";
 import type { PackMusic } from "../../shared/roomMusic";
 import type { SoundPackSummary } from "../../shared/types";
@@ -11,7 +10,6 @@ import { audioContext } from "./audio";
 import { loadBuffer, playBuffer, whenRunning, type Playing } from "./webClip";
 import { SettingRow } from "./common";
 
-/** The room's music pack, when there is one. */
 const usePackMusic = (): PackMusic | null =>
   useGame((g) => {
     const m = g.ctl?.mode === "online" ? g.view?.settings.music : null;
@@ -30,7 +28,6 @@ type Pos = { left: number; top: number };
 const W = 240;
 const H = 40;
 
-/** Where it sits until you drag it: the empty corner of the lobby, or up by the scores in a game. */
 const autoPos = (inLobby: boolean): Pos => (inLobby ? { left: 54, top: window.innerHeight - H - 130 } : { left: window.innerWidth - W - 18, top: 92 });
 const clampPos = (p: Pos): Pos => ({
   left: Math.min(window.innerWidth - W, Math.max(0, p.left)),
@@ -130,11 +127,7 @@ const shuffle = <T,>(xs: T[]) => {
 
 const CANT_PLAY = "These tracks won't play here. The pack's maker can convert them to MP3 on its page.";
 
-/**
- * Plays an uploaded music pack: every track in a shuffled order, round and round. Through Web
- * Audio (see webClip.ts): each track is downloaded and decoded, and the next one is fetched while
- * this one plays.
- */
+/** Plays a music pack shuffled and looping; the next track is fetched while one plays (see webClip.ts). */
 function PackPlayer({
   pack,
   skip,
@@ -194,7 +187,6 @@ function PackPlayer({
   return null;
 }
 
-/** Lobby row: the host picks the room's music pack (private rooms only); everyone else sees it. */
 export function RoomMusicSetting({ isHost, isPublic }: { isHost: boolean; isPublic: boolean }) {
   const music = usePackMusic();
   const ctl = useGame((g) => g.ctl);
@@ -296,7 +288,6 @@ export function RoomMusicSetting({ isHost, isPublic }: { isHost: boolean; isPubl
   );
 }
 
-/** The host's list of music packs to play: the official ones, their own, and other people's public ones. */
 function MusicPackPicker({ current, busy, onPick }: { current: string | null; busy: boolean; onPick: (id: string) => void }) {
   const [packs, setPacks] = useState<SoundPackSummary[] | null>(null);
   const [err, setErr] = useState<string | null>(null);

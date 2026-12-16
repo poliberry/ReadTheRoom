@@ -1,14 +1,7 @@
 class_name Packs
-## Card packs (the web's src/lib/packs.ts plus the pack calls and list cache from src/lib/api.ts).
-##
-## Static on purpose (no autoload): the official packs' summaries, the last list fetched for each
-## tab and search, and the cards of every pack loaded so far.
-##
-##   var r := await Packs.list("public", "chat")   # Api.Result; r.data is an Array of PackSummary
-##   var cached = Packs.cached_list("mine")         # last good result, or null
-##   var data := await Packs.load_packs(["base"])   # Array of PackData ({} for one that failed)
+## Card packs: the official ones, the pack API calls, and a cache of the last list fetched per tab and search. Static, no autoload.
 
-## The official packs that ship with the game (the web's virtual:pack-index).
+## The official packs that ship with the game.
 const INDEX := [
 	{"id": "base", "name": "Read The Room: Base Pack", "nsfw": false, "promptCount": 179, "responseCount": 733,
 		"description": "The original deck: awkward, crude, absurd, and absolutely not safe for your in-laws."},
@@ -24,7 +17,7 @@ static var _lists := {}  # "scope|q" -> Array of PackSummary (last good result)
 static var _data := {}  # pack id -> PackData
 
 
-## Official packs as PackSummary dictionaries (the web's BUNDLED).
+## Official packs as PackSummary dictionaries.
 static func bundled() -> Array:
 	var out := []
 	for p in INDEX:
@@ -34,17 +27,10 @@ static func bundled() -> Array:
 	return out
 
 
-static func is_bundled(id: String) -> bool:
-	return INDEX.any(func(p): return p.id == id)
-
-
 static func is_nsfw(p: Dictionary) -> bool:
 	if p.get("nsfw", false):
 		return true
 	return INDEX.any(func(x): return x.id == p.get("id") and x.nsfw)
-
-
-# ---------------------------------------------------------------- lists
 
 
 static func _key(scope: String, q: String) -> String:
@@ -72,8 +58,7 @@ static func forget_lists() -> void:
 	_lists.clear()
 
 
-## Every pack a room can use: official, public, your own (the web's usePackChoices). Starts from
-## the remembered lists; pass fetch = true to refresh them first.
+## Every pack a room can use: official, public, your own. Starts from the remembered lists; fetch = true refreshes first.
 static func choices(fetch := false) -> Array:
 	if fetch:
 		await list("public")
@@ -90,9 +75,6 @@ static func choices(fetch := false) -> Array:
 	return out
 
 
-# ---------------------------------------------------------------- cards
-
-
 ## One pack's cards (cached). r.data is the PackData.
 static func get_pack(id: String) -> Api.Result:
 	if _data.has(id):
@@ -105,22 +87,6 @@ static func get_pack(id: String) -> Api.Result:
 	if r.ok and r.data is Dictionary:
 		_data[id] = r.data
 	return r
-
-
-## Full pack data for each id, in order (the web's loadPacks). Returns [] if any can't load;
-## `error` (optional) gets the message.
-static func load_packs(ids: Array, error: Array = []) -> Array:
-	var out := []
-	for id in ids:
-		var r := await get_pack(str(id))
-		if not r.ok:
-			error.append(r.error)
-			return []
-		out.append(r.data)
-	return out
-
-
-# ---------------------------------------------------------------- your packs
 
 
 ## draft: {name, description, isPublic, nsfw, prompts: [{text, pick}], responses: [String]}
@@ -149,9 +115,6 @@ static func delete(id: String) -> Api.Result:
 
 static func report(id: String, reason: String) -> Api.Result:
 	return await Api.post("/packs/%s/report" % id.uri_encode(), {"reason": reason})
-
-
-# ---------------------------------------------------------------- import
 
 
 ## Parses pack JSON in our format or the common community one ({black: [{text, pick}], white:

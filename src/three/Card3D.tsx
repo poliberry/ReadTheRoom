@@ -32,11 +32,9 @@ export interface CardSpec {
 }
 
 // last known world transform per key, so re-keyed cards can continue their motion
-// (entries are dropped shortly after a card unmounts)
 const lastPose = new Map<string, { pos: THREE.Vector3; quat: THREE.Quaternion; scale: number }>();
 
-// Settling thresholds: (0.0012 units)^2 of position, ~0.15 degrees of rotation, 0.1% of scale.
-// All well under a pixel at the table's camera distance.
+// Settling thresholds, all well under a pixel at the table camera distance.
 const SETTLE_POS = 1.5e-6;
 const SETTLE_ROT = 1e-6;
 const SETTLE_SCALE = 1e-3;
@@ -54,7 +52,6 @@ const mounted = new Set<string>();
 const tmpPos = new THREE.Vector3();
 const axis = new THREE.Vector3();
 
-/** How far a card at this rotation and scale reaches below its centre (half its vertical extent). */
 function dip(q: THREE.Quaternion, s: number): number {
   const x = Math.abs(axis.set(1, 0, 0).applyQuaternion(q).y);
   const y = Math.abs(axis.set(0, 1, 0).applyQuaternion(q).y);
@@ -65,11 +62,7 @@ const axisX = new THREE.Vector3();
 const restPos = new THREE.Vector3();
 const restQuat = new THREE.Quaternion();
 const axisY = new THREE.Vector3();
-/**
- * Whatever the motion, no corner goes through the baize or the rail: a card turning near the table
- * (leaving a deck, landing on a pile, swinging up into a seat's fan) is held up by however far its
- * turn reaches below its centre. Returns whether it had to lift the card.
- */
+/** Keeps a card turning near the table clear of the baize and rail; returns whether it had to lift it. */
 function keepAboveTable(p: THREE.Vector3, q: THREE.Quaternion, s: number): boolean {
   const d = belowTable(p, q, s);
   if (d <= 0) return false;
@@ -77,7 +70,6 @@ function keepAboveTable(p: THREE.Vector3, q: THREE.Quaternion, s: number): boole
   return true;
 }
 
-/** How far a card's lowest corner is down through the baize or the rail (0 when clear). */
 function belowTable(p: THREE.Vector3, q: THREE.Quaternion, s: number): number {
   const r = Math.hypot(p.x, p.z);
   if (r > 6.75 || p.y > 2) return 0;
@@ -91,12 +83,7 @@ function belowTable(p: THREE.Vector3, q: THREE.Quaternion, s: number): number {
   return Math.max(0, top + 0.002 + reach - p.y);
 }
 
-/**
- * A seat's hand is dealt as one packet: the first card flies and the others ride with it, each
- * where it will sit in the finished fan relative to the first, closed up while far off and opening
- * out as the packet arrives. They're only ever turned within their own plane and kept a card's
- * thickness apart along it, so however the packet swings they never cross. Riders by leader key.
- */
+/** A hand is dealt as one packet: the first card flies, the others ride with it in their final fan spots without crossing. */
 interface Rider {
   group: THREE.Group;
   rest: THREE.Vector3; // where it will sit
@@ -107,10 +94,7 @@ interface Rider {
 }
 const packets = new Map<string, Set<Rider>>();
 
-/**
- * Game time for dealing, in ms: it advances by the frames drawn (a long one counts as 50ms), not
- * the wall clock, so a slow or hitched frame can't let several cards out of the deck at once.
- */
+/** Game time for dealing, in ms: advances by frames drawn (a long one counts as 50ms), so a hitched frame cannot release several cards at once. */
 export const dealClock = { ms: 0, frame: -1 };
 export function tickDealClock(frame: number, dt: number) {
   if (dealClock.frame === frame) return;
@@ -123,7 +107,6 @@ const _turn = new THREE.Quaternion();
 const _off = new THREE.Vector3();
 const Z = new THREE.Vector3(0, 0, 1);
 
-/** The leader places its riders; returns whether it's still carrying any. */
 function carry(riders: Set<Rider>, g: THREE.Group, rest: THREE.Vector3, restQuat: THREE.Quaternion, scale: number): boolean {
   const dist = g.position.distanceTo(rest);
   const p = THREE.MathUtils.smoothstep(1.6 - dist, 0, 1.48); // 0 far off, 1 arriving (within 0.12)
@@ -155,10 +138,7 @@ function carry(riders: Set<Rider>, g: THREE.Group, rest: THREE.Vector3, restQuat
   return carrying;
 }
 
-/**
- * A card landing flat near the table turns on the way down, and a tilted card reaches lower than
- * a flat one: keep it high enough that its lowest corner clears where it will finally rest.
- */
+/** Keeps a tilted card high enough that its lowest corner clears where it will rest. */
 function clearance(target: THREE.Quaternion, targetPos: THREE.Vector3, current: THREE.Quaternion, scaleNow: number, scaleGoal: number): number {
   if (targetPos.y > 1.5 || Math.abs(axis.set(0, 0, 1).applyQuaternion(target).y) < 0.9) return 0;
   return Math.max(0, dip(current, scaleNow) - dip(target, scaleGoal));
@@ -179,11 +159,7 @@ function resolvePose(pose: CardPose, camera: THREE.Camera, outPos: THREE.Vector3
 }
 
 const badgeCache = new Map<number, THREE.CanvasTexture>();
-/**
- * Sample card art from a sharper mip level than the GPU would pick on its own. Cards are usually
- * drawn a little smaller than their texture (and at an angle), where plain trilinear filtering
- * blurs text; a small negative bias keeps it crisp without visible shimmer.
- */
+/** Samples card art from a sharper mip level to keep text crisp; a small negative bias avoids shimmer. */
 const MIP_BIAS = -0.6;
 function sharpenMap(shader: { fragmentShader: string }) {
   // three expands #include chunks after this hook, so swap the whole map chunk for a biased one
@@ -255,7 +231,6 @@ export function Card3D({ spec, startAt, leadKey, hovered, pointed, onHover, onCl
     return () => releaseFace(key);
   }, [key]);
   const back = useMemo(() => backTexture(spec.kind), [spec.kind, look.theme]);
-  // the red "selected" glow follows the card theme
   const glow = spec.glow === "#e8472b" ? look.theme.glow : spec.glow;
   const targetPos = useRef(new THREE.Vector3());
   const targetQuat = useRef(new THREE.Quaternion());
@@ -275,7 +250,6 @@ export function Card3D({ spec, startAt, leadKey, hovered, pointed, onHover, onCl
     };
   }, [leadKey]);
 
-  // The table renders on demand: wake it whenever this card's target changes.
   useEffect(() => invalidate());
   useEffect(() => {
     const k = spec.key;
@@ -319,7 +293,6 @@ export function Card3D({ spec, startAt, leadKey, hovered, pointed, onHover, onCl
     restPos.copy(targetPos.current);
     restQuat.copy(targetQuat.current);
 
-    // hover lift (towards the camera and up)
     if (hovered && spec.interactive) {
       scale *= spec.hoverLift ? 1.08 : 1.06;
       if (spec.hoverLift) {
@@ -352,13 +325,11 @@ export function Card3D({ spec, startAt, leadKey, hovered, pointed, onHover, onCl
 
     targetPos.current.y += clearance(targetQuat.current, targetPos.current, g.quaternion, g.scale.x, scale);
 
-    // The table only renders while something moves, so R3F's delta for the first frame after a
-    // pause is the whole idle gap. Start each animation with one normal frame's step instead of a
-    // jump; once moving, follow real time (up to 1/4s) so slow machines don't play in slow motion.
+    // R3F's delta for the first frame after a pause is the whole idle gap: start with one normal frame, then
+    // follow real time (up to 1/4s).
     const step = wasMoving.current ? Math.min(dt, 0.25) : Math.min(dt, 1 / 60);
     const k = 1 - Math.exp(-9 * step);
     let moving = false;
-    // settle once the remaining motion is well under a pixel, rather than rendering invisible frames
     if (g.position.distanceToSquared(targetPos.current) > SETTLE_POS) {
       g.position.lerp(targetPos.current, k);
       moving = true;
@@ -433,7 +404,6 @@ export function Card3D({ spec, startAt, leadKey, hovered, pointed, onHover, onCl
 
   return (
     <group ref={group} {...handlers}>
-      {/* glow / selection halo */}
       <mesh geometry={geo.face} position={[0, 0, -0.012]} scale={[1.09, 1.07, 1]}>
         <meshBasicMaterial ref={glowMat} transparent opacity={0} depthWrite={false} toneMapped={false} />
       </mesh>

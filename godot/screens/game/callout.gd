@@ -1,6 +1,5 @@
 extends VBoxContainer
-## The web's <Callout> (src/screens/Game.tsx): the big phase banner just above your hand ("Play a
-## card", "You're the judge"…), with a line of help over it when the tableHints setting is on.
+## The big phase banner just above your hand ("Play a card", "You're the judge"…), with a line of help over it when the tableHints setting is on.
 
 var _big: PanelContainer
 var _big_label: Label
@@ -8,10 +7,16 @@ var _small: Label
 var _small_box: PanelContainer
 var _shown := ""
 var _tw: Tween
+## Something else stands in the banner's place for a moment (a Chaos event's title).
+var covered := false:
+	set(v):
+		covered = v
+		_big.modulate.a = 0.0 if v else 1.0
+		_small_box.modulate.a = 0.0 if v else 1.0
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 8)
+	add_theme_constant_override("separation", 12)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	alignment = BoxContainer.ALIGNMENT_BEGIN
 	_big = PanelContainer.new()
@@ -32,11 +37,11 @@ func _ready() -> void:
 	_small_box = PanelContainer.new()
 	_small_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_small_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pill := UI.box(Color(UI.INK, 0.86), 8)
-	pill.content_margin_left = 10
-	pill.content_margin_right = 10
-	pill.content_margin_top = 3
-	pill.content_margin_bottom = 4
+	var pill := UI.box(Color(UI.SLAB, 0.9), 8, 1, Color(UI.BRASS, 0.35))
+	pill.content_margin_left = 12
+	pill.content_margin_right = 12
+	pill.content_margin_top = 4
+	pill.content_margin_bottom = 5
 	_small_box.add_theme_stylebox_override("panel", pill)
 	_small_box.add_child(_small)
 	add_child(_small_box)
@@ -48,13 +53,22 @@ func update_view(v: Dictionary, me_id: String, pick: int, hints: bool, mine_coun
 	var players: Array = v.get("players", [])
 	var judge := _find(players, v.get("czarId"))
 	var me := _find(players, me_id)
-	var is_judge: bool = v.get("czarId") == me_id
+	var chaos: Dictionary = v.get("chaos") if v.get("chaos") is Dictionary else {}
+	var mutiny: bool = chaos.get("event") == "mutiny"
+	var sd = chaos.get("suddenDeath")
+	var sits := func(id: Variant) -> bool: return (id == v.get("czarId") and not mutiny) or (sd is Array and not (sd as Array).has(id))
+	var is_judge: bool = v.get("czarId") == me_id and not (mutiny and v.get("phase") != "choosing")
 	var phase := str(v.get("phase"))
 	var judge_name := str(judge.get("name", "The judge"))
 	var big := ""
 	var tone := ""
 	var small := ""
-	if phase == "choosing":
+	if phase == "vote":
+		pass  # the vote panel stands here
+	elif phase == "submitting" and sd is Array and not (sd as Array).has(me_id) and v.get("czarId") != me_id and not watching:
+		big = "Sudden Death"
+		small = "Only the players on match point play. Winner takes the game."
+	elif phase == "choosing":
 		if is_judge:
 			big = "Pick this round's prompt"
 			tone = "mustard"
@@ -66,7 +80,7 @@ func update_view(v: Dictionary, me_id: String, pick: int, hints: bool, mine_coun
 		small = "Watch this one: you'll be dealt a hand when the next round starts."
 	elif phase == "submitting":
 		var played := players.filter(func(p): return p.get("submitted", false)).size()
-		var total := players.filter(func(p): return not p.get("waiting", false)).size() - 1
+		var total := players.filter(func(p): return not p.get("waiting", false) and not sits.call(p.id)).size()
 		var second: bool = (v.get("doubles", []) as Array).has(me_id) and not me.get("submitted", false)
 		if watching:
 			big = "All in" if played >= total and total > 0 else "Everyone's answering"
@@ -85,6 +99,8 @@ func update_view(v: Dictionary, me_id: String, pick: int, hints: bool, mine_coun
 			big = "Pick %d cards" % pick if pick > 1 else "Play a card"
 			tone = "accent"
 			small = "Pick them in order. Your first card goes in the first blank." if pick > 1 else ""
+			if chaos.get("event") == "blackout":
+				small = "Blackout: your hand is face down. Pick by where it sits."
 	elif phase == "judging":
 		if is_judge:
 			big = "Pick a winner"
@@ -109,22 +125,20 @@ func show_banner(big: String, tone: String, small: String, hints: bool) -> void:
 		return
 	_shown = big
 	_big_label.text = big.to_upper()
+	# a plaque: ink with a brass rim, or the accent or mustard on a darker edge of its own colour
 	var bg := UI.INK
 	var fg := UI.CARD
-	var border := 0
+	var border := 2
+	var edge := UI.BRASS
 	if tone == "accent":
-		bg = UI.ACCENT
-		border = 2
+		bg = UI.ACCENT.lerp(UI.ACCENT_2, 0.45)
+		edge = Color("#7c2413")
 	elif tone == "mustard":
 		bg = UI.MUSTARD
 		fg = UI.INK
-		border = 2
-	var sb := UI.box(bg, 10, border, UI.INK)
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 1
-	sb.shadow_offset = Vector2(0, 4)
-	# padding 9px 18px 8px outside the border; Godot's label line is a little taller than the
-	# web's line-height: 1, so the vertical padding is a touch less
+		edge = Color("#86621f")
+	var sb := UI.shadow(UI.box(bg, 10, border, edge), 10, 5, 0.4)
+	# padding 9px 18px 8px outside the border; Godot's label line is a little taller than a line-height of 1, so the vertical padding is a touch less
 	sb.content_margin_left = 18 + border
 	sb.content_margin_right = 18 + border
 	sb.content_margin_top = 8 + border

@@ -1,10 +1,6 @@
 class_name SoundPackModal
 extends "res://screens/overlays/overlay_modal.gd"
-## The web's <SoundPackModal> (src/screens/SoundPacks.tsx): one sound pack. Listen to its sounds;
-## its maker also renames it, makes it public, uploads and removes files and deletes it here.
-##   var m := SoundPackModal.new(pack_id)
-##   m.changed.connect(reload)
-##   Nav.show_modal(m)
+## One sound pack. Listen to its sounds; its maker also renames it, makes it public, uploads and removes files and deletes it here.
 
 signal changed  ## the pack was edited, added to or deleted
 
@@ -75,9 +71,6 @@ func _mine() -> bool:
 	return Auth.signed_in() and pack.get("ownerId") != null and pack.get("ownerId") == Auth.my_id()
 
 
-# ---------------------------------------------------------------- building
-
-
 func _build() -> void:
 	var kind := str(pack.kind)
 	_title.text = str(pack.name).to_upper()
@@ -114,7 +107,7 @@ func _edit_fields() -> Control:
 	desc_f.size_flags_stretch_ratio = 2.0
 	row.add_child(desc_f)
 	col.add_child(row)
-	# saved when you leave the box (onBlur), or on Enter
+	# saved when you leave the box, or on Enter
 	var save_name := func(_t = null):
 		var v := name_in.text.strip_edges()
 		if v != "" and v != str(pack.name):
@@ -275,9 +268,6 @@ func _build_foot() -> void:
 	close_b.set_meta("sfx", "none")
 	close_b.pressed.connect(close)
 	_foot.add_child(close_b)
-
-
-# ---------------------------------------------------------------- actions
 
 
 func _on_preview(key: Variant) -> void:

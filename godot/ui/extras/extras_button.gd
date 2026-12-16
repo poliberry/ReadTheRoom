@@ -1,16 +1,15 @@
 class_name ExtrasButton
 extends DockPop
-## The web's <ExtrasButton> (src/ui/TableExtras.tsx): spend Card Points during a round. A new
-## hand, a second answer, a blank card you write yourself, and effects the whole table sees or
-## hears (the game's EffectsLayer plays those from view.effects). Hidden on older servers.
+## Spend Card Points during a round: a new hand, a second answer, a blank card you write yourself, and effects the whole table sees or hears
+## (EffectsLayer plays those from view.effects). Hidden on older servers.
 
-const PURCHASES := {"swap": 3, "double": 6, "blank": 4}  # shared/types.ts
+const PURCHASES := {"swap": 3, "double": 6, "blank": 4}
 const EXTRAS := [
 	{"item": "swap", "name": "New hand", "desc": "Throw your hand away and draw a fresh one", "icon": "swap"},
 	{"item": "double", "name": "Second answer", "desc": "Play two answers this round; the judge picks from both", "icon": "cards"},
 	{"item": "blank", "name": "Blank card", "desc": "Write a one-off answer straight into your hand", "icon": "edit"},
 ]
-const EFFECTS := [  # shared/types.ts EFFECTS, in order
+const EFFECTS := [  # in order
 	["airhorn", "sound", "Air horn", "📯", 2], ["drumroll", "sound", "Drum roll", "🥁", 2],
 	["rimshot", "sound", "Ba-dum-tss", "😏", 1], ["trombone", "sound", "Sad trombone", "🎺", 2],
 	["applause", "sound", "Applause", "👏", 1], ["crickets", "sound", "Crickets", "🦗", 1],
@@ -23,7 +22,7 @@ var _busy := false
 var _cooling := false
 var _blank_open := false
 var _blank_text := ""
-var _shown := ""  ## what the open pop-out shows, so it only rebuilds on change
+var _shown := ""
 var _panel: PanelContainer
 
 
@@ -55,7 +54,7 @@ static func points() -> int:
 	return int(Room.me().get("cardPoints", 0))
 
 
-## Why an extra can't be bought right now ("" if it can). Mirrors the web's blocked().
+## Why an extra can't be bought right now ("" if it can).
 static func blocked(item: String) -> String:
 	var v := Room.view
 	var me := Room.me()
@@ -92,7 +91,7 @@ func _sig() -> String:
 
 
 func _build_pop() -> Control:
-	# .extras-pop.paper: 330px wide, padding 12, scrolls when taller than the window
+	# 330px wide, padding 12, scrolls when taller than the window
 	_panel = DockPop.paper_panel(12, minf(330, get_viewport_rect().size.x - 100))
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -146,7 +145,7 @@ func _rebuild() -> void:
 		var can: bool = not me.is_empty() and not me.get("isBot", false)
 		for fx in EFFECTS:
 			grid.add_child(_fx_button(fx, pts, can))
-	# fit the window: max-height calc(100vh - 40px)
+	# fit the window: at most its height minus 40px
 	var fit := func():
 		if not is_instance_valid(col) or not is_instance_valid(sc):
 			return
@@ -157,14 +156,14 @@ func _rebuild() -> void:
 	col.minimum_size_changed.connect(fit)
 
 
-## .tile.flat.click.extra-btn: icon, name and why/what, cost.
+## A tile: icon, name and why/what, cost.
 func _extra_tile(x: Dictionary, small: String, cost: int, off: bool) -> Button:
 	var b := Button.new()
 	b.disabled = off
 	b.focus_mode = Control.FOCUS_ALL
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if not off else Control.CURSOR_ARROW
 	var flat := UI.pad(UI.box(UI.CARD, 14, 2, Color(UI.INK, 0.14)), 10, 9)
-	var lifted := UI.pad(UI.box(UI.CARD, 14, 2, UI.INK, 4, -2), 10, 9)
+	var lifted := UI.pad(UI.box(UI.CARD, 14, 2, UI.BRASS_LO, 4, -2), 10, 9)
 	b.add_theme_stylebox_override("normal", flat)
 	b.add_theme_stylebox_override("disabled", flat)
 	b.add_theme_stylebox_override("hover", lifted)
@@ -184,7 +183,7 @@ func _extra_tile(x: Dictionary, small: String, cost: int, off: bool) -> Button:
 	var text := UI.vbox(0)
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.add_child(UI.label(x.name, 14, 800, UI.INK))
-	var s := UI.label(small, 12, 650, UI.MUTED)  # 11.5px on the web
+	var s := UI.label(small, 12, 650, UI.MUTED)
 	s.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	s.add_theme_constant_override("line_spacing", 0)
 	# wrap at the width beside the icon and the cost tag, so the tile knows its height up front
@@ -212,7 +211,7 @@ func _extra_tile(x: Dictionary, small: String, cost: int, off: bool) -> Button:
 	return b
 
 
-## The blank card's text box and "Add" button (.chat-input).
+## The blank card's text box and "Add" button.
 func _blank_form() -> Control:
 	var row := UI.hbox(6)
 	var input := DockPop.small_input("Your answer card…", 140, _blank_text)
@@ -239,7 +238,7 @@ func _blank_form() -> Control:
 	return UI.margin(row, 0, 6, 0, 0)
 
 
-## .fx-btn: emoji, name, cost in the corner.
+## An effect button: emoji, name, cost in the corner.
 func _fx_button(fx: Array, pts: int, can: bool) -> Button:
 	var cost: int = fx[4]
 	var poor := pts < cost
@@ -283,7 +282,7 @@ func _fx_button(fx: Array, pts: int, can: bool) -> Button:
 	return b
 
 
-## .tag (.mustard / plain) with numbers.
+## A tag with numbers.
 func _tag(text: String, bg: Color, fg: Color, size := 10) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", UI.pad(UI.box(bg, 6), 7 if size >= 10 else 5, 2 if size >= 10 else 1))

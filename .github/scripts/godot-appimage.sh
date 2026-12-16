@@ -1,7 +1,5 @@
 #!/bin/sh
-# Wraps the Godot Linux build in an AppImage: the game itself plus a menu entry and icon, so it
-# looks like any other AppImage (and AppImageLauncher, Gear Lever and the like can add it to the
-# app menu). The game reads its data from inside its own file, so it needs nothing else.
+# Wraps the Godot Linux build in an AppImage with a menu entry and icon; the game reads its data from itself.
 #   godot-appimage.sh <linux build> <version> <out.AppImage>
 # Needs appimagetool on PATH, or APPIMAGETOOL set to it.
 set -eu

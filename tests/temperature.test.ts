@@ -7,7 +7,6 @@ import { TEMP_POINTS_TO_WIN, type GameState, type PackData, type TempReaction } 
 const PACKS = [base as PackData];
 const human = (id: string) => ({ id, name: id.toUpperCase(), isBot: false, avatar: 0, photo: null, cardPoints: 0 });
 
-/** A started Room Temperature game: the humans given, plus bots. */
 function game(opts: { humans?: string[]; bots?: number; points?: number } = {}) {
   const humans = opts.humans ?? ["me", "you", "them"];
   const s = E.createGame(humans[0], { mode: "temperature", smartBots: false, ...(opts.points ? { pointsToWin: opts.points } : {}) });
@@ -17,7 +16,6 @@ function game(opts: { humans?: string[]; bots?: number; points?: number } = {}) 
   return s;
 }
 
-/** The spotlight (a human) pitches the first prompt with the first cards in their hand. */
 function pitchFirst(s: GameState, now: number) {
   const id = s.czarId!;
   const prompt = s.promptChoices![0];

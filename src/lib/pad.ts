@@ -5,19 +5,8 @@ import { ACTIONS, STYLES, promptStyle, styleOf, type GlyphName, type InputKind, 
 export { ACTIONS, promptStyle, styleOf };
 export type { GlyphName, InputKind, PadAction, PromptStyle };
 
-/**
- * Controllers and button prompts (the desktop app's core/pad.gd).
- *
- * The Gamepad API is polled each frame while a pad is connected. A press becomes one of the
- * actions below and goes to the handlers registered with `onPad` (newest first; one returning
- * true takes it). If none does, the menus get the default: the d-pad and left stick move the
- * focus between buttons (in the open dialog, if there is one), A presses the focused button, B and
- * Menu send Escape (which closes dialogs and pauses the game).
- *
- * `usePad` says which device was used last ("mouse", "keyboard" or "pad") and which prompts to
- * show ("keyboard", "xbox" or "playstation"; the "buttonPrompts" setting can pin one). The mouse
- * pointer hides while a pad is in use.
- */
+// Gamepad API polled each frame. Presses go to handlers from `onPad` (newest first, one returning true takes it);
+// otherwise menus get the default: d-pad/left stick move focus, A presses, B/Menu send Escape.
 
 const DEADZONE = 0.5;
 const REPEAT_DELAY = 380; // a held direction repeats after this (ms)...
@@ -58,12 +47,9 @@ export function glyphUrl(name: GlyphName, style: PromptStyle): string | null {
   return g ? `${import.meta.env.BASE_URL}glyphs/${style}/${g}.svg` : null;
 }
 
-// ---------------------------------------------------------------- handlers
-
 type Handler = (a: PadAction) => boolean | void;
 const handlers: Handler[] = [];
 
-/** Takes pad actions (return true when handled). Returns the unsubscribe. */
 export function onPad(h: Handler): () => void {
   handlers.unshift(h);
   return () => {
@@ -76,8 +62,6 @@ export function emit(a: PadAction) {
   for (const h of [...handlers]) if (h(a)) return;
   menuDefault(a);
 }
-
-// ---------------------------------------------------------------- which device
 
 function setInput(kind: InputKind) {
   if (usePad.getState().input === kind) return;
@@ -105,8 +89,6 @@ function listen() {
   });
   window.addEventListener("gamepaddisconnected", () => usePad.setState({ connected: Math.max(0, usePad.getState().connected - 1) }));
 }
-
-// ---------------------------------------------------------------- polling
 
 const held = new Map<string, number>(); // what's down, and when it next repeats
 let running = false;
@@ -159,8 +141,6 @@ function press(pad: Gamepad, a: PadAction) {
   emit(a);
 }
 
-// ---------------------------------------------------------------- menus
-
 const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** Where the menu focus belongs: the open dialog, else a part of the screen that asked (data-pad-scope), else the page. */
@@ -185,7 +165,6 @@ export function focusEl(el: HTMLElement | null | undefined) {
   el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 }
 
-/** Focuses the first control in the scope when the focus isn't in it. True if it moved. */
 export function focusFirst(root = padScope()): boolean {
   const cur = document.activeElement as HTMLElement | null;
   if (cur && cur !== document.body && root.contains(cur)) return false;
@@ -193,7 +172,6 @@ export function focusFirst(root = padScope()): boolean {
   return true;
 }
 
-/** Moves the focus to the nearest control in a direction. */
 export function moveFocus(dir: "left" | "right" | "up" | "down", root = padScope()) {
   if (focusFirst(root)) return;
   const cur = document.activeElement as HTMLElement;
@@ -237,9 +215,6 @@ function menuDefault(a: PadAction) {
   } else if (a === "back" || a === "pause") escape();
 }
 
-// ---------------------------------------------------------------- rumble
-
-/** A short buzz (if the "rumble" setting is on and a pad is in use). */
 export function rumble(weak: number, strong: number, ms: number) {
   if (usePad.getState().input !== "pad" || !useSettings.getState().rumble) return;
   for (const p of navigator.getGamepads?.() ?? []) {

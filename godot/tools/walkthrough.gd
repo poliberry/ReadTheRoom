@@ -1,10 +1,7 @@
 extends Node
-## The whole game, start to finish: every page and dialog, then a full game against bots, filmed.
-## Every frame of the game is checked for cards passing through each other or the table (a card's
-## edge crossing another card's face, a corner dipping under the felt); each kind of clash is
-## printed once with its frame saved as clip-<n>.png. Screens are saved as <n>-<name>.png and the
-## moving frames (half size) under film/. Run with RTR_GODOT_ARGS="--fixed-fps 30" so every frame
-## is 1/30 s of game time:
+## The whole game, start to finish: every page and dialog, then a full game against bots, filmed. Every frame is checked for cards passing through each other or the table;
+## each kind of clash is printed once with its frame saved as clip-<n>.png. Screens are saved as <n>-<name>.png, moving frames (half size) under film/.
+## Use RTR_GODOT_ARGS="--fixed-fps 30" so every frame is 1/30 s of game time:
 ##   RTR_GODOT_ARGS="--fixed-fps 30" tools/run_local.sh res://tools/walkthrough.gd /tmp/rtr-walk 900
 ## RTR_BOTS (default 3) sets the bots, RTR_ONLY=screens|game runs one half.
 
@@ -33,9 +30,6 @@ func _ready() -> void:
 	print("WALK clashes: ", _clips if _clips else "none")
 	print("WALK done, errors=", errors)
 	_quit(0)
-
-
-# ---------------------------------------------------------------- pages and dialogs
 
 
 func _screens() -> void:
@@ -69,9 +63,6 @@ func _screens() -> void:
 		await shot("page-" + p)
 		Nav.home()
 		await _wait(1.0)
-
-
-# ---------------------------------------------------------------- a whole game
 
 
 func _game() -> void:
@@ -134,9 +125,6 @@ func _game() -> void:
 	print("WALK game over after %d rounds, phase=%s" % [rounds, Room.phase()])
 	if Room.phase() != "gameOver":
 		errors += 1
-
-
-# ---------------------------------------------------------------- filming and the clash check
 
 
 func _process(_delta: float) -> void:

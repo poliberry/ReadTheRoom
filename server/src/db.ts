@@ -28,7 +28,6 @@ export async function tx<T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
 
 let seeded: Promise<void> | null = null;
 
-/** Insert/refresh the official packs once per isolate (cheap no-op when unchanged). */
 export function ensureSeeded() {
   seeded ??= seedOfficial().catch((e) => {
     seeded = null;

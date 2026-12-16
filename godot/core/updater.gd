@@ -1,16 +1,6 @@
 extends Node
-## Auto-updates for the desktop builds (the web's src/lib/updater.ts).
-##
-## On launch, and every few hours while the game is open, look on GitHub for a newer
-## "vX.Y.Z-stable" release: those are this app's releases (the old Tauri app's are plain
-## "vX.Y.Z"). Its godot.json lists one build per platform with a SHA-256. With "Download updates
-## automatically" on, the build downloads in the background; nothing restarts on its own, so a game
-## in progress is never interrupted. "Restart now" quits, and a small script swaps the new build in
-## where this one is and starts it.
-##
-## Test hooks (never set in real use): RTR_UPDATE_FEED replaces the GitHub releases URL,
-## RTR_UPDATE_FORCE=1 allows updates from the editor, RTR_UPDATE_AUTOINSTALL=1 restarts as soon as
-## a download is ready.
+## Auto-updates for the desktop builds, from GitHub "vX.Y.Z-stable" releases (godot.json lists one build per platform with a SHA-256).
+## Test env vars: RTR_UPDATE_FEED (releases URL), RTR_UPDATE_FORCE=1 (allow in the editor), RTR_UPDATE_AUTOINSTALL=1 (restart once downloaded).
 
 signal changed
 
@@ -24,11 +14,10 @@ var status := "unsupported"
 var current := str(ProjectSettings.get_setting("application/config/version", "0.0.0"))
 var version := ""
 var notes := ""
-var progress := 0.0  ## 0..1 while downloading
+var progress := 0.0
 var error := ""
 var dismissed := false
-## The game server says this build is too old to play (its /config minVersion): the notice can't be
-## put off, and the update downloads straight away.
+## The game server says this build is too old to play (/config minVersion): can't be put off, downloads straight away.
 var required := false
 var min_version := ""
 
@@ -58,8 +47,7 @@ func supported() -> bool:
 	return OS.has_feature("template") or OS.get_environment("RTR_UPDATE_FORCE") == "1"
 
 
-## The key for this build in godot.json. On Linux the game comes as an AppImage, or as the plain
-## program (for installs like the old .deb's in /usr/bin, where an AppImage would need FUSE).
+## The key for this build in godot.json. Linux ships an AppImage, or the plain program (old .deb installs, where an AppImage would need FUSE).
 static func platform_key() -> String:
 	match OS.get_name():
 		"Windows":
@@ -118,8 +106,7 @@ func check(quiet := false) -> void:
 		download()
 
 
-## Finds the newest stable release that's newer than this build and has a build for this
-## platform: {version, notes, asset}, {} when we're up to date, or {error}.
+## Newest stable release newer than this build with a build for this platform: {version, notes, asset}, {} if up to date, or {error}.
 func _latest() -> Dictionary:
 	var feed := OS.get_environment("RTR_UPDATE_FEED")
 	var url := feed if feed else "https://api.github.com/repos/%s/releases?per_page=30" % REPO
@@ -260,9 +247,6 @@ static func older(a: String, b: String) -> bool:
 	return false
 
 
-# ---------------------------------------------------------------- swapping the build in
-
-
 ## Starts the script that waits for us to close, swaps the build in and starts it. "" when it's
 ## on its way; otherwise what went wrong.
 func _launch_installer(new_file: String) -> String:
@@ -379,9 +363,6 @@ func _clean_old() -> void:
 		return
 	for f in d.get_files():
 		d.remove(f)
-
-
-# ---------------------------------------------------------------- helpers
 
 
 func _to(s: String) -> void:

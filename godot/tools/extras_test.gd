@@ -1,7 +1,5 @@
 extends Node
-## Drives the table extras (chat, emotes, Card Point extras, Write a card, Share) through a bots
-## game and saves screenshots. The components are mounted the way the lobby and game should
-## mount them: the lobby's chat on the lobby screen, the dock buttons in game.gd's slots.
+## Drives the table extras (chat, emotes, Card Point extras, Write a card, Share) through a bots game and saves screenshots.
 ## Run: RTR_SHOTS_DIR=<folder> tools/run_local.sh res://tools/extras_test.gd "" 600
 
 var shots := OS.get_environment("RTR_SHOTS")
@@ -33,9 +31,6 @@ func _ready() -> void:
 
 func _screen() -> Control:
 	return get_tree().current_scene.get("_screen")
-
-
-# ---------------------------------------------------------------- lobby
 
 
 func _lobby() -> void:
@@ -100,9 +95,6 @@ func _lobby() -> void:
 	layer.queue_free()
 
 
-# ---------------------------------------------------------------- game
-
-
 func _game() -> void:
 	await Room.set_settings({"pointsToWin": 2})
 	await Room.start()
@@ -165,7 +157,7 @@ func _game() -> void:
 	await _wait(0.6)
 	await shot("17-effect")
 	_check(extras._cooling and not extras.is_open, "effect played, extras closed and cooling down")
-	# a click anywhere else closes a pop-out (the web's useOutside)
+	# a click anywhere else closes a pop-out
 	emote.button.pressed.emit()
 	await _wait(0.3)
 	_click(Vector2(900, 420))
@@ -215,9 +207,6 @@ func _game() -> void:
 		await shot("23-shared")
 	else:
 		print("EXTRAS no ShareSlot at game over")
-
-
-# ---------------------------------------------------------------- helpers
 
 
 ## One move of the game: pick a prompt or a winner as judge, or play our first card(s).

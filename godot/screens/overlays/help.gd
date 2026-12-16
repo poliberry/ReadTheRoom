@@ -1,5 +1,5 @@
 extends "res://screens/overlays/overlay_modal.gd"
-## The web's HowToPlay (src/screens/Overlays.tsx): the four steps of a round and the shortcuts.
+## The four steps of a round and the shortcuts.
 
 const Kit := preload("res://screens/overlays/kit.gd")
 const STEPS := [
@@ -35,6 +35,7 @@ func _init() -> void:
 		tile.add_child(row)
 		grid.add_child(tile)
 	body.add_child(grid)
+	body.add_child(_chaos())
 	body.add_child(_controls())
 
 	var foot := UI.hbox(4)
@@ -59,7 +60,40 @@ const CONTROLS := [
 	["move", "Move between cards"], ["rtr_select", "Pick a card"], ["rtr_confirm", "Play / crown"],
 	["rtr_back", "Clear your pick"], ["rtr_favourite", "Favourite"], ["rtr_react", "React"],
 	["rtr_chat", "Chat"], ["rtr_hud", "Action bar"], ["rtr_pause", "Menu"], ["cancel", "Back"],
+	["rtr_perk", "Perks (Chaos)"],
 ]
+
+
+## Chaos, for rooms that turn it on.
+func _chaos() -> Control:
+	var tile := Kit.tile(14)
+	var col := UI.vbox(6)
+	var head := UI.hbox(8)
+	head.add_child(UI.label("Chaos", 16, 800, UI.INK))
+	head.add_child(UI.spacer())
+	head.add_child(UI.label("A lobby setting: Off  ·  Some  ·  Lots", 12, 700, UI.MUTED))
+	col.add_child(head)
+	for line in [
+		["Perks.", "Draft one of three at the start and hold up to two. Only you see which; your plate shows how many. Open them with the ⚡ button by your plate: a gold chip to double or nothing, a veto, a peek, a bribe, a pickpocket and more."],
+		["Table events.", "Some rounds a card flips off the red Chaos deck: Double Points, Hot Potato (15 seconds, and the last card played scores nothing), Blackout (your hand is face down), Mutiny (no judge: everyone votes) and others."],
+		["Votes.", "When a vote opens, pick a choice on its panel, or the answer itself on the table. You can change it until the clock runs out."],
+		["Match point.", "If two players start a round one point from winning, it's Sudden Death: only they play, and the winner takes the game."],
+	]:
+		var l := RichTextLabel.new()
+		l.bbcode_enabled = true
+		l.fit_content = true
+		l.scroll_active = false
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		l.add_theme_font_override("normal_font", UI.font(600))
+		l.add_theme_font_override("bold_font", UI.font(800))
+		l.add_theme_font_size_override("normal_font_size", 13)
+		l.add_theme_font_size_override("bold_font_size", 13)
+		l.add_theme_color_override("default_color", UI.MUTED)
+		l.text = "[b][color=#%s]%s[/color][/b] %s" % [UI.INK.to_html(false), line[0], line[1]]
+		col.add_child(l)
+	tile.add_child(col)
+	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return UI.margin(tile, 0, 14, 0, 0)
 
 
 func _controls() -> Control:

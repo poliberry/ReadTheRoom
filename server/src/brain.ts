@@ -1,14 +1,7 @@
 // Smarter bots, server side: ask an OpenRouter model what the bots should do and say.
-//
-// The bots use DeepSeek V4.1 Flash (a paid model, a fraction of a cent per decision). Spending is
-// bounded three ways: only models listed in PRICE_CAPS (or free ones) are ever used; every request
-// carries a price cap, so OpenRouter refuses rather than bills more if only a pricier provider is
-// up; and paid requests stop for the day after BOT_DAILY_PAID_CALLS (per server instance). After
-// that, or when a paid request fails (no credit, say), the bots ask the free router instead, and
-// when that runs out too, they play on their own.
-//
-// The model can be changed with BOT_MODEL (environment, or private.settings) to another listed
-// or free model.
+// Spending is bounded: only models in PRICE_CAPS (or free ones) are used, each request carries a price cap,
+// and paid requests stop for the day after BOT_DAILY_PAID_CALLS per instance. After that, or when a paid
+// request fails, the bots ask the free router, and when that runs out they play on their own.
 
 import { brainMessages, parseBrainReply, type BotPlan, type BotWork } from "../../shared/bots";
 import { pool } from "./db";
@@ -26,8 +19,7 @@ const DAILY_PAID_CALLS = Math.max(0, Number(process.env.BOT_DAILY_PAID_CALLS ?? 
 
 const isFree = (m: string) => m === FREE_MODEL || m.endsWith(":free");
 
-// The OpenRouter key (and optionally BOT_MODEL) come from the environment, or else from the
-// database (private.settings), which can be set from the Neon console's SQL editor without a redeploy:
+// The OpenRouter key and optional BOT_MODEL come from the environment, or from private.settings:
 //   INSERT INTO private.settings (name, value) VALUES ('OPENROUTER_API_KEY', 'sk-or-...')
 //   ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
 const SETTINGS_TTL_MS = 60_000;
@@ -67,7 +59,6 @@ function paidAllowed() {
 
 export const brainEnabled = async () => !!(await apiKey()) && (paidAllowed() || Date.now() >= paused.free);
 
-/** Ask the model; resolves to a validated plan, or null on any failure (bots then play as usual). */
 export async function think(work: BotWork): Promise<BotPlan | null> {
   const key = await apiKey();
   if (!key) return null;

@@ -42,7 +42,6 @@ PAD_RIM = "#3a414c"
 PAD_LIFT = "#0d0f12"
 PAD_TEXT = "#eef1f5"
 
-# ---------------------------------------------------------------- text as paths
 
 _fonts: dict[tuple[int, int], TTFont] = {}
 
@@ -92,7 +91,6 @@ def fit_text(s: str, cx: float, cy: float, max_w: float, size: float, fill: str,
     return f'<path d="{text_path(s, size, cx, cy, weight, width)}" fill="{fill}"/>'
 
 
-# ---------------------------------------------------------------- shapes
 
 
 def svg(w: int, h: int, body: str) -> str:
@@ -244,7 +242,6 @@ def mouse(button: str) -> str:
     return svg(64, 64, body)
 
 
-# ---------------------------------------------------------------- the sets
 
 
 def build() -> dict[str, dict[str, str]]:

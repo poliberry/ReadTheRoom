@@ -1,8 +1,6 @@
 extends Node
-## Every font the game can use (the bundled card fonts and every font installed here), measured
-## the way the game draws it (UI.font's FontVariation over the base, and as SystemFont for an
-## installed one): each one's line height and the width of a sample, next to Archivo's. A font
-## much bigger or smaller than Archivo at the same size is flagged. Also saves a sheet of samples.
+## Measures every font the game can use (bundled card fonts and installed ones) the way the game draws it: line height and sample width next to Archivo's.
+## A font much bigger or smaller than Archivo at the same size is flagged. Also saves a sheet of samples.
 ##   RTR_AUTOTEST=res://tools/font_size_test.gd RTR_SHOTS=/tmp/rtr-fonts xvfb-run -a godot --path .
 
 const SAMPLE := "Hamburgefonstiv"

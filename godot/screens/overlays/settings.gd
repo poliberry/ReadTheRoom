@@ -1,6 +1,5 @@
 extends "res://screens/overlays/overlay_modal.gd"
-## The web's SettingsModal (src/screens/Overlays.tsx): Audio, Look, Graphics, Gameplay and System
-## tabs over Prefs (the same keys as src/lib/settings.ts), "Reset to defaults" and Done.
+## Audio, Look, Graphics, Gameplay and System tabs over Prefs, "Reset to defaults" and Done.
 
 const Kit := preload("res://screens/overlays/kit.gd")
 const LookTab := preload("res://screens/overlays/look_tab.gd")
@@ -73,7 +72,7 @@ func _audio() -> void:
 	_add([
 		_volume("Master volume", "volume"),
 		_volume("Music", "musicVolume"),
-		Kit.row("Music style", "Shuffle picks a different one each game", _seg("musicStyle", [["chill", "Chill"], ["pop", "Pop"], ["edm", "EDM"], ["shuffle", "Shuffle"]])),
+		Kit.row("Music style", "Shuffle picks a different one each game", _seg("musicStyle", [["score", "Score"], ["chill", "Chill"], ["pop", "Pop"], ["edm", "EDM"], ["shuffle", "Shuffle"]])),
 		Kit.row("Room music", "In private rooms, play the music pack the host picked instead", _switch("roomMusic")),
 		_volume("Effects", "sfxVolume"),
 		Kit.row("Menu sounds", "Clicks and blips when you use buttons and menus", _switch("uiSounds")),
@@ -99,8 +98,7 @@ func _gameplay() -> void:
 	])
 
 
-## The web's SystemTab, as the desktop app shows it: the version, checking for updates (Updates),
-## and Discord.
+## The System tab: the version, checking for updates (Updates), and Discord.
 func _system() -> void:
 	var version_row := Kit.row("Version " + Updates.current, " ", UI.hbox(0))
 	var hint: Label = version_row.get_child(0).get_child(0).get_child(1)
@@ -129,7 +127,7 @@ func _system() -> void:
 	render.call()
 	var auto := _switch("autoUpdate")
 	auto.disabled = not Updates.supported()
-	# Discord: live when this build has a Discord client id (Discord.available()), as on the web
+	# Discord: live when this build has a Discord client id (Discord.available())
 	var has_discord: bool = Discord.available()
 	var presence_on: bool = has_discord and bool(Prefs.get_value("discordPresence"))
 	var discord := Switch.new(presence_on)

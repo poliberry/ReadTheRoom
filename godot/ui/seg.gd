@@ -1,8 +1,6 @@
 class_name Seg
 extends PanelContainer
-## A segmented control (.seg on paper) or dark tabs (.tabs-dark on the felt).
-##   var s := Seg.new([["chill", "Chill"], ["pop", "Pop"]], "chill")
-##   s.changed.connect(func(v): ...)
+## A segmented control (on paper) or dark tabs (on the felt).
 
 signal changed(value: String)
 
@@ -14,9 +12,10 @@ var _dark := false
 func _init(options: Array, start := "", dark := false, block := false) -> void:
 	_dark = dark
 	value = start
-	var bg := Color(14 / 255.0, 19 / 255.0, 26 / 255.0, 0.7) if dark else UI.PAPER
-	var edge := Color(UI.PAPER, 0.12) if dark else Color(UI.INK, 0.14)
-	add_theme_stylebox_override("panel", UI.pad(UI.box(bg, 12, 2, edge), 4, 4))
+	# a recessed tray; the picked option is a chip lying in it
+	var bg := Color(UI.SLAB, 0.72) if dark else UI.PAPER.darkened(0.07)
+	var edge := Color(UI.BRASS, 0.42) if dark else Color(UI.EDGE, 0.22)
+	add_theme_stylebox_override("panel", UI.pad(UI.box(bg, 12, 2 if not dark else 1, edge), 4 if not dark else 5, 4 if not dark else 5))
 	var row := UI.hbox(4)
 	add_child(row)
 	if not block:
@@ -45,7 +44,7 @@ func select(v: String, user := false) -> void:
 	value = v
 	_style()
 	if user:
-		Sfx.play("tab")  # the web plays the tab sound on segmented controls
+		Sfx.play("tab")  # tab sound
 		changed.emit(v)
 
 
@@ -54,9 +53,11 @@ func _style() -> void:
 		var b: Button = _buttons[v]
 		var on: bool = v == value
 		var fill := (UI.CARD if _dark else UI.INK) if on else Color(0, 0, 0, 0)
-		var fg := (UI.INK if _dark else UI.CARD) if on else (UI.MUTED_2 if _dark else UI.MUTED)
+		var fg := (UI.INK if _dark else UI.CARD) if on else (UI.MUTED_2 if _dark else UI.INK_3.lerp(UI.MUTED, 0.45))
 		var hover_fg := fg if on else (UI.CARD if _dark else UI.INK)
-		var sb := UI.pad(UI.box(fill, 8), 16 if _dark else 14, 8)
+		var sb := UI.pad(UI.box(fill, 8, 1 if on else 0, UI.BRASS_LO if _dark else UI.BRASS), 16 if _dark else 14, 8)
+		if on:
+			UI.shadow(sb, 3, 1, 0.3)
 		for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 			b.add_theme_stylebox_override(st, sb if st != "focus" else UI._focus_ring())
 		b.add_theme_color_override("font_color", fg)

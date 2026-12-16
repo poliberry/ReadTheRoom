@@ -1,8 +1,6 @@
 extends Control
-## The web's <Plates> (src/screens/Game.tsx): a chip per player with their avatar, name, what
-## they're doing (judge / played / choosing…) and score. Each sits at the player's seat round the
-## table, by the fan of cards they hold; yours sits bottom left, by your hand. Scores that go up
-## pop a "+1", and emotes show in a bubble under the plate for a few seconds.
+## A chip per player with their avatar, name, what they're doing (judge / played / choosing…) and score. Each sits at the player's seat round the
+## table, by the fan of cards they hold; yours sits bottom left, by your hand. Scores that go up pop a "+1", and emotes show in a bubble under the plate.
 
 var table: Table3D
 var hand_line := 0.21  ## the top of your hand as a share of the window's height (set by the game screen)
@@ -12,6 +10,7 @@ var _seat_ids := []
 const EMOTE_SHOW_MS := 3500
 const EMOTE_LABELS := {"👋": "Hi!", "⏰": "Hurry up!", "😂": "Haha", "🔥": "Nice one", "🤔": "Hmm…", "😤": "Rigged!", "🫡": "Respect", "GG": "Good game"}
 const DONE := Color("#7fd39a")
+const Chaos := preload("res://screens/game/chaos.gd")
 
 var _plates := {}  ## player id -> plate (Control)
 const TEMP_LABELS := {"laugh": "Laughed", "groan": "Groaned", "gasp": "Gasped", "silence": "Silent"}
@@ -67,6 +66,12 @@ func update_view(v: Dictionary, me_id: String) -> void:
 	_update_emotes(v)
 
 
+## Your own plate on screen (the perk button sits beside it).
+func my_rect() -> Rect2:
+	var wrap: Control = _plates.get(_me)
+	return Rect2(wrap.position, wrap.size) if wrap else Rect2()
+
+
 func _process(_d: float) -> void:
 	# emote bubbles expire on the clock, not on a new view
 	if not _emote_shown.is_empty():
@@ -113,6 +118,10 @@ func _place_overlays(wrap: Control) -> void:
 	var dbl := over.get_node_or_null("Double") as Control
 	if dbl:
 		dbl.position = r.position + Vector2(-6, -9)
+	var perks := over.get_node_or_null("Perks") as Control
+	if perks:
+		perks.size = perks.get_combined_minimum_size()
+		perks.position = Vector2(r.end.x - perks.size.x + 8, r.end.y - 9 - (6 if tab else 0))
 	var em := over.get_node_or_null("Emote") as Control
 	if em:
 		em.position = Vector2(r.position.x + (r.size.x - em.size.x) / 2, r.end.y + 8)
@@ -122,9 +131,6 @@ func _place_overlays(wrap: Control) -> void:
 			c.size = r.size
 		if c.has_meta("plus"):
 			c.position.x = r.position.x + r.size.x / 2 - c.size.x / 2
-
-
-# ---------------------------------------------------------------- one plate
 
 
 ## A plate: [margin (judge drops 4px)] > [panel: avatar, name/status, score] with an overlay layer
@@ -182,14 +188,17 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 	var panel: PanelContainer = wrap.get_node("Panel")
 	var row: HBoxContainer = panel.get_node("Row")
 	var over: Control = panel.get_node("Over")
-	var judge: bool = p.id == v.get("czarId") and phase != "gameOver"
+	var chaos: Dictionary = v.get("chaos") if v.get("chaos") is Dictionary else {}
+	# a Mutiny has no judge once the prompt is down
+	var judge: bool = p.id == v.get("czarId") and phase != "gameOver" and not (chaos.get("event") == "mutiny" and phase != "choosing")
+	var benched: bool = chaos.get("suddenDeath") is Array and not (chaos.suddenDeath as Array).has(p.id) and phase != "gameOver"
 	var won: bool = phase in ["reveal", "gameOver"] and v.get("roundWinnerId") == p.id
 	var me: bool = p.id == me_id
 	var away := not bool(p.get("connected", true))
 
-	# look
-	var bg := UI.CARD if judge else Color(14 / 255.0, 19 / 255.0, 26 / 255.0, 0.82)
-	var edge := UI.INK if judge else (UI.MUSTARD if won else Color(UI.PAPER, 0.45 if me else 0.12))
+	var bg := UI.CARD if judge else Color(UI.SLAB, 0.82)
+	# smoked glass with a brass rim (brighter round your own); the judge's is a card on a brass lift
+	var edge := UI.BRASS_LO if judge else (UI.MUSTARD if won else (Color(UI.BRASS_HI, 0.85) if me else Color(UI.BRASS, 0.4)))
 	var sb := UI.box(bg, 14, 2, edge, 4 if judge else 0)
 	if judge and won:
 		sb.border_color = UI.MUSTARD
@@ -197,7 +206,7 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 	UI.pad(sb, 7, 7)
 	sb.content_margin_right = 9
 	if judge:
-		sb.content_margin_bottom = 13  # the ink lift under the judge's plate sits below the content
+		sb.content_margin_bottom = 13  # the lift under the judge's plate sits below the content
 	panel.add_theme_stylebox_override("panel", sb)
 	wrap.add_theme_constant_override("margin_top", 4 if judge else 0)
 	wrap.add_theme_constant_override("margin_bottom", 0 if judge else 4)
@@ -224,6 +233,8 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 	var kind := ""
 	if judge:
 		status = "Picking" if phase in ["judging", "choosing"] else "Judge"
+	elif phase == "submitting" and benched:
+		status = "Sitting out"
 	elif phase == "submitting":
 		if p.get("submitted", false):
 			status = "Played"
@@ -232,8 +243,22 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 		else:
 			status = "Choosing"
 			kind = "thinking"
+	elif phase == "vote" and chaos.get("vote") is Dictionary and (chaos.vote.get("voters", []) as Array).has(p.id):
+		if (chaos.vote.get("voted", []) as Array).has(p.id):
+			status = "Voted"
+			kind = "done"
+			status_color = DONE
+		else:
+			status = "Voting"
+			kind = "thinking"
 	elif won:
-		status = "+1 point"
+		# what the round paid: doubled, staked, or with the pot
+		var n := 1
+		var wi = v.get("winningIndex")
+		var subs: Array = v.get("submissions", []) if v.get("submissions") is Array else []
+		if wi != null and int(wi) < subs.size() and subs[int(wi)].get("chaos") is Dictionary and subs[int(wi)].chaos.get("points") != null:
+			n = int(subs[int(wi)].chaos.points)
+		status = "+%d point%s" % [n, "" if n == 1 else "s"]
 	elif away:
 		status = "Away"
 	var tv = v.get("temperature")
@@ -289,7 +314,7 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 			st.add_child(UI.label(status, 11, 700, status_color))
 		if kind == "thinking":
 			st.add_child(_thinking(status_color))
-	# the web's plate is 128-168px wide and sized to its name
+	# 128-168px wide, sized to its name
 	var font := UI.font(800)
 	var name_w := font.get_string_size(nm.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 	var status_w := UI.font(700).get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + (16 if kind != "" else 0)
@@ -298,7 +323,7 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 
 	# score
 	var pts: PanelContainer = row.get_node("Pts")
-	pts.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.PAPER if judge else UI.CARD, 8, 2, UI.INK), 6, 0))
+	pts.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.PAPER if judge else UI.CARD, 8, 2, UI.EDGE), 6, 0))
 	(pts.get_child(0) as Label).text = str(int(p.get("score", 0)))
 
 	# judge tab
@@ -309,6 +334,24 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 		var t := UI.tag("×2", UI.MUSTARD, UI.INK)
 		t.tooltip_text = "Playing two answers this round"
 		t.mouse_filter = Control.MOUSE_FILTER_PASS
+		return t)
+	# Chaos: Plot Armour, perks held, sitting out Sudden Death
+	var badges := Chaos.plate_badges(v, p.id)
+	var badge_key := JSON.stringify(badges)
+	var old_badges := over.get_node_or_null("Perks")
+	if old_badges and old_badges.get_meta("key", "") != badge_key:
+		old_badges.name = "PerksOld"
+		old_badges.queue_free()
+	_set_overlay(over, "Perks", not badges.is_empty(), func() -> Control:
+		var t := PanelContainer.new()
+		t.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.INK, 999, 2, UI.MUSTARD), 7, 0))
+		t.set_meta("key", badge_key)
+		t.mouse_filter = Control.MOUSE_FILTER_PASS
+		t.tooltip_text = ". ".join(badges.map(func(b): return b.tip))
+		var r := UI.hbox(4)
+		for b in badges:
+			r.add_child(UI.label(b.text, 12, 850, UI.MUSTARD))
+		t.add_child(r)
 		return t)
 	# winner: a mustard ring pulses out twice
 	if won and not wrap.get_meta("pulsed", false):
@@ -367,9 +410,6 @@ func _thinking(color: Color) -> Control:
 		tw.tween_interval(0.48 - i * 0.15)
 		d.modulate.a = 0.25
 	return box
-
-
-# ---------------------------------------------------------------- animations
 
 
 func _rise(c: Control) -> void:
@@ -439,9 +479,6 @@ func _pulse(over: Control) -> void:
 		tw.tween_callback(ring.queue_free)
 
 
-# ---------------------------------------------------------------- emotes
-
-
 func _update_emotes(v: Dictionary) -> void:
 	var latest := {}
 	for e in v.get("emotes", []):
@@ -472,7 +509,7 @@ func _bubble(emote: String) -> Control:
 	var wrap := Control.new()
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var b := PanelContainer.new()
-	var sb := UI.pad(UI.box(UI.CARD, 999, 2, UI.INK), 11, 5)
+	var sb := UI.pad(UI.box(UI.CARD, 999, 2, UI.EDGE), 11, 5)
 	sb.shadow_color = Color(0, 0, 0, 0.3)
 	sb.shadow_size = 8
 	sb.shadow_offset = Vector2(0, 4)

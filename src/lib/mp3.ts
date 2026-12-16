@@ -1,7 +1,5 @@
-// Turns any audio file this browser can read into an MP3, the one format every player of the
-// game can play: the desktop app plays sound with the system's web engine, and macOS's won't
-// play OGG while the Linux build's can't play AAC. Decoding uses the browser; encoding runs in
-// a worker (mp3.worker.ts).
+// Converts any audio the browser can decode to MP3. The desktop webviews disagree on formats
+// (macOS cannot play OGG, the Linux build cannot play AAC); encoding runs in mp3.worker.ts.
 import { decode } from "../ui/webClip";
 import type { Mp3Job, Mp3Reply } from "./mp3.worker";
 

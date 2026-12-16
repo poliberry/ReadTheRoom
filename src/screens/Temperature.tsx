@@ -1,6 +1,5 @@
-// Room Temperature at the table: the spotlight builds a line, everyone secretly predicts how the
-// room will take it, then everyone taps their real reaction. The 3-D table is reused: these helpers
-// dress each phase up as the classic phase that lays the cards out the right way.
+// Room Temperature at the table: helpers that dress each phase as the classic phase that lays out
+// the 3-D table the right way.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { TEMP_REACTIONS, TEMP_REACTION_LABELS, type PromptCard, type PublicSubmission, type PublicView, type ResponseCard, type TempMine, type TempReaction } from "../../shared/types";
 import { act } from "../game/store";
@@ -14,16 +13,11 @@ export const REACTION_EMOJI: Record<TempReaction, string> = { laugh: "😂", gro
 export const REACTION_GLYPHS: GlyphName[] = ["select", "back", "favourite", "confirm"];
 const PAD_REACTION: Record<string, number> = { select: 0, back: 1, favourite: 2, confirm: 3 };
 
-export const isTemperatureView = (v: PublicView | null | undefined): v is PublicView & { temperature: NonNullable<PublicView["temperature"]> } =>
-  !!v?.temperature;
-
-/** How a count reads: "3 laughs", "1 groan", "2 silent". */
 function countText(r: TempReaction, n: number) {
   return r === "silence" ? `${n} silent` : `${n} ${r}${n === 1 ? "" : "s"}`;
 }
 
 export interface TempTable {
-  /** The view the 3-D table draws. */
   tableView: PublicView;
   selected: string[];
   judgePick: number | null;
@@ -31,9 +25,7 @@ export interface TempTable {
   onJudgeClick: (i: number) => void;
   onHandDoubleClick: (id: string) => void;
   onJudgeDoubleClick: (i: number) => void;
-  /** The hand card under the controller cursor while building a line. */
   pointed: string | null;
-  /** Keyboard and controller (Game routes them here first). */
   key: (e: KeyboardEvent) => boolean;
   pad: (a: string) => boolean;
   hud: {
@@ -53,7 +45,6 @@ export interface TempTable {
 
 const blankChoice = (round: number, i: number): PromptCard => ({ id: `tc-${round}-${i}`, text: "", pick: 1 });
 
-/** The table, the keys and the HUD's state for a Room Temperature round. */
 export function useTemperature(view: PublicView | null, hand: ResponseCard[], meId: string, temp: TempMine | null, spectator: boolean): TempTable | null {
   const [choice, setChoice] = useState<number | null>(null);
   const [step, setStep] = useState<"prompt" | "cards">("prompt");
@@ -65,7 +56,6 @@ export function useTemperature(view: PublicView | null, hand: ResponseCard[], me
     setStep("prompt");
     setPicked([]);
   }, [roundKey]);
-  // the controller cursor over your hand while you pick the line's answer
   const cursor = useRef(-1);
   const [cursorKey, setCursorKey] = useState<string | null>(null);
   useEffect(() => {
@@ -133,7 +123,6 @@ export function useTemperature(view: PublicView | null, hand: ResponseCard[], me
     }
   };
 
-  // ---- the table, dressed as the classic phase that lays it out right ----
   let tableView: PublicView;
   let selected: string[] = [];
   let judgePick: number | null = null;
@@ -165,7 +154,6 @@ export function useTemperature(view: PublicView | null, hand: ResponseCard[], me
     tableView = { ...view, promptChoices: [], submissions: [] };
   }
 
-  // ---- keys: 1-4 react, 1-3 / 1-9 build the line, Enter confirm, Backspace back ----
   const key = (e: KeyboardEvent) => {
     const n = Number(e.key);
     if (view.phase === "predict" || view.phase === "react") {
@@ -191,7 +179,6 @@ export function useTemperature(view: PublicView | null, hand: ResponseCard[], me
     }
     return false;
   };
-  // ---- controller: A B X Y are the four reactions; building a line uses the usual cursor ----
   const pad = (a: string) => {
     if ((view.phase === "predict" || view.phase === "react") && a in PAD_REACTION) {
       react(TEMP_REACTIONS[PAD_REACTION[a]]);
@@ -244,8 +231,6 @@ export function useTemperature(view: PublicView | null, hand: ResponseCard[], me
     hud: { view, meId, spectator, temp, step: pitching ? step : null, choice, picked, busy, back, confirm: () => confirm(), react },
   };
 }
-
-/* ---------------------------------------------------------------- the HUD */
 
 export function TempHud({ t, hints, input, padHints }: { t: TempTable["hud"]; hints: boolean; input: string; padHints?: ReactNode }) {
   const { view, meId, spectator, temp } = t;
@@ -354,7 +339,6 @@ export function TempHud({ t, hints, input, padHints }: { t: TempTable["hud"]; hi
   );
 }
 
-/** The Read: how the room really took the line, and how everyone's prediction did. */
 function ReadPanel({ view, meId }: { view: PublicView; meId: string }) {
   const tv = view.temperature!;
   const counts = tv.counts!;
@@ -407,7 +391,6 @@ function ReadPanel({ view, meId }: { view: PublicView; meId: string }) {
 
 const verb = (r: TempReaction) => ({ laugh: "laughed", groan: "groaned", gasp: "gasped", silence: "went quiet" })[r];
 
-/** Plate status during a Room Temperature round. */
 export function tempPlateStatus(view: PublicView, playerId: string): { text: string; done: boolean } | null {
   const tv = view.temperature;
   if (!tv) return null;
@@ -420,6 +403,3 @@ export function tempPlateStatus(view: PublicView, playerId: string): { text: str
   }
   return null;
 }
-
-/** For awards and banners: what a reaction is called. */
-export const reactionLabel = (r: TempReaction) => TEMP_REACTION_LABELS[r];

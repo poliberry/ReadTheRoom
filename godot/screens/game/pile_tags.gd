@@ -1,6 +1,5 @@
 extends Control
-## The web's <PileTags> (src/screens/Game.tsx): every played card gets a tag on its bottom edge,
-## with reactions and a favourite button while judging, and who played it once the judge picks.
+## Every played card gets a tag on its bottom edge, with reactions and a favourite button while judging, and who played it once the judge picks.
 ## Positions come from the 3D table (Table3D.card_screen_point) and follow the cards as they move.
 
 signal react(index: int, emoji: Variant)
@@ -10,6 +9,7 @@ signal report(text: String)
 const REACTIONS := ["😂", "🔥", "💀", "😬", "🤢", "👏"]
 const FAV := Color("#ff7a9a")
 const FAV_ON := Color("#e8476a")
+const Chaos := preload("res://screens/game/chaos.gd")
 
 var table: Table3D
 var _view: Dictionary = {}
@@ -17,6 +17,7 @@ var _me := ""
 var read_only := false  ## watching: the names and counts, no buttons
 var _mine: Array = []  ## my submitted cards (to spot my own pile before names are shown)
 var _wraps := {}  ## index -> the tag's column
+var _stamps := {}  ## index -> the Chaos stamps, on the foot of the card
 var _keys := {}  ## index -> the table keys of its cards
 var _picker := -1
 var _picker_panel: Control  ## the emoji picker, while it's open
@@ -40,9 +41,10 @@ func update_view(v: Dictionary, me_id: String, my_submitted: Array) -> void:
 		_round_phase = rp
 		_picker = -1
 	var subs: Array = v.get("submissions", [])
-	var show := phase in ["judging", "reveal"] and subs.any(func(s): return s.get("cards") != null)
+	var show := phase in ["judging", "vote", "reveal"] and subs.any(func(s): return s.get("cards") != null)
 	# rebuild only when something on the tags changed (polls bring the same view again and again)
-	var sig := JSON.stringify([rp, show, subs, v.get("winningIndex"), _picker, my_submitted.map(func(c): return c.id)])
+	var chaos: Dictionary = v.get("chaos") if v.get("chaos") is Dictionary else {}
+	var sig := JSON.stringify([rp, show, subs, v.get("winningIndex"), _picker, my_submitted.map(func(c): return c.id), chaos.get("vote", {}).get("options") if chaos.get("vote") is Dictionary else null, chaos.get("verdict")])
 	if sig == _sig:
 		return
 	_sig = sig
@@ -51,6 +53,7 @@ func update_view(v: Dictionary, me_id: String, my_submitted: Array) -> void:
 	_picker_panel = null
 	_reactable.clear()
 	_wraps.clear()
+	_stamps.clear()
 	_keys.clear()
 	if not show:
 		return
@@ -67,7 +70,9 @@ func update_view(v: Dictionary, me_id: String, my_submitted: Array) -> void:
 			continue
 		var can_react: bool = sub.get("reactions") is Dictionary and sub.get("favouritedBy") is Array
 		var pid = sub.get("playerId")
-		if not can_react and pid == null:
+		var stamps := Chaos.stamps(sub, v, me_id)
+		var ballot := _ballot_tag(chaos, i, phase)
+		if not can_react and pid == null and stamps == null and ballot == null:
 			continue
 		var p := {}
 		for pl in v.get("players", []):
@@ -84,7 +89,14 @@ func update_view(v: Dictionary, me_id: String, my_submitted: Array) -> void:
 			var tag := _name_tag(p, won)
 			tag.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			col.add_child(tag)
-		if can_react:
+		if ballot:
+			ballot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			col.add_child(ballot)
+		if stamps:
+			add_child(stamps)
+			_stamps[i] = stamps
+		# reactions wait while the table votes: the ballot sits where they'd go
+		if can_react and phase != "vote":
 			col.add_child(_react_row(i, sub, mine, my_fav == i, phase))
 			if _picker == i:
 				var pk := _picker_row(i, sub)
@@ -97,7 +109,7 @@ func update_view(v: Dictionary, me_id: String, my_submitted: Array) -> void:
 		for j in maxi(cards.size(), pick):
 			keys.append("pile-%d-%d-%d" % [int(v.get("round", 0)), i, j])
 		_keys[i] = keys
-		# tag-in: each tag pops up in turn
+		# each tag pops up in turn
 		if not Prefs.get_value("reduceMotion") and not _seen.has("%s-%d" % [v.get("round"), i]):
 			_seen["%s-%d" % [v.get("round"), i]] = true
 			col.modulate.a = 0
@@ -113,6 +125,28 @@ var _seen := {}
 func _process(_d: float) -> void:
 	if not _wraps.is_empty():
 		_place()
+
+
+## In a vote on the answers, which choice this pile is ("Card 2"); at the reveal, the votes it got.
+func _ballot_tag(chaos: Dictionary, i: int, phase: String) -> Control:
+	var vote = chaos.get("vote")
+	var verdict = chaos.get("verdict")
+	var text := ""
+	if phase == "vote" and vote is Dictionary:
+		for o in vote.get("options", []):
+			if o.get("pile") != null and int(o.pile) == i:
+				text = str(o.get("label", "")).to_upper()
+	elif phase == "reveal" and verdict is Dictionary:
+		var options: Array = verdict.get("options", [])
+		var counts: Array = verdict.get("counts", [])
+		for k in options.size():
+			if options[k].get("pile") != null and int(options[k].pile) == i and k < counts.size():
+				text = "%d VOTE%s" % [int(counts[k]), "" if int(counts[k]) == 1 else "S"]
+	if text == "":
+		return null
+	var t := UI.tag(text, UI.MUSTARD, UI.INK, UI.INK)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
 
 
 ## Middle of the pile's bottom edge, in screen pixels.
@@ -140,6 +174,8 @@ func _place() -> void:
 		var at = _anchor(i)
 		col.visible = at != null
 		if at == null:
+			if _stamps.has(i):
+				_stamps[i].visible = false
 			continue
 		_fit_name(col, i)
 		var sz := col.get_combined_minimum_size()
@@ -147,9 +183,27 @@ func _place() -> void:
 		# the name tag sits on the cards' bottom edge; just reactions sit clear below them
 		var dy := -16.0 if col.get_meta("tagged") else 10.0
 		col.position = (Vector2(at.x - sz.x / 2, at.y + dy)).round()
+		var st: Control = _stamps.get(i)
+		if st:
+			st.visible = true
+			var w := minf(float(st.get_meta("natural")), _pile_width(i) - 12.0)
+			st.custom_minimum_size.x = w
+			st.size = Vector2(w, st.get_combined_minimum_size().y)
+			st.position = Vector2(at.x - w / 2, at.y - (26.0 if col.get_meta("tagged") else 30.0) - st.size.y).round()
 
 
-## The web caps a name tag at the pile's width (at least 120px) and cuts long names short.
+func _pile_width(i: int) -> float:
+	var lo := INF
+	var hi := -INF
+	for k in _keys.get(i, []):
+		var r = table.card_screen_rect(k) if table.has_method("card_screen_rect") else null
+		if r != null:
+			lo = minf(lo, r.position.x)
+			hi = maxf(hi, r.end.x)
+	return hi - lo if hi > lo else 170.0
+
+
+## A name tag is capped at the pile's width (at least 120px); long names are cut short.
 func _fit_name(col: Control, i: int) -> void:
 	if not col.get_meta("tagged") or not table.has_method("card_screen_rect"):
 		return
@@ -204,12 +258,9 @@ func _input(event: InputEvent) -> void:
 			update_view.call_deferred(_view, _me, _mine)
 
 
-# ---------------------------------------------------------------- pieces
-
-
 func _name_tag(p: Dictionary, won: bool) -> Control:
 	var t := PanelContainer.new()
-	var sb := UI.box(UI.MUSTARD if won else UI.INK, 999, 2, UI.INK if won else Color(UI.PAPER, 0.16))
+	var sb := UI.box(UI.MUSTARD if won else UI.INK, 999, 2, Color("#86621f") if won else Color(UI.BRASS, 0.5))
 	sb.content_margin_left = 4
 	sb.content_margin_right = 11
 	sb.content_margin_top = 4
@@ -299,7 +350,7 @@ func _react_row(i: int, sub: Dictionary, mine: bool, faved: bool, phase: String)
 					break
 			flag.pressed.connect(func(): report.emit(text))
 			row.add_child(flag)
-	# the web caps the row at 260px and lets it wrap
+	# the row is capped at 260px and wraps
 	row.custom_minimum_size.x = minf(260, _row_width(row))
 	return row
 
@@ -313,7 +364,7 @@ func _row_width(row: Control) -> float:
 
 func _picker_row(i: int, sub: Dictionary) -> Control:
 	var p := PanelContainer.new()
-	var sb := UI.pad(UI.box(UI.INK, 999, 2, Color(UI.PAPER, 0.2)), 4, 4)
+	var sb := UI.pad(UI.box(UI.INK, 999, 2, Color(UI.BRASS, 0.45)), 4, 4)
 	sb.shadow_color = Color(0, 0, 0, 0.4)
 	sb.shadow_size = 14
 	sb.shadow_offset = Vector2(0, 8)
@@ -347,13 +398,13 @@ func _picker_row(i: int, sub: Dictionary) -> Control:
 	return p
 
 
-## A reaction chip (.react-chip): dark pill, or card-coloured when it's mine.
+## A reaction chip: dark pill, or card-coloured when it's mine.
 func _chip(on: bool) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size.y = 28
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var bg := UI.CARD if on else Color(UI.INK, 0.82)
-	var edge := UI.INK if on else Color(UI.PAPER, 0.18)
+	var bg := UI.CARD if on else Color(UI.SLAB, 0.88)
+	var edge := UI.BRASS_LO if on else Color(UI.BRASS, 0.45)
 	var sb := UI.pad(UI.box(bg, 999, 2, edge), 9, 0)
 	sb.shadow_color = Color(0, 0, 0, 0.3)
 	sb.shadow_size = 8
@@ -390,13 +441,13 @@ func _fill_chip(b: Button, content: Control) -> void:
 	b.custom_minimum_size.x = content.get_combined_minimum_size().x + 22
 
 
-## The round 30px buttons (.react-btn): react, favourite and report.
+## The round 30px buttons: react, favourite and report.
 func _round_button(icon: String, on: bool, fav: bool) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(30, 30)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var bg := Color(UI.INK, 0.82)
-	var edge := Color(UI.PAPER, 0.18)
+	var bg := Color(UI.SLAB, 0.88)
+	var edge := Color(UI.BRASS, 0.45)
 	var fg := UI.CARD
 	if on and fav:
 		bg = FAV_ON
@@ -419,7 +470,7 @@ func _round_button(icon: String, on: bool, fav: bool) -> Button:
 	ic.position = Vector2(7, 7)
 	b.add_child(ic)
 	if on and fav:
-		# the web fills the heart in when it's your favourite
+		# the heart fills in when it's your favourite
 		var fill := Label.new()
 		fill.text = "♥"
 		fill.add_theme_font_size_override("font_size", 15)

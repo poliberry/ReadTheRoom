@@ -1,10 +1,6 @@
 // The soundboard: searches Freesound.org (https://freesound.org/docs/api/) for short clips.
-// The key comes from the FREESOUND_API_KEY environment variable, or else from the database
-// (private.settings), which can be set from the Neon console's SQL editor without a redeploy:
-//   INSERT INTO private.settings (name, value) VALUES ('FREESOUND_API_KEY', '...')
-//   ON CONFLICT (name) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
-// Clips are always looked up here, never taken from a client, so a player can't make the
-// table play some other address.
+// The key comes from FREESOUND_API_KEY, or from private.settings (INSERT ... ON CONFLICT, as for the other keys).
+// Clips are always looked up here, never taken from a client, so a player cannot make the table play another address.
 import { HTTPException } from "hono/http-exception";
 import { SOUNDBOARD_MAX_SECONDS, type BoardSound } from "../../shared/types";
 import { pool } from "./db";
@@ -97,7 +93,6 @@ function remember<K, V extends { at: number }>(m: Map<K, V>, k: K, v: V) {
   if (m.size > 300) m.delete(m.keys().next().value as K);
 }
 
-// each player gets a handful of searches a minute
 const recent = new Map<string, number[]>();
 function limit(userId: string) {
   const now = Date.now();
@@ -108,7 +103,6 @@ function limit(userId: string) {
   if (recent.size > 2000) recent.delete(recent.keys().next().value as string);
 }
 
-/** Short clips matching `q`, best first. */
 export async function searchSounds(userId: string, q: string): Promise<BoardSound[]> {
   const query = q.replace(/\s+/g, " ").trim().slice(0, 60);
   if (!query) return [];
@@ -124,7 +118,6 @@ export async function searchSounds(userId: string, q: string): Promise<BoardSoun
   return sounds;
 }
 
-/** One clip, as Freesound has it now. */
 export async function getSound(id: number): Promise<BoardSound> {
   if (!Number.isInteger(id) || id <= 0) throw new HTTPException(400, { message: "Pick a sound." });
   const hit = byId.get(id);

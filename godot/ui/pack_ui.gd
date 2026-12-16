@@ -1,13 +1,12 @@
 extends RefCounted
-## Pieces shared by the packs, pack editor and open rooms pages (and the lobby's pack picker):
-## the web's <PageHeader>, .tile, .tag variants, .search-dark, .empty and the little deck drawing.
+## Pieces shared by the packs, pack editor and open rooms pages (and the lobby's pack picker): header, tiles, tags, search boxes, empty states and the little deck drawing.
 ## Preload it: `const PackUI := preload("res://ui/pack_ui.gd")`.
 
 const NSFW_RED := Color("#ff5a3c")
 const SEL_BG := Color("#fff3da")  ## .tile.sel
 
 
-## The web's <PageHeader>: back button, eyebrow over a title, extras, then the top-right corner.
+## Page header: back button, eyebrow over a title, extras, then the top-right corner.
 static func header(eyebrow: String, title: String, extras: Array = [], on_back := Callable()) -> Control:
 	var bar := UI.hbox(14)
 	var back := UI.icon_button("back", "Back")
@@ -16,10 +15,10 @@ static func header(eyebrow: String, title: String, extras: Array = [], on_back :
 	bar.add_child(back)
 	var titles := UI.vbox(1)
 	titles.alignment = BoxContainer.ALIGNMENT_CENTER
-	var eb := UI.eyebrow(eyebrow, UI.MUTED_2)
+	var eb := UI.eyebrow(eyebrow, UI.BRASS)
 	eb.add_theme_font_override("font", UI.font(800, 100, 2))
 	titles.add_child(eb)
-	titles.add_child(UI.heading(title, 34, UI.CARD, 75))
+	titles.add_child(UI.title(title, 30, UI.CARD))
 	bar.add_child(titles)
 	for e in extras:
 		bar.add_child(e)
@@ -41,7 +40,7 @@ static func page(host: Control, head: Control) -> VBoxContainer:
 	return col
 
 
-## A button with its icon before the text (the web puts icons first).
+## A button with its icon before the text.
 static func button(text: String, kind := "card", size := "md", icon_name := "") -> Button:
 	var b := UI.button(text, kind, size, icon_name)
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -50,7 +49,7 @@ static func button(text: String, kind := "card", size := "md", icon_name := "") 
 	return b
 
 
-## .tag and its variants: "", accent, mustard, outline, ghost, nsfw.
+## Tag variants: "", accent, mustard, outline, ghost, nsfw.
 static func tag(text: String, kind := "") -> PanelContainer:
 	var colors := {"": [UI.INK, UI.CARD], "accent": [UI.ACCENT, UI.CARD], "mustard": [UI.MUSTARD, UI.INK], "teal": [UI.TEAL, UI.CARD],
 		"outline": [Color(0, 0, 0, 0), UI.INK], "ghost": [Color(UI.PAPER, 0.12), UI.PAPER], "nsfw": [Color(0, 0, 0, 0), NSFW_RED]}
@@ -69,7 +68,7 @@ static func tag(text: String, kind := "") -> PanelContainer:
 	return p
 
 
-## The "live" tag with its green dot (.tag.ghost.live).
+## The "live" tag with its green dot.
 static func live_tag(text: String) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(UI.PAPER, 0.12), 6), 9, 5))
@@ -92,15 +91,17 @@ static func live_tag(text: String) -> PanelContainer:
 	return p
 
 
-## The dark search box on the felt (.search-dark).
+## The dark search box on the felt.
 static func dark_search(placeholder: String, width := 260) -> LineEdit:
 	var e := UI.text_input(placeholder)
 	e.custom_minimum_size = Vector2(width, 42)
-	var normal := UI.box(Color(14 / 255.0, 19 / 255.0, 26 / 255.0, 0.7), 10, 2, Color(UI.PAPER, 0.14))
+	var normal := UI.box(Color(UI.SLAB, 0.72), 10, 2, Color(UI.BRASS, 0.42))
 	UI.pad(normal, 14, 9)
 	normal.content_margin_left = 38
 	var focus: StyleBoxFlat = normal.duplicate()
-	focus.border_color = Color(UI.PAPER, 0.5)
+	focus.border_color = UI.BRASS_HI
+	focus.shadow_color = Color(UI.MUSTARD, 0.8)
+	focus.shadow_size = 3
 	e.add_theme_stylebox_override("normal", normal)
 	e.add_theme_stylebox_override("focus", focus)
 	e.add_theme_color_override("font_color", UI.CARD)
@@ -111,8 +112,7 @@ static func dark_search(placeholder: String, width := 260) -> LineEdit:
 	return e
 
 
-## A text box on paper as the web draws inputs: paper fill, faint ink edge, ink edge and a
-## little lift when focused.
+## A text box on paper: paper fill, faint edge; an ink edge and a mustard halo when focused.
 static func paper_input(placeholder := "", value := "", max_length := 0) -> LineEdit:
 	var e := UI.text_input(placeholder, value, max_length)
 	e.custom_minimum_size.y = 42
@@ -121,8 +121,8 @@ static func paper_input(placeholder := "", value := "", max_length := 0) -> Line
 
 
 static func paper_style(e: Control) -> void:
-	var normal := UI.pad(UI.box(UI.PAPER, 10, 2, Color(UI.INK, 0.2)), 14, 9)
-	var focus := UI.pad(UI.box(UI.PAPER, 10, 2, UI.INK, 3), 14, 9)
+	var normal := UI.pad(UI.field_box(), 14, 9)
+	var focus := UI.pad(UI.field_box(true), 14, 9)
 	e.add_theme_stylebox_override("normal", normal)
 	e.add_theme_stylebox_override("focus", focus)
 	e.add_theme_stylebox_override("read_only", normal)
@@ -155,13 +155,10 @@ static func _search_icon(e: LineEdit, color: Color) -> void:
 	e.add_child(ic)
 
 
-## The dark empty-state card (.empty): icon, title, text and optional extra (a button).
+## The dark empty-state card: icon, title, text and optional extra (a button).
 static func empty(icon_name: String, title: String, text: String, extra: Control = null) -> Control:
 	var p := PanelContainer.new()
-	var st := UI.box(UI.INK, 18, 2, UI.INK_3)
-	st.shadow_color = Color(0, 0, 0, 0.45)
-	st.shadow_size = 20
-	st.shadow_offset = Vector2(0, 18)
+	var st := UI.shadow(UI.leather_box(18), 20, 14, 0.45)
 	st.content_margin_left = 32
 	st.content_margin_right = 32
 	st.content_margin_top = 40
@@ -174,14 +171,14 @@ static func empty(icon_name: String, title: String, text: String, extra: Control
 	if icon_name:
 		var ic := TextureRect.new()
 		ic.texture = UI.icon(icon_name)
-		ic.modulate = UI.MUTED_2
+		ic.modulate = UI.BRASS
 		ic.custom_minimum_size = Vector2(48, 48)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		col.add_child(ic)
 	if title:
-		var h := UI.heading(title, 22, UI.CARD, 80)
+		var h := UI.title(title, 24, UI.CARD)
 		h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		col.add_child(h)
 	if text:
@@ -204,8 +201,7 @@ static func loading() -> Control:
 	return c
 
 
-## .tile: card-coloured, ink border, a 4px "lift" under it. With on_click it rises on hover and
-## clicks; `padding` is [left/right, top, bottom].
+## A tile: card-coloured, brass-edged, on a 4px brass "lift" with a soft shadow. With on_click it rises on hover and clicks; `padding` is [left/right, top, bottom].
 static func tile(content: Control, on_click: Callable = Callable(), padding := [16, 16, 16], bg := UI.CARD) -> Control:
 	var wrap := MarginContainer.new()
 	for side in ["left", "right", "bottom"]:
@@ -239,7 +235,7 @@ static func tile(content: Control, on_click: Callable = Callable(), padding := [
 
 
 static func _tile_box(bg: Color, lift: int, padding: Array) -> StyleBoxFlat:
-	var s := UI.box(bg, 14, 2, UI.INK, lift)
+	var s := UI.shadow(UI.box(bg, 14, 2, UI.BRASS_LO, lift), 6 + lift, 2 + lift / 2, 0.3)
 	s.content_margin_left = padding[0] + 2
 	s.content_margin_right = padding[0] + 2
 	s.content_margin_top = padding[1] + 2
@@ -255,8 +251,7 @@ static func _pass_mouse(n: Node) -> void:
 		_pass_mouse(c)
 
 
-## The little stacked deck on a pack tile (.pack .deck): two blank cards and a red one with the
-## pack's name. hover(true/false) fans it out.
+## The little stacked deck on a pack tile: two blank cards and a red one with the pack's name. hover(true/false) fans it out.
 class Deck extends Control:
 	var _cards: Array[Panel] = []
 	const REST := [[9.0, Vector2(10, 2)], [3.0, Vector2(4, 0)], [-4.0, Vector2.ZERO]]
@@ -270,7 +265,7 @@ class Deck extends Control:
 			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			c.size = Vector2(84, 112)
 			c.pivot_offset = c.size / 2
-			c.add_theme_stylebox_override("panel", UI.box(UI.ACCENT if i == 2 else UI.CARD, 8, 2, UI.INK))
+			c.add_theme_stylebox_override("panel", UI.box(UI.ACCENT if i == 2 else UI.CARD, 8, 2, UI.EDGE))
 			if i == 2:
 				var l := UI.label(name_text.to_upper(), 12, 900, UI.CARD, 75)
 				l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -291,7 +286,7 @@ class Deck extends Control:
 		for i in 3:
 			var deg: float = poses[i][0]
 			var t: Vector2 = poses[i][1]
-			# CSS "rotate(a) translate(t)": the shift happens along the turned axes
+			# the shift happens along the turned axes
 			var pos := Vector2(0, 2) + t.rotated(deg_to_rad(deg))
 			if tw:
 				tw.tween_property(_cards[i], "rotation_degrees", deg, 0.25)
@@ -301,7 +296,7 @@ class Deck extends Control:
 				_cards[i].position = pos
 
 
-## A grid that fits as many columns of at least min_w as there's room for (CSS auto-fill).
+## A grid that fits as many columns of at least min_w as there's room for.
 class AutoGrid extends GridContainer:
 	var min_w := 360.0
 	var gap := 18
@@ -320,7 +315,7 @@ class AutoGrid extends GridContainer:
 			columns = n
 
 
-## The "NO." that a card saying 67 gets (the web's NopeOverlay easter egg).
+## The "NO." that a card saying 67 gets.
 static func nope(host: Node) -> void:
 	Sfx.play("denied")
 	var o := ColorRect.new()

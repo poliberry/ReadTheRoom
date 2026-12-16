@@ -1,12 +1,6 @@
-// The move to the new desktop app.
-//
-// The game's desktop app is now built with Godot and released under "vX.Y.Z-stable" tags. This,
-// the old app's last release, swaps itself out for it: it finds the newest "-stable" release,
-// downloads this computer's build from the godot.json listed there, checks it against the same
-// signing key the old updater trusted, hands the player's sign-in and settings over through a
-// file the new app reads on its first launch (godot/core/tauri_import.gd), puts the new app
-// where this one is installed (so shortcuts, the Start menu and the Dock keep working) and
-// starts it.
+// Move to the new desktop app: find the newest "-stable" release, download this computer's build from its
+// godot.json, verify it with the updater key, hand over sign-in and settings through a file the new app reads
+// (godot/core/tauri_import.gd), replace this install in place and start it.
 
 use serde::{Deserialize, Serialize};
 use std::io::Write;
@@ -16,7 +10,6 @@ use tauri::{AppHandle, Emitter};
 const RELEASES: &str = "https://api.github.com/repos/poliberry/ReadTheRoom/releases?per_page=30";
 const USER_AGENT: &str = "ReadTheRoom-Migrator";
 
-/// What the new app's download looks like, for the screen to show before it starts.
 #[derive(Serialize, Clone)]
 pub struct Plan {
     version: String,
@@ -59,7 +52,6 @@ struct Build {
     signature: Option<String>,
 }
 
-/// This computer's entry in godot.json.
 fn platform_key() -> Option<&'static str> {
     if cfg!(target_os = "macos") {
         Some("macos-universal")
@@ -83,7 +75,6 @@ fn pubkey(app: &AppHandle) -> Option<String> {
         .filter(|k| !k.is_empty())
 }
 
-/// "v1.2.3-stable" -> [1, 2, 3]
 fn stable_version(tag: &str) -> Option<[u64; 3]> {
     let v = tag.strip_prefix('v')?.strip_suffix("-stable")?;
     let mut parts = v.split('.').map(|p| p.parse::<u64>().ok());
@@ -118,7 +109,6 @@ async fn get_json<T: for<'de> Deserialize<'de>>(http: &reqwest::Client, url: &st
     serde_json::from_slice(&bytes).map_err(|_| "The new app's release looks broken.".to_string())
 }
 
-/// The newest "-stable" release's build for this computer.
 async fn find(http: &reqwest::Client) -> Result<(String, Build), String> {
     let key = platform_key().ok_or("The new app isn't made for this kind of computer.")?;
     // RTR_MIGRATE_FEED: a test stand-in for the GitHub releases list.
@@ -146,7 +136,6 @@ async fn find(http: &reqwest::Client) -> Result<(String, Build), String> {
     Ok((manifest.version, build))
 }
 
-/// Whether this build can move (CI builds carry the updater key), and what it would download.
 #[tauri::command]
 pub async fn migrate_check(app: AppHandle) -> Result<Option<Plan>, String> {
     if pubkey(&app).is_none() {
@@ -156,7 +145,6 @@ pub async fn migrate_check(app: AppHandle) -> Result<Option<Plan>, String> {
     Ok(Some(Plan { version, size: build.size }))
 }
 
-/// The new app's user data folder (Godot's custom user dir, "ReadTheRoom").
 fn godot_user_dir() -> Option<PathBuf> {
     let base = if cfg!(windows) {
         std::env::var_os("APPDATA").map(PathBuf::from)
@@ -171,7 +159,6 @@ fn godot_user_dir() -> Option<PathBuf> {
     Some(base.join("ReadTheRoom"))
 }
 
-/// What gets replaced: the .exe, the .app bundle, or the AppImage / binary.
 fn install_target() -> Result<PathBuf, String> {
     let lost = || "Couldn't find where the game is installed.".to_string();
     if cfg!(target_os = "linux") {
@@ -194,7 +181,6 @@ fn install_target() -> Result<PathBuf, String> {
     Ok(exe)
 }
 
-/// The sign-in and settings, as the web app keeps them, for the new app's first launch.
 #[derive(Deserialize, Serialize)]
 pub struct Handoff {
     session: Option<String>,
@@ -234,7 +220,6 @@ pub async fn migrate_run(app: AppHandle, handoff: Handoff) -> Result<(), String>
     Ok(())
 }
 
-/// Streams the build to `file` with progress events; returns its bytes for the checks.
 async fn download(app: &AppHandle, http: &reqwest::Client, build: &Build, file: &Path) -> Result<Vec<u8>, String> {
     let mut res = http.get(&build.url).send().await.map_err(|_| OFFLINE.to_string())?;
     if !res.status().is_success() {
@@ -290,9 +275,8 @@ fn writable(dir: &Path) -> bool {
     ok
 }
 
-/// Writes a small script that waits for this app to close, puts the new app in its place
-/// (asking for an administrator when the install folder needs one) and starts it. The same
-/// steps as the new app's own updater (godot/core/updater.gd), so both are tested the same way.
+/// Writes a script that waits for this app to close, swaps the new app in (asking for an administrator if the
+/// folder needs one) and starts it; same steps as the new app's updater (godot/core/updater.gd).
 fn launch_installer(new_file: &Path, target: &Path, work: &Path) -> Result<(), String> {
     use std::process::Command;
     let pid = std::process::id();

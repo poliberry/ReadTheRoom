@@ -1,8 +1,6 @@
 extends Node
-## Films the cards moving: a hand dealt from the deck, a card picked and played, the hand
-## reshuffling. Saves a frame every few ticks and checks that every card settles exactly on
-## its pose with no tip left over. Run with RTR_GODOT_ARGS="--fixed-fps 30" so each frame is
-## 1/30 s of game time however slowly the test machine draws. RTR_CALM=1 turns on Reduce motion.
+## Films the cards moving (a hand dealt, a card picked and played, the hand reshuffling) and checks every card settles exactly on its pose with no tip left over.
+## Run with RTR_GODOT_ARGS="--fixed-fps 30" so each frame is 1/30 s of game time. RTR_CALM=1 turns on Reduce motion.
 
 var _shots := ""
 var _frame := 0

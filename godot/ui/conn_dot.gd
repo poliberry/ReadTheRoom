@@ -1,9 +1,6 @@
 class_name ConnDot
 extends Control
-## The connection, as one dot (the web's .conn-dot): green when live (pushed updates), amber
-## while syncing (polling), red and pulsing while reconnecting. Hover for the words.
-##   var d := ConnDot.new()
-##   d.state = Room.connection   # "live" | "polling" | "reconnecting"
+## The connection as one dot: green when live (pushed updates), amber while syncing (polling), red and pulsing while reconnecting. Hover for the words.
 
 const LIVE := Color("#5bd17a")
 const SYNCING := Color("#e9b23a")
@@ -55,5 +52,5 @@ func _enter_tree() -> void:
 func _draw() -> void:
 	var c := size / 2
 	var col := _color()
-	draw_circle(c, D / 2 + 3, Color(col, 0.25))  # the 3px halo (box-shadow: 0 0 0 3px)
+	draw_circle(c, D / 2 + 3, Color(col, 0.25))  # the 3px halo
 	draw_circle(c, D / 2, col)

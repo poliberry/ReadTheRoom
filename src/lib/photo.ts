@@ -1,5 +1,4 @@
-// Profile pictures are cropped to a centred square and shrunk on this device before upload,
-// so they're tiny (~10-30 KB) and load instantly for everyone at the table.
+// Profile pictures are cropped to a square and shrunk on this device before upload.
 const SIZE = 192;
 
 export async function squarePhoto(file: File): Promise<string> {

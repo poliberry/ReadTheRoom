@@ -1,7 +1,6 @@
 extends VBoxContainer
-## The web's LookTab (src/screens/Overlays.tsx): card and table themes with little swatches,
-## the card and interface fonts (with the SystemFontPicker for installed fonts), a two-card
-## preview and the card layout. Writes Prefs; the table and cards follow through Look.
+## Card and table themes with little swatches, the card and interface fonts (with the font picker for installed fonts),
+## a two-card preview and the card layout. Writes Prefs; the table and cards follow through Look.
 
 const Kit := preload("res://screens/overlays/kit.gd")
 const FontPicker := preload("res://screens/overlays/font_picker.gd")
@@ -33,7 +32,6 @@ func _rebuild() -> void:
 
 
 func _build() -> void:
-	# card themes
 	var cards := UI.vbox(8)
 	cards.add_child(UI.eyebrow("Cards"))
 	var grid := _grid()
@@ -48,7 +46,6 @@ func _build() -> void:
 	cards.add_child(grid)
 	add_child(cards)
 
-	# table themes
 	var tables := UI.vbox(8)
 	tables.add_child(UI.eyebrow("Table"))
 	grid = _grid()
@@ -60,7 +57,6 @@ func _build() -> void:
 	tables.add_child(grid)
 	add_child(tables)
 
-	# fonts + preview
 	var bottom := UI.hbox(18)
 	var fonts := UI.vbox(10)
 	fonts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -83,7 +79,6 @@ func _build() -> void:
 			_rebuild())
 		add_child(picker)
 
-	# card layout
 	var layout := UI.vbox(8)
 	layout.add_child(UI.eyebrow("Card layout"))
 	var opts := []
@@ -103,7 +98,7 @@ func _grid() -> GridContainer:
 	return g
 
 
-## .look-swatch: an outlined button with a little picture and the theme's name.
+## An outlined button with a little picture and the theme's name.
 func _swatch(name: String, on: bool, draw_icon: Callable, icon_w: int) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_ALL
@@ -112,7 +107,7 @@ func _swatch(name: String, on: bool, draw_icon: Callable, icon_w: int) -> Button
 	b.custom_minimum_size.y = 50
 	b.tooltip_text = name
 	b.set_meta("sfx", "tab")
-	var normal := UI.box(Color(0, 0, 0, 0), 12, 2, UI.INK if on else Color(UI.INK, 0.15))
+	var normal := UI.box(Color(UI.BRASS, 0.16) if on else Color(0, 0, 0, 0), 12, 2, UI.BRASS_LO if on else Color(UI.EDGE, 0.18))
 	var hover := normal.duplicate() as StyleBoxFlat
 	if not on:
 		hover.border_color = Color(UI.INK, 0.4)
@@ -136,7 +131,7 @@ func _swatch(name: String, on: bool, draw_icon: Callable, icon_w: int) -> Button
 	row.add_child(l)
 	b.add_child(row)
 	if on:
-		# box-shadow: 0 0 0 2px mustard, just outside the border
+		# a 2px mustard ring just outside the border
 		var ring := Kit.Painted.new(Vector2.ZERO, func(c: Control):
 			var r := Rect2(Vector2(-2, -2), c.size + Vector2(4, 4))
 			var sb := UI.box(Color(0, 0, 0, 0), 14, 2, UI.MUSTARD)
@@ -147,7 +142,7 @@ func _swatch(name: String, on: bool, draw_icon: Callable, icon_w: int) -> Button
 	return b
 
 
-## .look-cards: two little overlapping cards in the theme's colours, "Aa" on each.
+## Two little overlapping cards in the theme's colours, "Aa" on each.
 func _card_icon(c: Control, t: Dictionary) -> void:
 	var y0 := (c.size.y - 30) / 2
 	var font := UI.font(900)
@@ -156,12 +151,12 @@ func _card_icon(c: Control, t: Dictionary) -> void:
 		var origin := Vector2(0 if i == 0 else 14, y0 + (2 if i == 1 else 0))
 		var xf := Transform2D(deg_to_rad(6) if i == 1 else 0.0, origin + Vector2(11, 15)) * Transform2D(0, Vector2(-11, -15))
 		c.draw_set_transform_matrix(xf)
-		var sb := UI.box(colors.bg, 4, 2, UI.INK)
+		var sb := UI.box(colors.bg, 4, 2, UI.EDGE)
 		sb.set_border_width_all(1)
 		sb.anti_aliasing = true
 		var box := Rect2(Vector2.ZERO, Vector2(22, 30))
 		c.draw_style_box(sb, box)
-		var edge := UI.box(Color(0, 0, 0, 0), 4, 2, UI.INK)
+		var edge := UI.box(Color(0, 0, 0, 0), 4, 2, UI.EDGE)
 		edge.draw_center = false
 		edge.border_width_left = 1
 		edge.border_width_right = 1
@@ -172,7 +167,7 @@ func _card_icon(c: Control, t: Dictionary) -> void:
 	c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
-## .look-felt: the baize as a little radial gradient with the rail around it.
+## The baize as a little radial gradient with the rail around it.
 func _felt_icon(c: Control, t: Dictionary) -> void:
 	var centre := Vector2(15, c.size.y / 2)
 	var felt: Array = t.felt
@@ -180,7 +175,7 @@ func _felt_icon(c: Control, t: Dictionary) -> void:
 	for i in steps:
 		var k := 1.0 - float(i) / steps  # outer to inner
 		var r := 15.0 * k
-		# radial-gradient(circle at 50% 45%, felt0, felt2 72%): felt2 is reached ~16px out
+		# radial gradient from 50% 45%: felt2 is reached ~16px out
 		var col: Color = felt[0].lerp(felt[2], clampf(r / 16.0, 0, 1))
 		c.draw_circle(centre + Vector2(0, -1.5 * (1.0 - k)), r, col, true, -1, true)
 	c.draw_arc(centre, 12.5, 0, TAU, 48, t.rim, 5.0, true)
@@ -201,7 +196,7 @@ func _font_select(title: String, key: String) -> Control:
 	names.append("Another font on this computer…" if sys != "" else "A font on this computer…")
 	var sel := maxi(ids.find(value), 0)
 	var o := Kit.select(names, sel)
-	# the select shows its value in that font, like the web's <select style={fontFamily}>
+	# the select shows its value in that font
 	var f := FontVariation.new()
 	f.base_font = Look.font_file(value)
 	f.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 600}
@@ -216,7 +211,7 @@ func _font_select(title: String, key: String) -> Control:
 	return Kit.field(title, o)
 
 
-## .look-preview: a prompt and a response card in the chosen theme, font and layout.
+## A prompt and a response card in the chosen theme, font and layout.
 func _preview() -> Control:
 	var row := UI.hbox(8)
 	row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -237,7 +232,7 @@ func _mini_card(colors: Dictionary, text: String, tilt: float) -> Control:
 	p.custom_minimum_size = Vector2(92, 129)
 	p.size = Vector2(92, 129)
 	p.pivot_offset = Vector2(46, 64.5)
-	var sb := UI.pad(UI.box(colors.bg, 8, 2, UI.INK), 11, 11) as StyleBoxFlat
+	var sb := UI.pad(UI.box(colors.bg, 8, 2, UI.EDGE), 11, 11) as StyleBoxFlat
 	sb.shadow_color = Color(0, 0, 0, 0.18)
 	sb.shadow_size = 9
 	sb.shadow_offset = Vector2(0, 8)
@@ -269,7 +264,7 @@ func _mini_card(colors: Dictionary, text: String, tilt: float) -> Control:
 		col.add_child(foot)
 	p.add_child(col)
 	if style == "framed":
-		# box-shadow: inset 0 0 0 5px currentColor (inside the ink border, under the text)
+		# inset 5px ring of the current colour (inside the ink border, under the text)
 		p.draw.connect(func():
 			var fsb := UI.box(Color(0, 0, 0, 0), 6, 5, colors.fg)
 			fsb.draw_center = false

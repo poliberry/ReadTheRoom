@@ -1,6 +1,5 @@
-// Upload one audio file to a sound pack: convert it to MP3 if it isn't one (the format every
-// player can play), measure it, ask the server for a signed upload link, send the file straight
-// to storage (with progress), then tell the server it's there.
+// Upload one audio file to a sound pack: convert to MP3, measure, get a signed upload link,
+// send it to storage, then tell the server.
 import { SOUND_LIMITS, SOUND_TYPES, type SoundPack, type SoundPackKind } from "../../shared/types";
 import { api } from "./api";
 import { decodeFile, isMp3, toMp3 } from "./mp3";
@@ -17,7 +16,6 @@ const BY_EXT: Record<string, string> = {
   flac: "audio/flac",
 };
 
-/** The file's audio type (some systems leave File.type empty, so fall back to the extension). */
 export function audioType(f: File) {
   const t = f.type.toLowerCase();
   if (SOUND_TYPES[t]) return t;
@@ -32,10 +30,8 @@ export async function measure(f: File): Promise<number> {
   return audio.duration;
 }
 
-/** Biggest file we'll try to convert (it gets much smaller as an MP3). */
 const INPUT_BYTES = { music: 250 * 1024 * 1024, board: 30 * 1024 * 1024 };
 
-/** Check a file before uploading; returns why it can't go in, or null. */
 export function checkFile(f: File, kind: SoundPackKind): string | null {
   const t = audioType(f);
   if (!SOUND_TYPES[t] && t !== "audio/flac" && !t.startsWith("audio/")) return `${f.name}: not an audio file we can use.`;
@@ -46,7 +42,6 @@ export function checkFile(f: File, kind: SoundPackKind): string | null {
 
 export type UploadStage = "converting" | "uploading";
 
-/** Send the file; `onProgress` gets 0..1 for each stage. Resolves to the pack as it is afterwards. */
 export async function uploadSound(packId: string, kind: SoundPackKind, input: File, onProgress: (p: number, stage: UploadStage) => void): Promise<SoundPack> {
   const problem = checkFile(input, kind);
   if (problem) throw new Error(problem);

@@ -1,10 +1,9 @@
 extends Control
-## The open rooms browser (the web's <Rooms>): public games to join, refreshed every 5 seconds,
-## plus Quick match.
+## The open rooms browser: public games to join, refreshed every 5 seconds, plus Quick match.
 
 const PackUI := preload("res://ui/pack_ui.gd")
 
-static var _last: Variant = null  ## the last list fetched, shown at once next time (the web's cachedRooms)
+static var _last: Variant = null  ## the last list fetched, shown at once next time
 
 var _count_holder: Control
 var _body: VBoxContainer
@@ -83,7 +82,7 @@ func _show(rooms: Variant) -> void:
 	_body.add_child(grid)
 
 
-## One room (.tile.room-tile): host, code, status, packs, seats and Join.
+## One room: host, code, status, packs, seats and Join.
 func _tile(r: Dictionary) -> Control:
 	var players := int(r.get("playerCount", 0))
 	var seats := int(r.get("maxPlayers", 0))
@@ -115,7 +114,7 @@ func _tile(r: Dictionary) -> Control:
 	for i in seats:
 		var pip := Panel.new()
 		pip.custom_minimum_size = Vector2(14, 18)
-		pip.add_theme_stylebox_override("panel", UI.box(UI.INK if i < players else Color(0, 0, 0, 0), 3, 2, UI.INK))
+		pip.add_theme_stylebox_override("panel", UI.box(UI.INK if i < players else Color(0, 0, 0, 0), 3, 2, UI.EDGE))
 		pips.add_child(pip)
 	pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bottom.add_child(pips)

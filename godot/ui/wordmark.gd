@@ -8,12 +8,12 @@ func _init(size := 124, inline := false) -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", int(size * (0.1 if inline else 0.06)))
 	top.add_child(_word("READ", size))
-	# the web's .wordmark .the: an ink-edged red stamp, tipped 4° anticlockwise and lifted a little.
+	# an ink-edged red stamp, tipped 4° anticlockwise and lifted a little.
 	# Containers undo a child's rotation, so the stamp sits in a plain holder that takes its place.
 	var fs := int(size * 0.42)
 	var badge := PanelContainer.new()
 	var edge := maxi(2, int(round(size * 0.025)))
-	var s := UI.box(UI.ACCENT, int(fs * 0.12), edge, UI.INK)
+	var s := UI.shadow(UI.box(UI.ACCENT, int(fs * 0.12), edge, UI.EDGE), int(size * 0.1), int(size * 0.04), 0.4)
 	s.content_margin_left = fs * 0.18 + edge
 	s.content_margin_right = fs * 0.18 + edge
 	s.content_margin_top = fs * 0.04 + edge
@@ -45,7 +45,7 @@ func _init(size := 124, inline := false) -> void:
 func _word(text: String, size: int) -> Label:
 	var l := UI.label(text, size, 860, UI.PAPER, 72)
 	l.add_theme_constant_override("outline_size", 0)
-	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
+	l.add_theme_color_override("font_shadow_color", Color(0.05, 0.03, 0.02, 0.6))
 	l.add_theme_constant_override("shadow_offset_x", 0)
 	l.add_theme_constant_override("shadow_offset_y", int(size * 0.05))
 	return l

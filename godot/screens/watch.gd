@@ -1,24 +1,20 @@
 extends Control
-## Audience mode (the web's <Watch>, src/screens/Watch.tsx): watch a room without an account or a
-## seat, and vote for the answer you like. The audience's favourite earns its player a bonus Card
+## Audience mode: watch a room without an account or a seat, and vote for the answer you like. The audience's favourite earns its player a bonus Card
 ## Point. Reached from "Join with code" → Watch: Nav.go("watch", {"code": "ABCDE"}).
-##
-## Updates come on the live connection when the server has one (LiveQuery), polls otherwise.
-## The bot arena (a bots-only room, view.arena) has no players to keep its clock going, so its
-## watchers ask the server for a tick whenever its next timer is due. It shows at the game table
-## (screens/game.gd), read-only: Room.watch_view hands that screen each new view.
+## The bot arena (a bots-only room, view.arena) has no players to keep its clock going, so its watchers ask the server for a tick whenever its next timer is due.
+## It shows at the game table (screens/game.gd), read-only: Room.watch_view hands that screen each new view.
 
 const GameScreen := preload("res://screens/game.gd")
 const Temperature := preload("res://screens/game/temperature.gd")
 const POLL_S := 2.5
-const BODY_MAX := 608  ## .watch-body: max-width 640 less its 16px padding each side
+const BODY_MAX := 608  ## max width 640 less 16px padding each side
 const BG_SHADER := """
 shader_type canvas_item;
 uniform vec2 size = vec2(1280.0, 800.0);
 uniform vec4 inner : source_color = vec4(0.133, 0.204, 0.290, 1.0);
 uniform vec4 outer : source_color = vec4(0.055, 0.078, 0.110, 1.0);
 void fragment() {
-	// radial-gradient(circle at 50% 0%, #22344a, #0e141c 70%): a circle out to the farthest corner
+	// radial gradient from the top centre to 70% of the way to the farthest corner
 	vec2 p = UV * size;
 	float r = length(vec2(size.x * 0.5, size.y));
 	float t = clamp(length(p - vec2(size.x * 0.5, 0.0)) / (r * 0.7), 0.0, 1.0);
@@ -26,7 +22,7 @@ void fragment() {
 }
 """
 
-static var _creds := {}  ## code -> {roomId, token}: the web keeps these in sessionStorage
+static var _creds := {}  ## code -> {roomId, token}
 
 var code := ""
 var _cred: Dictionary = {}
@@ -89,9 +85,6 @@ func pad_focus_root() -> Control:
 	if is_instance_valid(_game):
 		return _game.pad_focus_root()
 	return null
-
-
-# ---------------------------------------------------------------- server
 
 
 func _headers() -> PackedStringArray:
@@ -189,7 +182,7 @@ func _apply(s: Variant) -> void:
 	_render()
 
 
-## The bot arena: the game table, as the players would see it, with nothing to press.
+## The bot arena: the game table with nothing to press.
 func _show_table() -> void:
 	var room: Dictionary = _snap.get("room", {}) if _snap.get("room") is Dictionary else {}
 	Room.watch_view(_snap.view, str(room.get("code", code)), "live" if _live != null and _live.is_live() else "polling")
@@ -276,9 +269,6 @@ func _fail(message: String) -> void:
 	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-# ---------------------------------------------------------------- screen
-
-
 func _clear() -> void:
 	for c in _root.get_children():
 		c.queue_free()
@@ -307,9 +297,9 @@ func _build() -> void:
 	_root.add_child(col)
 	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	# .watch-top: leave, "Audience · room CODE", the headline, Syncing
+	# leave, "Audience · room CODE", the headline, Syncing
 	var top := PanelContainer.new()
-	top.add_theme_stylebox_override("panel", _style(Color(14 / 255.0, 20 / 255.0, 28 / 255.0, 0.92), 0, 16, 14, 16, 8))
+	top.add_theme_stylebox_override("panel", _style(Color(UI.SLAB, 0.92), 0, 16, 14, 16, 8))
 	var row := UI.hbox(12)
 	var close := UI.icon_button("close", "Leave")
 	close.pressed.connect(_exit)
@@ -337,7 +327,7 @@ func _build() -> void:
 	_scroll.add_child(inner)
 	col.add_child(_scroll)
 
-	# .watch-scores: everyone, best first
+	# everyone, best first
 	var strip := ScrollContainer.new()
 	strip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	strip.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
@@ -345,7 +335,7 @@ func _build() -> void:
 	strip.add_child(UI.margin(_scores, 16, 6, 16, 10))
 	inner.add_child(strip)
 
-	# .watch-body: up to 640 wide, in the middle
+	# up to 640 wide, in the middle
 	_body = UI.vbox(14)
 	_body.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	inner.add_child(UI.margin(_body, 0, 6, 0, 40))
@@ -358,7 +348,7 @@ func _build() -> void:
 
 func _fit() -> void:
 	if _body:
-		# the web's body shrinks to its content: full width once a prompt is in it, narrow when
+		# the body shrinks to its content: full width once a prompt is in it, narrow when
 		# there's only the chat (in the lobby)
 		var full := _body.get_child_count() > 1 or (_body.get_child_count() == 1 and not _body.get_child(0).has_meta("chat"))
 		_body.custom_minimum_size.x = minf(BODY_MAX, size.x - 32) if full else 0.0
@@ -406,7 +396,7 @@ func _render() -> void:
 		else:
 			text = RegEx.create_from_string("_+").sub(text, "_____", true)
 		_body.add_child(_prompt_box(text, "Pick %d" % int(prompt.get("pick", 1)), false))
-	if phase == "judging" or phase == "reveal":
+	if phase in ["judging", "vote", "reveal"]:  # (a Chaos vote keeps the answers up)
 		if phase == "judging":
 			var hint := UI.label("Tap the answer you like best. The audience's favourite earns its player a bonus Card Point.", 13, 700, Color(UI.PAPER, 0.75))
 			hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -439,7 +429,7 @@ func _render() -> void:
 	var chat: Array = v.get("chat", []) if v.get("chat") is Array else []
 	if not chat.is_empty():
 		var box := UI.paper(0)
-		box.add_theme_stylebox_override("panel", _style(UI.CARD, 20, 14, 12, 14, 12, 2, UI.INK, 6))
+		box.add_theme_stylebox_override("panel", _style(UI.CARD, 20, 14, 12, 14, 12, 2, UI.BRASS_LO, 6))
 		var c := UI.vbox(6)
 		c.add_child(UI.eyebrow("Table chat"))
 		var log := ChatLog.new(true)
@@ -497,7 +487,7 @@ func _temperature(v: Dictionary, tv: Dictionary, players: Array) -> void:
 		for r in Temperature.REACTIONS:
 			var row := PanelContainer.new()
 			var mine: bool = _my_tap() == r
-			row.add_theme_stylebox_override("panel", _style(UI.CARD, 14, 14, 8, 14, 8, 3 if mine else 2, Temperature.reaction_color(r) if mine else UI.INK, 4))
+			row.add_theme_stylebox_override("panel", _style(UI.CARD, 14, 14, 8, 14, 8, 3 if mine else 2, Temperature.reaction_color(r) if mine else UI.BRASS_LO, 4))
 			var h := UI.hbox(10)
 			h.add_child(UI.label(Temperature.EMOJI[r], 22, 500, UI.INK))
 			var lb := UI.label(str(Temperature.LABELS[r]), 15, 800, UI.INK)
@@ -551,12 +541,9 @@ func _headline(v: Dictionary, players: Array) -> String:
 	return "%s wins the game!" % _player(players, v.get("gameWinnerId")).get("name", "Someone")
 
 
-# ---------------------------------------------------------------- pieces
-
-
 func _score_pill(p: Dictionary, judge: bool) -> Control:
 	var pill := PanelContainer.new()
-	var border := UI.MUSTARD if judge else Color(UI.PAPER, 0.12)
+	var border := UI.MUSTARD if judge else Color(UI.BRASS, 0.3)
 	var s := _style(Color(UI.PAPER, 0.08), 18, 5, 5, 10, 5, 2, border)
 	pill.add_theme_stylebox_override("panel", s)
 	var row := UI.hbox(7)
@@ -576,10 +563,10 @@ func _text_w(l: Label) -> float:
 	return f.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x + 1
 
 
-## .watch-prompt: the black prompt card, with "Pick n" (or the round's winner) small underneath.
+## The black prompt card, with "Pick n" (or the round's winner) small underneath.
 func _prompt_box(text: String, small: String, compact: bool) -> Control:
 	var p := PanelContainer.new()
-	var s := _style(UI.INK, 18, 16 if compact else 20, 14 if compact else 20, 16 if compact else 20, 10, 2, Color(UI.PAPER, 0.2))
+	var s := _style(UI.leather_color(), 18, 16 if compact else 20, 14 if compact else 20, 16 if compact else 20, 10, 2, Color(UI.BRASS, 0.6))
 	s.shadow_color = Color(0, 0, 0, 0.35)
 	s.shadow_size = 18
 	s.shadow_offset = Vector2(0, 8)
@@ -599,7 +586,7 @@ func _prompt_box(text: String, small: String, compact: bool) -> Control:
 	return p
 
 
-## .watch-answers: a grid of answer cards, columns at least 150 wide.
+## A grid of answer cards, columns at least 150 wide.
 func _answers(v: Dictionary, subs: Array, players: Array) -> Control:
 	var grid := GridContainer.new()
 	var w := minf(BODY_MAX, size.x - 32)
@@ -620,7 +607,7 @@ func _answer(sub: Dictionary, i: int, won: bool, dim: bool, voted: bool, open: b
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(w, 110)
 	var shift := -2 if voted else 0
-	var s := _style(UI.MUSTARD if won else UI.CARD, 14, 14, 14 + shift, 14, 14 - shift, 2, UI.INK)
+	var s := _style(UI.MUSTARD if won else UI.CARD, 14, 14, 14 + shift, 14, 14 - shift, 2, UI.BRASS_LO)
 	s.border_width_bottom = 2 + 4
 	s.expand_margin_bottom = 4 + shift
 	s.expand_margin_top = -shift
@@ -685,9 +672,6 @@ func _style(bg: Color, radius: int, l: float, t: float, r: float, b: float, bord
 	return s
 
 
-# ---------------------------------------------------------------- helpers
-
-
 static func _player(players: Array, id: Variant) -> Dictionary:
 	for p in players:
 		if p is Dictionary and id != null and p.get("id") == id:
@@ -703,7 +687,7 @@ static func _texts(sub: Variant) -> Array:
 	return out
 
 
-## The prompt with its blanks filled in by the answers (the web's fill()).
+## The prompt with its blanks filled in by the answers.
 static func _fill(prompt: String, answers: Array) -> String:
 	if not prompt.contains("_"):
 		return prompt + " " + " / ".join(answers)

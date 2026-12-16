@@ -1,24 +1,24 @@
 # Room Temperature: plan for the new online mode
 
 Room Temperature is a second way to play Read The Room online, alongside the original game (now
-called **Classic** where the two need telling apart). It has its own tile on the home screen, its own
-rooms and its own quick match. Classic stays exactly as it is.
+called Classic where the two need telling apart). It has its own tile on the home screen, its own
+rooms and its own quick match. Classic stays as it is.
 
 The idea comes from the Wildmouth concepts doc: you don't score for being funny, you score for
 knowing how your friends will react.
 
 ## How a round plays
 
-1. **Pitch (30 s).** The round's *spotlight* player (it rotates round the table, like the judge in
+1. Pitch (30 s). The round's *spotlight* player (it rotates round the table, like the judge in
    Classic) gets three prompt cards and their hand, and builds one line: a prompt plus an answer, as
    no-filter as they dare. Nobody else sees it yet.
-2. **Predict (15 s).** The line is revealed on the table. Everyone, the spotlight included,
-   privately predicts how the *rest of the room* will react: **Laugh**, **Groan**, **Gasp** or
-   **Silence**. The table shows who has locked in, not what. (Showing the line here, rather than at
+2. Predict (15 s). The line is revealed on the table. Everyone, the spotlight included,
+   privately predicts how the *rest of the room* will react: Laugh, Groan, Gasp or
+   Silence. The table shows who has locked in, not what. (Showing the line here, rather than at
    the React, is what makes it a read of your friends and not a blind guess.)
-3. **React (8 s).** Everyone taps their real reaction. The table shows who has tapped, but what they
+3. React (8 s). Everyone taps their real reaction. The table shows who has tapped, but what they
    tapped and the totals stay hidden until the timer ends. You can change your tap until then.
-4. **Read (6 s).** The bars rise to the final split, predictions flip over on each plate, and points
+4. Read (6 s). The bars rise to the final split, predictions flip over on each plate, and points
    land. Then the next player takes the spotlight.
 
 The game ends when someone reaches the target score (default 12), or after everyone has had the
@@ -26,23 +26,23 @@ spotlight twice if the host picks a fixed length.
 
 ## Scoring
 
-Each player is scored against **everyone else's** reactions, never their own, so you can't win by
+Each player is scored against everyone else's reactions, never their own, so you can't win by
 reacting the way you predicted.
 
-- **Prediction points:** 0 to 3, by how much of the rest of the room reacted the way you predicted:
+- Prediction points: 0 to 3, by how much of the rest of the room reacted the way you predicted:
   `round(3 × share)`. Predict Laugh when 4 of the other 5 laughed: 3 × 0.8 = 2.4, so 2 points.
-- **Spotlight bonus:** the spotlight's prediction points count double. Picking a line whose reaction
+- Spotlight bonus: the spotlight's prediction points count double. Picking a line whose reaction
   you can call is the skill.
-- **Clean read:** +1 Card Point (not a game point) when the whole rest of the room reacted the way
+- Clean read: +1 Card Point (not a game point) when the whole rest of the room reacted the way
   you predicted. It fits the existing Card Point awards and toasts.
-- **Silence is real:** if nobody taps, they count as Silence when the timer ends, so a dead line is a
+- Silence is real: if nobody taps, they count as Silence when the timer ends, so a dead line is a
   readable outcome rather than a missing one.
 
 Ties at the target score go to a sudden-death round.
 
 ## What it reuses
 
-Almost everything around the round itself:
+Almost everything around the round itself is reused:
 
 - Rooms, codes, lobbies, invites, the rematch vote, reconnecting, and leaving with a bot taking over.
 - Card packs, custom cards and the 18+ settings (the pitch uses prompts and answers as they are).
@@ -76,11 +76,11 @@ Almost everything around the round itself:
 
 ### Bots
 
-- **Pitching:** the existing bot brain picks the line it thinks gets the biggest reaction. Savage
+- Pitching: the existing bot brain picks the line it thinks gets the biggest reaction. Savage
   bots go for Gasp.
-- **Predicting:** each bot has a "read" of the table (a personality value plus how the room reacted
+- Predicting: each bot has a "read" of the table (a personality value plus how the room reacted
   in earlier rounds), with some noise so bots aren't perfect.
-- **Reacting:** weighted by personality (the deadpan bot leans Silence, the chaotic one Gasp), with a
+- Reacting: weighted by personality (the deadpan bot leans Silence, the chaotic one Gasp), with a
   short random delay so taps trickle in like people's.
 - Bot banter gets Room Temperature lines ("Nobody laughed. Nobody.").
 - Later: run the bot arena in Room Temperature too, alternating modes between games.
@@ -113,16 +113,16 @@ still giving viewers something to do.
 
 ## Milestones
 
-1. **Engine and tests.** `shared/temperature.ts` with the full round, scoring and timers, plus unit
+1. Engine and tests. `shared/temperature.ts` with the full round, scoring and timers, plus unit
    tests for scoring edge cases (no taps, everyone silent, a player who leaves mid-round, ties).
-2. **Server.** Mode on rooms and quick match, the three actions, private predictions in snapshots.
+2. Server. Mode on rooms and quick match, the three actions, private predictions in snapshots.
    Tested against the local stack.
-3. **Web client.** Lobby, the round's HUD, the reveal, controller and keyboard. Playwright tests with
+3. Web client. Lobby, the round's HUD, the reveal, controller and keyboard. Playwright tests with
    bots.
-4. **Godot client.** The same, with a `temperature_test.gd` that plays a game against bots.
-5. **Bots and polish.** Bot pitching, predicting and reacting; sounds; banter; Card Point awards;
+4. Godot client. The same, with a `temperature_test.gd` that plays a game against bots.
+5. Bots and polish. Bot pitching, predicting and reacting; sounds; banter; Card Point awards;
    stats and achievements.
-6. **Release.** Deploy the API, push to main, desktop release. Then watch real games and tune timers
+6. Release. Deploy the API, push to main, desktop release. Then watch real games and tune timers
    and scoring.
 
 Milestones 1 and 2 can ship to production before any client shows the mode, since nothing reaches
@@ -145,11 +145,11 @@ Progress: milestones 1 to 4 are built (engine, server, web client, desktop clien
 
 ## Open questions (settled: see Decisions)
 
-- **Who builds the line?** This plan has the spotlight player pick a prompt and an answer. The
+- Who builds the line? This plan has the spotlight player pick a prompt and an answer. The
   alternative is dealing a ready-made prompt and answer pair, which is faster but takes away the
   spotlight's choice.
-- **Hidden or live totals during React?** This plan hides them until the Read, so early taps don't
+- Hidden or live totals during React? This plan hides them until the Read, so early taps don't
   sway late ones. Showing them live is more chaotic and maybe more fun.
-- **Minimum players.** Scoring against the rest of the room needs at least 3 players. Should the
+- Minimum players. Scoring against the rest of the room needs at least 3 players. Should the
   lobby fill up to 3 with bots, as quick match does now?
-- **Game length.** First to 12 points, or a fixed number of rounds (everyone has the spotlight twice)?
+- Game length. First to 12 points, or a fixed number of rounds (everyone has the spotlight twice)?

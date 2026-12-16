@@ -13,6 +13,7 @@ import { EffectsLayer } from "../ui/Effects";
 import { ConnDot } from "../ui/ConnDot";
 import { Game } from "./Game";
 import { REACTION_EMOJI } from "./Temperature";
+import { CHAOS_EVENTS } from "../../shared/chaos";
 
 type Cred = { roomId: string; token: string };
 const credKey = (code: string) => `rtr.watch.${code.toUpperCase()}`;
@@ -30,6 +31,7 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
   const [live, setLive] = useState(false);
   const [vote, setVote] = useState<{ round: number; index: number } | null>(null);
   const [tap, setTap] = useState<{ round: number; reaction: TempReaction } | null>(null);
+  const [ballot, setBallot] = useState<{ key: string; option: number } | null>(null);
   const cred = useRef<Cred | null>(null);
   const liveRef = useRef(false);
   const ui = useUI();
@@ -39,8 +41,7 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
   snapRef.current = snap;
   const arena = !!snap?.view.arena;
 
-  // The bot arena has no players to keep its clock going: watchers ask for a tick when its next
-  // timer is due (and now and then regardless, so it never stalls).
+  // the bot arena has no players to run its clock: watchers ask for a tick when it is due
   useEffect(() => {
     if (!arena) return;
     let last = 0;
@@ -151,7 +152,6 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
       </div>
     );
 
-  // the bot arena: the table as the players see it, nothing to press
   if (snap.view.arena) return <Game watch={{ view: snap.view, code: snap.room.code, live, onExit }} />;
 
   const v = snap.view;
@@ -166,7 +166,6 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
       ui.showToast(errorMessage(e));
     }
   };
-  // Room Temperature: the audience taps along at the React (shown at the Read, never scored)
   const tv = v.temperature;
   const myTap = tap && tap.round === v.round ? tap.reaction : null;
   const sendTap = async (reaction: TempReaction) => {
@@ -178,6 +177,19 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
       ui.showToast(errorMessage(e));
     }
   };
+  const cv = v.chaos?.vote;
+  const voteKey = cv ? `${v.round}:${cv.kind}:${cv.ends}` : "";
+  const myBallot = ballot && ballot.key === voteKey ? ballot.option : null;
+  const sendBallot = async (option: number) => {
+    if (!cv || !cred.current) return;
+    setBallot({ key: voteKey, option });
+    try {
+      apply(await api.watchBallot(cred.current.roomId, cred.current.token, option));
+    } catch (e) {
+      ui.showToast(errorMessage(e));
+    }
+  };
+  const ev = v.chaos?.event ? CHAOS_EVENTS[v.chaos.event] : null;
   const spot = tv ? v.players.find((p) => p.id === tv.spotlightId) : undefined;
   const ranked = [...v.players].sort((a, b) => b.score - a.score);
   const winner = v.players.find((p) => p.id === v.roundWinnerId);
@@ -186,6 +198,7 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
   else if (v.phase === "choosing") headline = `${judge?.name ?? "The judge"} is picking a prompt`;
   else if (v.phase === "submitting") headline = `Players are answering · ${v.players.filter((p) => p.submitted).length}/${v.players.filter((p) => !p.waiting).length - 1}`;
   else if (v.phase === "judging") headline = "Vote for your favourite!";
+  else if (v.phase === "vote") headline = cv?.kind === "mutiny" ? "Mutiny! The players are voting" : "Vote now!";
   else if (v.phase === "reveal") headline = `${winner?.name ?? "Someone"} wins the round`;
   else if (v.phase === "pitch") headline = `${spot?.name ?? "Someone"} is building a line`;
   else if (v.phase === "predict") headline = `Players are predicting · ${tv?.predicted.length ?? 0}/${v.players.filter((p) => !p.waiting).length}`;
@@ -220,6 +233,37 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
       </div>
 
       <div className="watch-body">
+        {ev && v.phase !== "gameOver" && v.phase !== "lobby" && (
+          <div className="watch-event">
+            <b>
+              {ev.icon} {ev.name}
+            </b>{" "}
+            {ev.text}
+          </div>
+        )}
+        {cv && v.phase === "vote" && cv.kind !== "mutiny" && (
+          <div className="watch-ballot">
+            <p className="watch-hint">
+              {cv.kind === "overrule"
+                ? "Back a different card? If ⅔ of the audience does, the point flips to it."
+                : cv.kind === "corrupt"
+                  ? "That answer came with a bribe. Corrupt?"
+                  : "Someone objects! Which card should win?"}
+            </p>
+            <div className="watch-answers">
+              {cv.options.map((o, i) => (
+                <button key={i} className={`watch-answer big-vote ${myBallot === i ? "voted" : ""}`} onClick={() => sendBallot(i)}>
+                  <span className="txt">{o.pile != null ? (v.submissions[o.pile]?.cards ?? []).map((c) => c.text).join(" / ") : o.label}</span>
+                  <span className="meta">
+                    {o.pile != null && <span>{o.label}</span>}
+                    {cv.pick === i && <span>Judge's pick</span>}
+                    {myBallot === i && <span className="tag accent">Your vote</span>}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {tv?.line && v.phase !== "gameOver" && v.phase !== "lobby" && (
           <div className="watch-prompt">
             {fill(tv.line.prompt.text, tv.line.cards.map((c) => c.text))}

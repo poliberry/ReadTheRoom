@@ -1,13 +1,11 @@
 extends Control
-## Room Temperature at the table (the web's src/screens/Temperature.tsx). The spotlight builds a
-## line, everyone secretly predicts how the room will take it, then everyone taps their real
-## reaction. The 3-D table is the classic one: table_view() dresses each phase up as the classic
-## phase that lays the cards out the right way. The game screen (screens/game.gd) asks this for the
+## Room Temperature at the table. The spotlight builds a line, everyone secretly predicts how the room will take it, then everyone taps their real reaction.
+## table_view() dresses each phase up as the classic phase that lays the cards out the right way. The game screen (screens/game.gd) asks this for the
 ## table's view, its picks and its banner, and hands it clicks and keys while the room plays it.
 
 signal changed  ## a pick changed: the table needs drawing again
 
-const REACTIONS := ["laugh", "groan", "gasp", "silence"]  # shared/types.ts TEMP_REACTIONS
+const REACTIONS := ["laugh", "groan", "gasp", "silence"]
 const LABELS := {"laugh": "Laugh", "groan": "Groan", "gasp": "Gasp", "silence": "Silence"}
 const EMOJI := {"laugh": "😂", "groan": "😩", "gasp": "😮", "silence": "😶"}
 const VERBS := {"laugh": "laughed", "groan": "groaned", "gasp": "gasped", "silence": "went quiet"}
@@ -50,9 +48,6 @@ func _ready() -> void:
 	_dock.alignment = BoxContainer.ALIGNMENT_END
 	_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_dock)
-
-
-# ---------------------------------------------------------------- state
 
 
 func active() -> bool:
@@ -157,9 +152,6 @@ func hand_line() -> float:
 	if pitching() and step == "cards":
 		return 0.21
 	return 0.0825 if Room.phase() == "pitch" and not Room.hand.is_empty() else 0.0
-
-
-# ---------------------------------------------------------------- moves
 
 
 func _choose(i: int) -> void:
@@ -316,9 +308,6 @@ func hints() -> Array:
 	return []
 
 
-# ---------------------------------------------------------------- drawing
-
-
 func _render() -> void:
 	visible = active()
 	if not visible:
@@ -401,7 +390,7 @@ func _render_stage() -> void:
 				_pad.add_child(b)
 			_stage.add_child(_pad)
 			_count = UI.label("", 12, 750, Color(UI.PAPER, 0.85))
-			_count.add_theme_stylebox_override("normal", UI.pad(UI.box(Color(10 / 255.0, 14 / 255.0, 20 / 255.0, 0.82), 8), 10, 4))
+			_count.add_theme_stylebox_override("normal", UI.pad(UI.box(Color(UI.SLAB, 0.82), 8), 10, 4))
 			_count.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			_stage.add_child(_count)
 			if phase == "react" and not Prefs.get_value("reduceMotion"):
@@ -499,7 +488,7 @@ static func reaction_color(r: String) -> Color:
 	return SILENCE_GREY
 
 
-## .temp-btn: card white with an ink lift; picked, it fills with its reaction's colour.
+## A reaction button: card white on a brass lift; picked, it fills with its reaction's colour on a darker edge of it.
 static func style_reaction(b: Button, r: String, on: bool) -> void:
 	var key := "%s|%s" % [on, b.disabled]
 	if b.get_meta("look", "") == key:
@@ -507,17 +496,20 @@ static func style_reaction(b: Button, r: String, on: bool) -> void:
 	b.set_meta("look", key)
 	var bg := reaction_color(r) if on else UI.CARD
 	var lift := 9 if on else 6
-	var normal := UI.box(bg, 16, 3, UI.INK, lift)
+	var edge := bg.darkened(0.5) if on else UI.BRASS_LO
+	var normal := UI.box(bg, 16, 3, edge, lift)
 	if on:
 		normal.shadow_color = Color(UI.CARD, 0.9)
 		normal.shadow_size = 4
-	var hover := UI.box(bg if on else UI.CARD.darkened(0.03), 16, 3, UI.INK, 9)
-	var pressed := UI.box(bg, 16, 3, UI.INK, 2)
+	else:
+		UI.shadow(normal, 8, 4, 0.3)
+	var hover := UI.box(bg if on else UI.CARD.darkened(0.03), 16, 3, edge, 9)
+	var pressed := UI.box(bg, 16, 3, edge, 2)
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", hover)
 	b.add_theme_stylebox_override("pressed", pressed)
 	b.add_theme_stylebox_override("hover_pressed", pressed)
-	b.add_theme_stylebox_override("disabled", UI.box(Color(UI.CARD, 0.6), 16, 3, UI.INK, 6))
+	b.add_theme_stylebox_override("disabled", UI.box(Color(UI.CARD, 0.6), 16, 3, UI.BRASS_LO, 6))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	var fg := UI.CARD if on and r in ["groan", "gasp"] else UI.INK
 	var lb := b.find_child("Lb", true, false) as Label
@@ -531,7 +523,7 @@ func _read_panel(t: Dictionary) -> Control:
 	var crowd = t.get("crowdCounts")
 	var mine := _my_result(t)
 	var panel := PanelContainer.new()
-	var sb := UI.box(UI.CARD, 20, 3, UI.INK, 6)
+	var sb := UI.paper_box(20)
 	sb.content_margin_left = 18
 	sb.content_margin_right = 18
 	sb.content_margin_top = 14
@@ -564,7 +556,7 @@ func _read_panel(t: Dictionary) -> Control:
 		track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		track.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		track.add_theme_stylebox_override("panel", UI.box(Color(UI.INK, 0.08), 8, 2 if mine.get("predicted") == r else 0, UI.INK))
+		track.add_theme_stylebox_override("panel", UI.box(Color(UI.INK, 0.08), 8, 2 if mine.get("predicted") == r else 0, UI.EDGE))
 		var share := float(counts.get(r, 0)) / float(top)
 		var crowd_share := float(crowd.get(r, 0)) / float(crowd_total) if crowd_total > 0 else 0.0
 		var fill := Panel.new()

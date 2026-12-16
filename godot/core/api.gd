@@ -1,6 +1,5 @@
 extends Node
-## The game server's HTTP API (the same one the web version uses).
-##
+## The game server's HTTP API.
 ## Every call returns a Result: `ok`, the HTTP `status` (0 when the server couldn't be reached),
 ## the decoded JSON `data`, and an `error` message ready to show a player.
 

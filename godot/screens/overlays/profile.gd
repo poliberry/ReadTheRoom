@@ -1,12 +1,11 @@
 extends "res://screens/overlays/overlay_modal.gd"
-## The web's ProfileModal (src/screens/Overlays.tsx): display name, avatar colour, photo (picked
-## from disk, cropped to a centred square and shrunk like src/lib/photo.ts), stats, achievements
-## (shared/achievements.ts), Card Points and signing out.
+## Display name, avatar colour, photo (picked from disk, cropped to a centred square and shrunk), stats, achievements,
+## Card Points and signing out.
 
 const Kit := preload("res://screens/overlays/kit.gd")
 const PHOTO_SIZE := 192  ## photos are shrunk to this square before upload (~10-30 KB)
 
-## shared/achievements.ts: id, name, desc, icon, stat, goal.
+## id, name, desc, icon, stat, goal.
 const ACHIEVEMENTS := [
 	["first-game", "Pull up a chair", "Finish a game online", "🪑", "gamesPlayed", 1],
 	["first-win", "Read the room", "Win a game", "🏆", "gamesWon", 1],
@@ -48,7 +47,6 @@ func _init() -> void:
 	_photo = me.get("photo")
 	_orig_photo = _photo
 
-	# photo + name
 	var top := UI.hbox(16)
 	var pick := Button.new()
 	pick.flat = true
@@ -86,7 +84,6 @@ func _init() -> void:
 	top.add_child(right)
 	body.add_child(UI.margin(top, 0, 0, 0, 2))
 
-	# colour
 	var colours := UI.hbox(6)
 	for i in UI.AVATAR_COLORS.size():
 		colours.add_child(_colour(i))
@@ -121,12 +118,12 @@ func _wrap_eyebrow() -> void:
 	for l in find_children("*", "Label", true, false):
 		if l.text != "" and l.text == str(Auth.me.get("email", "")).to_upper():
 			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			l.text = l.text.replace("-", "-\u200b")  # (a place to break, as the browser does)
+			l.text = l.text.replace("-", "-\u200b")  # a place to break
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			l.custom_minimum_size.x = 100
 
 
-## .avatar-pick-badge: a small ink disc with a pencil, at the avatar's bottom right.
+## A small ink disc with a pencil, at the avatar's bottom right.
 func _badge() -> Control:
 	var b := Panel.new()
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -244,14 +241,14 @@ func _achievements(stats: Dictionary) -> void:
 	body.add_child(UI.margin(box, 0, 0, 0, 4))
 
 
-## .ach: icon, name and goal; faded with a dashed outline until done.
+## An achievement: icon, name and goal; faded with a dashed outline until done.
 func _achievement(a: Array, have: int) -> Control:
 	var done := have >= int(a[5])
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p.tooltip_text = a[2]
 	if done:
-		p.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(UI.MUSTARD, 0.18), 10, 2, UI.INK), 9, 7))
+		p.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(UI.MUSTARD, 0.18), 10, 2, UI.EDGE), 9, 7))
 	else:
 		p.add_theme_stylebox_override("panel", UI.pad(StyleBoxEmpty.new(), 9, 7))
 		p.modulate.a = 0.6
@@ -279,7 +276,7 @@ func _achievement(a: Array, have: int) -> Control:
 	return p
 
 
-## A 1.5px dashed rounded rectangle (border: 1.5px dashed).
+## A 1.5px dashed rounded rectangle.
 static func _dashed(c: CanvasItem, r: Rect2, radius: float, color: Color) -> void:
 	var pts := PackedVector2Array()
 	var corners := [Vector2(r.end.x - radius, r.position.y + radius), Vector2(r.end.x - radius, r.end.y - radius), Vector2(r.position.x + radius, r.end.y - radius), Vector2(r.position.x + radius, r.position.y + radius)]
@@ -316,9 +313,6 @@ static func _grayscale() -> ShaderMaterial:
 	return _gray
 
 
-# ---------------------------------------------------------------- photo
-
-
 func _pick_photo() -> void:
 	var fd := FileDialog.new()
 	fd.use_native_dialog = true
@@ -335,8 +329,7 @@ func _pick_photo() -> void:
 	fd.popup_centered_ratio(0.7)
 
 
-## Crops a picked image to a centred square, shrinks it and shows it (saved with Save), as the
-## web's squarePhoto(). Returns "" or a message for the player.
+## Crops a picked image to a centred square, shrinks it and shows it (saved with Save). Returns "" or a message for the player.
 func use_photo_file(path: String) -> String:
 	var err := _square_photo(path)
 	if err is String and err.begins_with("data:"):
