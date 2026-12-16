@@ -1,10 +1,5 @@
-// The move to the new desktop app (desktop builds only).
-//
-// The desktop game is now its own app, released under "vX.Y.Z-stable" tags. This last release of
-// the old app swaps itself out for it on launch: the Rust side (src-tauri/src/migrate.rs) downloads
-// the new app, checks its signature, and puts it where this one is installed. The player's sign-in
-// and settings go with it. If anything goes wrong the player can try again, download it by hand,
-// or keep playing here; the old updater stays off while the move is on offer.
+// Desktop move to the new app: migrate.rs downloads it, checks its signature and swaps it in.
+// Sign-in and settings go with it; the old updater stays off while the move is on offer.
 import { create } from "zustand";
 import { initUpdates } from "./updater";
 
@@ -32,7 +27,6 @@ export const useMove = create<MoveState>(() => ({
 const isTauri = () => "__TAURI_INTERNALS__" in window;
 let started = false;
 
-/** On launch: move when the new app is out, otherwise carry on with the usual updater. */
 export async function initMove() {
   if (started) return;
   started = true;

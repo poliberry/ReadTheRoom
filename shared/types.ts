@@ -1,5 +1,5 @@
 import type { RoomMusic } from "./roomMusic";
-// Shared types used by the desktop client and the game server (Neon Function).
+// Types shared by the client and the game server.
 
 export interface PromptCard {
   id: string;
@@ -110,10 +110,8 @@ export interface CustomCard {
   byName: string;
 }
 
-/** What custom cards cost, in Card Points. */
 export const CARD_COST = { response: 10, prompt: 10 } as const;
 
-/** What the in-game extras cost, in Card Points. */
 export const PURCHASES = {
   swap: 3, // throw your hand away and draw a fresh one
   double: 6, // play a second answer this round; the judge picks from both
@@ -137,7 +135,6 @@ export const EFFECTS = {
 } as const;
 export type EffectId = keyof typeof EFFECTS;
 
-/** Card Points rewards. */
 export const REWARDS = {
   cardWin: [1, 3], // your card wins a round
   gameWin: [2, 5], // you win the game
@@ -147,7 +144,6 @@ export const REWARDS = {
   crowd: 1, // the audience voted for your card
 } as const;
 
-/** Quick table emotes. */
 export const EMOTES = ["👋", "⏰", "😂", "🔥", "🤔", "😤", "🫡", "GG"] as const;
 export const EMOTE_LABELS: Record<string, string> = {
   "👋": "Hi!",
@@ -196,9 +192,7 @@ export interface BoardSound {
   pack?: string;
 }
 
-/** Card Points to play a soundboard clip to the table. */
 export const SOUNDBOARD_COST = 2;
-/** Longest clip the soundboard offers, in seconds. */
 export const SOUNDBOARD_MAX_SECONDS = 10;
 
 export interface Emote {
@@ -311,8 +305,6 @@ export interface GameState {
   temp?: TempState;
 }
 
-// ---------------------------------------------------------------- Room Temperature
-
 /** How the room can react to a line. */
 export const TEMP_REACTIONS = ["laugh", "groan", "gasp", "silence"] as const;
 export type TempReaction = (typeof TEMP_REACTIONS)[number];
@@ -412,10 +404,8 @@ export interface PublicSubmission {
   custom?: boolean; // contains a card a player wrote (reportable)
 }
 
-/** Reactions players can put on played cards. */
 export const REACTIONS = ["😂", "🔥", "💀", "😬", "🤢", "👏"] as const;
 
-/** What every player in the room may see. */
 export interface PublicView {
   version: number;
   phase: Phase;
@@ -489,8 +479,6 @@ export const AVATAR_COLORS = [
   "#8a96a6",
   "#f0d264",
 ];
-
-// ---------------------------------------------------------------- sound packs
 
 /** Music packs play as a private room's music; soundboard packs are clips for the soundboard. */
 export type SoundPackKind = "music" | "board";

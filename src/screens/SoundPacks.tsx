@@ -19,7 +19,6 @@ const KIND_NAME: Record<SoundPackKind, string> = {
 };
 
 let uploadsOn: Promise<boolean> | null = null;
-/** Whether the server can take uploads (asked once). */
 export const uploadsEnabled = () =>
   (uploadsOn ??= api.config().then(
     (c) => !!c.uploads,
@@ -274,7 +273,6 @@ interface Uploading {
 /** Files from before uploads were all converted to MP3 (some players can't play them). */
 const notMp3 = (url: string) => !/\.mp3$/i.test(new URL(url).pathname);
 
-/** One pack: listen to its sounds; its maker also edits it and uploads files here. */
 export function SoundPackModal({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged?: () => void }) {
   const ui = useUI();
   const me = useAuth((a) => a.me?.id);

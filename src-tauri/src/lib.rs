@@ -1,6 +1,5 @@
-// Read The Room is a web-tech game: all game logic lives in the React/three.js frontend
-// and the Neon-hosted API. The Rust side hosts the window and a few desktop extras:
-// auto-updates, Discord Rich Presence, and Linux webview audio settings.
+// All game logic lives in the React/three.js frontend and the hosted API; the Rust side hosts the window
+// and a few desktop extras: auto-updates, Discord Rich Presence and Linux webview audio settings.
 
 #[cfg(desktop)]
 mod discord;

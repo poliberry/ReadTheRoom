@@ -15,7 +15,6 @@ export function avatarColor(index: number) {
   return AVATAR_COLORS[((index % AVATAR_COLORS.length) + AVATAR_COLORS.length) % AVATAR_COLORS.length];
 }
 
-/** Player avatar: their photo if they set one, else colour + initials (bots get a little robot). */
 export function Avatar({ index, name, size = 40, bot, photo }: { index: number; name: string; size?: number; bot?: boolean; photo?: string | null }) {
   const [broken, setBroken] = useState<string | null>(null);
   const src = bot ? null : photoUrl(photo);

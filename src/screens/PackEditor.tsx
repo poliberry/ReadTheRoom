@@ -180,7 +180,6 @@ export function PackEditor() {
         </div>
       </div>
 
-      {/* save bar */}
       <div className="layer row" style={{ padding: "14px 28px", background: "rgba(10,14,20,0.88)", borderTop: "2px solid rgba(243,237,226,0.1)" }}>
         <button className="btn sm" onClick={() => setImportOpen(true)}>
           <Icon name="upload" size={16} />

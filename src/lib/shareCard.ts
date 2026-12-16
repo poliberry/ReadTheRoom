@@ -1,5 +1,4 @@
-// Turn a winning round into a square image to share: the prompt with the winning answers filled
-// in, on a black card, with who played it. Drawn on a canvas, so it works offline and needs no server.
+// Draws a winning round as a square image to share, on a canvas so it works offline.
 
 export interface ShareRound {
   prompt: string;
@@ -21,7 +20,6 @@ function segments(prompt: string, answers: string[]) {
   return out;
 }
 
-/** Lay words out in lines, keeping each word's bold flag. */
 function layout(ctx: CanvasRenderingContext2D, segs: { t: string; b: boolean }[], width: number, size: number) {
   const words: { w: string; b: boolean }[] = [];
   for (const s of segs) for (const w of s.t.split(/(\s+)/)) if (w) words.push({ w, b: s.b });
@@ -54,7 +52,6 @@ export async function renderShareImage(r: ShareRound): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = SIZE;
   const ctx = canvas.getContext("2d")!;
-  // table
   ctx.fillStyle = "#1b2a3a";
   ctx.fillRect(0, 0, SIZE, SIZE);
   const g = ctx.createRadialGradient(SIZE / 2, SIZE / 2, 100, SIZE / 2, SIZE / 2, SIZE * 0.75);
@@ -62,7 +59,6 @@ export async function renderShareImage(r: ShareRound): Promise<Blob> {
   g.addColorStop(1, "rgba(0,0,0,0.35)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, SIZE, SIZE);
-  // card
   const pad = 110;
   const cw = SIZE - pad * 2;
   const ch = SIZE - pad * 2 - 40;
@@ -99,7 +95,6 @@ export async function renderShareImage(r: ShareRound): Promise<Blob> {
     }
     y += size * 1.22;
   }
-  // footer
   ctx.font = `800 34px "Archivo Variable", "Archivo", system-ui, sans-serif`;
   ctx.fillStyle = "#e8472b";
   ctx.fillText(`🏆 ${r.winnerName}`, 60, ch - 150);
@@ -125,10 +120,7 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.closePath();
 }
 
-/**
- * Share a round as an image: the system share sheet where there is one (phones), otherwise copy
- * the image to the clipboard, otherwise download it. Returns what happened, for a toast.
- */
+// Shares via the system sheet, else the clipboard, else a download. Returns what happened.
 export async function shareRound(r: ShareRound): Promise<string> {
   const blob = await renderShareImage(r);
   const file = new File([blob], "read-the-room.png", { type: "image/png" });

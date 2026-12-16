@@ -5,12 +5,10 @@ import { Modal, Seg } from "./common";
 import { Icon } from "./icons";
 import { nope } from "./Nope";
 
-/** Your Card Points in the current game (they're saved to your profile). */
 export function useMyCardPoints() {
   return useGame((g) => g.view?.players.find((p) => p.id === g.meId)?.cardPoints ?? 0);
 }
 
-/** Small "write a card" button showing your Card Points. */
 export function CardPointsButton({ onClick, dark, small = true }: { onClick: () => void; dark?: boolean; small?: boolean }) {
   const points = useMyCardPoints();
   return (
@@ -22,7 +20,6 @@ export function CardPointsButton({ onClick, dark, small = true }: { onClick: () 
   );
 }
 
-/** The table dock's round "write a card" button, with your Card Points on its badge. */
 export function WriteCardButton({ onClick }: { onClick: () => void }) {
   const points = useMyCardPoints();
   return (

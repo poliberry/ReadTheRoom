@@ -89,7 +89,6 @@ export function Home() {
             <Icon name="chevron" size={18} />
           </button>
         )}
-        {/* one tile for each way to play, each with a look at it */}
         <div className="bento stagger">
           <div className="tile classic">
             <img src={`${import.meta.env.BASE_URL}modes/classic.webp`} alt="" draggable={false} />
@@ -175,7 +174,6 @@ export function Home() {
       <div className="deck-info" style={{ zIndex: 1, background: "none", color: "rgba(243,237,226,0.4)" }}>
         v{version}
       </div>
-      {/* the maker's mark, small in the corner like on the box */}
       <img className="maker-mark" src={`${import.meta.env.BASE_URL}brand/wildmouth-wordmark.svg`} alt="Wildmouth" draggable={false} />
       {(modal === "create" || modal === "createTemp") && (
         <CreateRoomModal initialMode={modal === "createTemp" ? "temperature" : "classic"} onClose={() => setModal(null)} onCreated={enter} />

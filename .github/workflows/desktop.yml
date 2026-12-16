@@ -1,13 +1,9 @@
 name: Desktop builds
 
-# The old (Tauri) desktop app. Its last release moves players to the Godot app (godot.yml,
-# "vX.Y.Z-stable" releases), so it only builds when src-tauri changes.
-# Each build makes Windows (.msi/.exe), macOS (.dmg, Apple Silicon + Intel)
-# and Linux (.AppImage/.deb) and publishes them as a GitHub release named after the
-# version in src-tauri/tauri.conf.json. No tags to push by hand:
-#   - bump the version  -> a new release (v0.2.0, ...)
-#   - same version      -> the existing release gets fresh installers and its tag
-#                          moves to the new commit
+# The old Tauri desktop app. Its last release moves players to the Godot app (godot.yml), so it only builds
+# when src-tauri changes. Builds Windows, macOS (Apple Silicon + Intel) and Linux installers and publishes them
+# as a release named after the version in src-tauri/tauri.conf.json: a new version makes a new release,
+# the same version replaces the installers and moves the tag to the new commit.
 on:
   push:
     branches: [main]
@@ -122,9 +118,7 @@ jobs:
             echo "::notice::Updater signing isn't configured, so this build can't auto-update. See README > Auto-updates."
           fi
 
-      # When a friend presses "Join" on Discord and the game isn't open, Discord starts it through a
-      # discord-<app id>:// link. Windows and Linux register it when the app runs; on macOS the app
-      # declares it in Info.plist (Tauri merges src-tauri/Info.plist into the bundle's).
+      # Windows and Linux register the discord-<app id>:// join link when the app runs; macOS declares it in Info.plist.
       - name: Discord launch link (macOS)
         if: matrix.platform == 'macos-latest'
         shell: bash
@@ -153,8 +147,7 @@ jobs:
           EOF
           plutil -lint src-tauri/Info.plist
 
-      # Builds the installers and uploads them to the release, replacing any
-      # files with the same name from an earlier build of this version.
+      # Builds the installers and uploads them to the release, replacing same-named files from an earlier build.
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

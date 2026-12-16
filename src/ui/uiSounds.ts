@@ -1,8 +1,5 @@
-// Interface sounds for the whole app, wired up once with delegated listeners so every
-// button, toggle, tab, slider and text field gets feedback without per-component code.
-//
-// Opt an element out with data-sfx="none" (e.g. buttons that already play a table sound),
-// or pick a specific sound with data-sfx="confirm" | "back" | "tab" | "click".
+// Interface sounds wired up once with delegated listeners. Opt out with data-sfx="none",
+// or pick a sound with data-sfx="confirm" | "back" | "tab" | "click".
 import { sfx } from "./sound";
 
 const CLICKABLE = "button, [role=button], [role=switch], .click, a[href], summary";

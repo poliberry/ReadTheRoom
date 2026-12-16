@@ -52,7 +52,6 @@ const str = (v: unknown, max: number, field: string, min = 1) => {
   return t;
 };
 
-// ---------------------------------------------------------------- meta
 app.get("/", (c) => c.json({ name: "readtheroom", ok: true }));
 app.get("/config", async (c) =>
   c.json({
@@ -65,13 +64,11 @@ app.get("/config", async (c) =>
 
 soundRoutes(app);
 
-// ---------------------------------------------------------------- soundboard (Freesound)
 app.get("/sounds", async (c) => {
   const u = await auth.requireUser(c);
   return c.json({ sounds: await searchSounds(u.id, c.req.query("q") ?? "") });
 });
 
-// ---------------------------------------------------------------- smarter bots (offline games)
 // Offline games run in the client, so they ask through here (the API key stays on the server).
 // Public, so it is capped: per address, and overall per instance.
 const thinkHits = new Map<string, number[]>();
@@ -101,7 +98,6 @@ app.post("/bots/think", async (c) => {
   return plan ? c.json({ plan }) : c.json({ error: "No answer." }, 502);
 });
 
-// ---------------------------------------------------------------- auth
 app.post("/auth/sign-up", async (c) => {
   const b = await body<{ email: string; password: string; name: string }>(c);
   const name = str(b.name, 24, "Display name", 2);
@@ -134,7 +130,6 @@ app.post("/auth/sign-out", async (c) => {
   return c.json({ ok: true });
 });
 
-// ---------------------------------------------------------------- profile
 app.get("/me", async (c) => {
   const u = await auth.requireUser(c);
   const { rows } = await pool.query(
@@ -183,7 +178,6 @@ app.put("/me", async (c) => {
   return c.json({ ok: true });
 });
 
-// Card Points won or spent in offline games (vs bots) on this account.
 app.post("/me/card-points", async (c) => {
   const u = await auth.requireUser(c);
   const b = await body<{ delta?: number }>(c);
@@ -196,7 +190,6 @@ app.post("/me/card-points", async (c) => {
   return c.json({ cardPoints: rows[0]?.card_points ?? 0 });
 });
 
-// ---------------------------------------------------------------- profile photos
 const PHOTO_TYPES = ["image/webp", "image/jpeg", "image/png"];
 const PHOTO_MAX = 96 * 1024;
 
@@ -244,7 +237,6 @@ app.get("/photos/:id", async (c) => {
   });
 });
 
-// ---------------------------------------------------------------- packs
 const packCols = `id, name, description, owner_id, owner_name, is_public, is_official, prompt_count, response_count, play_count, updated_at, nsfw`;
 const toSummary = (r: Record<string, any>): PackSummary => ({
   id: r.id,
@@ -357,8 +349,6 @@ app.delete("/packs/:id", async (c) => {
   return c.json({ ok: true });
 });
 
-// ---------------------------------------------------------------- reports
-/** Distinct reports that hide a community pack or a hall of fame entry until it's looked at. */
 const REPORTS_TO_HIDE = 3;
 const reason = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 200) : "");
 
@@ -378,7 +368,6 @@ app.post("/packs/:id/report", async (c) => {
   return c.json({ ok: true });
 });
 
-// ---------------------------------------------------------------- hall of fame
 app.get("/hall", async (c) => {
   const scope = c.req.query("scope") ?? "week";
   const nsfw = c.req.query("nsfw") === "1";
@@ -435,7 +424,6 @@ app.post("/hall/:id/report", async (c) => {
   return c.json({ ok: true });
 });
 
-// ---------------------------------------------------------------- audience (no account needed)
 const watchHits = new Map<string, number[]>();
 function allowWatch(ip: string) {
   const now = Date.now();
@@ -469,7 +457,6 @@ app.post("/watch/:id/vote", async (c) => {
   return c.json(await rooms.audienceView(id));
 });
 
-/** Room Temperature: the audience taps along. */
 app.post("/watch/:id/tap", async (c) => {
   const id = c.req.param("id");
   const aid = await rooms.audienceOf(id, c.req.header("x-audience"));
@@ -499,7 +486,6 @@ app.post("/watch/:id/live", async (c) => {
   return c.json({ sealed: await rooms.sealAudience(id, aid) });
 });
 
-// ---------------------------------------------------------------- rooms
 app.get("/rooms", async (c) => c.json(await rooms.listPublicRooms()));
 
 app.post("/rooms", async (c) => {

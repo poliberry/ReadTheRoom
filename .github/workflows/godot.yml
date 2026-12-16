@@ -1,13 +1,11 @@
 name: Godot desktop builds
 
-# Builds the Godot desktop app (godot/) for Windows, macOS and Linux and publishes it as a
-# GitHub release tagged "vX.Y.Z-stable", from config/version in godot/project.godot. The "-stable"
-# tag is what sets these apart from the old Tauri app's releases (plain "vX.Y.Z"): the Godot app's
-# updater only looks at "-stable" releases, and so does the Tauri app's one-time move to Godot.
-#   - bump config/version -> a new release
-#   - same version        -> the existing release gets fresh builds and its tag moves
-# Each release also carries a copy of the newest Tauri release's latest.json, so a Tauri install
-# that checks the "latest" release is still sent to the Tauri build that moves it to this app.
+# Builds the Godot desktop app (godot/) for Windows, macOS and Linux and publishes it as a release tagged
+# "vX.Y.Z-stable" from config/version in godot/project.godot. The "-stable" tag separates these from the old
+# Tauri releases: the Godot updater, and the Tauri app's one-time move to Godot, only look at "-stable" releases.
+# A new version makes a new release; the same version replaces its builds and moves the tag.
+# Each release also carries a copy of the newest Tauri release's latest.json, so Tauri installs checking "latest"
+# still reach the build that moves them here.
 on:
   push:
     branches: [main]

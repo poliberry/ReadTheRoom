@@ -1,9 +1,6 @@
 import { useEffect } from "react";
 
-/**
- * During a game the bottom of the screen holds your hand, the banner and the reveal, and the
- * played cards sit in the middle: toasts drop in at the top centre instead, between the buttons.
- */
+// During a game the bottom of the screen is taken, so toasts drop in at the top centre.
 export function useToastsAtTop() {
   useEffect(() => {
     const root = document.documentElement;

@@ -7,8 +7,7 @@ import { readFileSync } from "node:fs";
 const host = process.env.TAURI_DEV_HOST;
 const appVersion: string = JSON.parse(readFileSync(new URL("./src-tauri/tauri.conf.json", import.meta.url), "utf8")).version;
 
-// Official packs ship with the game, but their cards are only loaded when a game starts.
-// The menus get this small index (name, counts, 18+ flag) built from the pack files.
+// Official packs ship with the game but load when a game starts; the menus get a small index built from the files.
 const OFFICIAL_PACKS = ["base", "office", "afterdark", "hangover"];
 function packIndex() {
   const id = "virtual:pack-index";
@@ -37,9 +36,7 @@ function packIndex() {
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  // Relative asset paths by default (the desktop app loads from its own scheme). The GitHub Pages build
-  // passes an absolute base (WEB_BASE=/ReadTheRoom/) so the manifest, icons and the 404.html
-  // fallback resolve correctly from any URL on the site.
+  // Relative asset paths by default (the desktop app loads from its own scheme); the Pages build passes WEB_BASE.
   base: process.env.WEB_BASE || "./",
   build: {
     chunkSizeWarningLimit: 1200,
@@ -56,11 +53,8 @@ export default defineConfig(() => ({
   define: { __APP_VERSION__: JSON.stringify(appVersion) },
   plugins: [react(), packIndex()],
 
-  // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
-  //
-  // 1. prevent Vite from obscuring rust errors
+  // Tauri dev: do not obscure rust errors, fixed port, ignore src-tauri
   clearScreen: false,
-  // 2. tauri expects a fixed port, fail if that port is not available
   server: {
     port: 1420,
     strictPort: true,
@@ -73,7 +67,6 @@ export default defineConfig(() => ({
         }
       : undefined,
     watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
       ignored: ["**/src-tauri/**"],
     },
   },

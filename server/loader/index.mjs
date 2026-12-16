@@ -1,11 +1,6 @@
-// Read The Room — Neon Function loader.
-//
-// The real game server bundle is stored in Postgres (table server_bundles) and loaded at
-// runtime. New versions are uploaded to POST /__deploy with `Authorization: Bearer $DEPLOY_TOKEN`
-// (see server/deploy.mjs and .github/workflows/deploy-server.yml). This keeps the deployed
-// function tiny and lets CI ship server updates without the Neon API.
-//
-// Zero dependencies: queries go over Neon's HTTP SQL endpoint with fetch.
+// Neon Function loader. The real server bundle is stored in Postgres (server_bundles) and loaded at runtime;
+// new versions are uploaded to POST /__deploy with `Authorization: Bearer $DEPLOY_TOKEN` (server/deploy.mjs,
+// .github/workflows/deploy-server.yml). No dependencies: queries use Neon's HTTP SQL endpoint via fetch.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";

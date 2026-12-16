@@ -7,11 +7,9 @@ fn main() {
     rtr_lib::run()
 }
 
-/// On Hyprland, WebKitGTK's DMABUF renderer makes the whole window blink while the game fills
-/// the screen (full screen or tiled), each time something new appears over the table: a chat
-/// message, a new round. Handing finished frames over in shared memory stops it and keeps
-/// WebKit's GPU rendering (turning the renderer off entirely is far slower). A player who sets
-/// the variable themselves keeps their own value.
+/// On Hyprland, WebKitGTK's DMABUF renderer makes the window blink whenever something new appears over the
+/// table. Shared-memory frames stop it and keep GPU rendering (disabling the renderer is far slower).
+/// A value the player sets themselves is kept.
 #[cfg(target_os = "linux")]
 fn linux_renderer() {
     let var = |k: &str| std::env::var(k).unwrap_or_default();

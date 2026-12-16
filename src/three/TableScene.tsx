@@ -29,8 +29,6 @@ function CameraRig() {
 }
 
 let felt: { id: string; tex: THREE.CanvasTexture } | null = null;
-/** Baize in the current table theme, with a soft lamp falloff and fibre noise
- *  (drawn once per theme, shared by both scenes). */
 export function feltTexture(theme: TableTheme) {
   if (felt?.id !== theme.name) {
     felt?.tex.dispose();
@@ -58,7 +56,6 @@ function drawFelt(theme: TableTheme) {
     img.data[i + 2] += n;
   }
   ctx.putImageData(img, 0, 0);
-  // printed play-area line
   ctx.strokeStyle = theme.line;
   ctx.lineWidth = 5;
   ctx.setLineDash([22, 16]);
@@ -80,7 +77,6 @@ function Table() {
         <planeGeometry args={[80, 80]} />
         <meshStandardMaterial color={table.floor} roughness={1} />
       </mesh>
-      {/* walnut body */}
       <mesh position={[0, -0.28, 0]} receiveShadow castShadow>
         <cylinderGeometry args={[6.7, 6.5, 0.52, 96]} />
         <meshStandardMaterial color={table.body} roughness={0.55} metalness={0.05} />
@@ -89,7 +85,6 @@ function Table() {
         <circleGeometry args={[6.15, 96]} />
         <meshStandardMaterial map={felt} roughness={0.96} />
       </mesh>
-      {/* padded rail */}
       <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} castShadow>
         <torusGeometry args={[6.35, 0.2, 20, 128]} />
         <meshStandardMaterial color={table.rim} roughness={0.38} metalness={0.08} />
@@ -113,7 +108,6 @@ function pileMaterials(kind: "prompt" | "response", look: Look) {
   return m;
 }
 
-/** A deck: one block for the stack plus a slightly skewed top card (4 draws instead of ~28). */
 function DeckPile({ pos, kind, count }: { pos: [number, number, number]; kind: "prompt" | "response"; count: number }) {
   const geo = cardGeometry();
   const mats = pileMaterials(kind, useLook());
@@ -129,7 +123,6 @@ function DeckPile({ pos, kind, count }: { pos: [number, number, number]; kind: "
   );
 }
 
-/** Warm overhead "card-room lamp" lighting shared by the table and the menu. */
 export function Lighting({ shadows, mapSize = 2048 }: { shadows: boolean; mapSize?: number }) {
   return (
     <>
@@ -151,7 +144,6 @@ export function Lighting({ shadows, mapSize = 2048 }: { shadows: boolean; mapSiz
   );
 }
 
-/** Where to draw a player's name tag on a submission, in CSS pixels of the table view. */
 export interface PileTag {
   index: number;
   x: number;
@@ -159,7 +151,6 @@ export interface PileTag {
   width: number;
 }
 
-/** Where a player's seat is (in CSS pixels of the table view), and the cards in play to keep clear of. */
 export interface Seats {
   spots: { id: string; x: number; y: number }[];
   /** screen rects (x, y, w, h) of the cards held up to you: the prompt, choices, played cards */
@@ -175,16 +166,11 @@ export interface TableSceneProps extends Omit<LayoutInput, "aspect" | "hovered" 
   pointed?: string | null;
 }
 
-// the table's camera, for placing seats without waiting on the scene's own
 const seatCam = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.1, 100);
 seatCam.position.set(...CAM_POS);
 const seatPt = new THREE.Vector3();
 
-/**
- * Cards dealt out of a deck together leave it one after another: your hand first, then the prompt
- * choices, then round the seats a card at a time, then the table. (All at once, they'd fly through
- * each other.) Returns when each newly dealt card starts, by key; a card keeps its time while it stays.
- */
+/** Start times for cards dealt from a deck together, so they do not fly through each other: your hand, prompt choices, each seat, then the table. */
 function useDeal(specs: CardSpecLite[]): { starts: Map<string, number>; leads: Map<string, string> } {
   const reduce = useSettings((s) => s.reduceMotion);
   const starts = useRef(new Map<string, number>());
@@ -211,12 +197,7 @@ function useDeal(specs: CardSpecLite[]): { starts: Map<string, number>; leads: M
 }
 type CardSpecLite = { key: string; spawn?: unknown; spawnFromKey?: string };
 
-/**
- * Each deck deals its cards one after another, each far enough behind the last that it's clear of
- * the deck before the next turns out of it (sooner, and they'd turn through each other): the
- * prompt deck its prompts; the answer deck your hand card by card, then each seat's hand as one
- * packet that fans out as it lands. Returns each card's delay in ms.
- */
+/** Per-card deal delays in ms, each far enough behind the last that the card is clear of the deck. */
 export function dealSlots(keys: string[]): [string, number][] {
   const out: [string, number][] = [];
   const prompts = keys.filter((k) => k.startsWith("choice-") || k.startsWith("prompt-"));
@@ -257,7 +238,6 @@ function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void; onSeat
   };
   useEffect(() => () => clearTimeout(unhover.current), []);
   const aspect = size.width / Math.max(1, size.height);
-  // the others who've played this round, in the order they did: their cards fly from their seat
   const order = useRef<{ round: number; ids: string[] }>({ round: -1, ids: [] });
   if (order.current.round !== props.view.round || props.view.phase !== "submitting") order.current = { round: props.view.round, ids: [] };
   if (props.view.phase === "submitting")
@@ -298,7 +278,6 @@ function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void; onSeat
     props.onSeats({ spots, blockers });
   }, [seatIds, size.width, size.height, blockKey]);
 
-  // Played cards get a tag: reactions while judging, plus who played it once the judge picks.
   const { phase } = props.view;
   const showTags = (phase === "judging" || phase === "reveal") && props.view.submissions.some((s) => s.cards);
   const tagKey = showTags ? specs.filter((s) => s.key.startsWith("pile-")).map((s) => `${s.key}:${s.pose.pos.join(",")}:${s.pose.scale}`).join("|") + size.width + "x" + size.height : "";
@@ -331,13 +310,11 @@ function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void; onSeat
 
   const resolve = (key: string): { kind: "hand"; id: string } | { kind: "judge"; index: number } | null => {
     if (key.startsWith("pile-")) return { kind: "judge", index: Number(key.split("-")[2]) };
-    // prompt choices reuse the judge handlers (index = which prompt)
     if (key.startsWith("choice-")) return { kind: "judge", index: props.view.promptChoices.findIndex((p) => `choice-${p.id}` === key) };
     if (props.hand.some((c) => c.id === key)) return { kind: "hand", id: key };
     return null;
   };
 
-  // hover the whole submission group when one of its cards is hovered
   const group = (k: string | null | undefined) => (k?.startsWith("pile-") ? k.split("-").slice(0, 3).join("-") : null);
   const hoveredGroup = group(hov);
   const pointedGroup = group(props.pointed);

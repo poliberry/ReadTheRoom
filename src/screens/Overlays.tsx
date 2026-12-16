@@ -18,7 +18,6 @@ import { Spinner } from "../ui/common";
 import { ReportModal, ShareButton } from "../ui/TableExtras";
 import { MUSIC_STYLES, type MusicSetting } from "../ui/music";
 
-/** Renders whichever global overlay is open (settings / how to play / profile). */
 export function Overlays() {
   const overlay = useUI((s) => s.overlay);
   const open = useUI((s) => s.open);
@@ -171,10 +170,8 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Card + table themes, fonts and card layout, with little previews. */
 function LookTab() {
   const s = useSettings();
-  // make every font available for the previews
   useEffect(() => {
     for (const f of Object.values(CARD_FONTS)) if ("load" in f) f.load().catch(() => {});
   }, []);
@@ -520,8 +517,6 @@ function ProfileModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-/* ---------------------------------------------------------------- hall of fame */
-
 function HallOfFame({ onClose }: { onClose: () => void }) {
   const signedIn = useAuth((a) => a.status === "signedIn");
   const myId = useAuth((a) => a.me?.id);
@@ -619,7 +614,6 @@ function HallOfFame({ onClose }: { onClose: () => void }) {
 
 const PICK_SYSTEM = "__system__";
 
-/** A font setting: one of the game's fonts, or a font installed on this computer. */
 function FontSelect({ label, value, onChange, onPickSystem }: { label: string; value: string; onChange: (v: string) => void; onPickSystem: () => void }) {
   const sys = systemFontName(value);
   return (
@@ -648,7 +642,6 @@ function FontSelect({ label, value, onChange, onPickSystem }: { label: string; v
 
 const SAMPLE = "The group chat went silent.";
 
-/** Pick any installed font: a searchable list where each name is shown in its own font. */
 function SystemFontPicker({ what, current, onPick, onClose }: { what: string; current: string | null; onPick: (name: string) => void; onClose: () => void }) {
   const [fonts, setFonts] = useState<string[] | null | undefined>(canListFonts() ? undefined : null);
   const [q, setQ] = useState(current ?? "");
@@ -727,7 +720,6 @@ function SystemFontPicker({ what, current, onPick, onClose }: { what: string; cu
   );
 }
 
-/** The controls on the keyboard and on Xbox and PlayStation controllers, as their glyphs. */
 const CONTROLS: [GlyphName, string][] = [
   ["move", "Move between cards"],
   ["select", "Pick a card"],

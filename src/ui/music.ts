@@ -1,9 +1,5 @@
-// Procedural background music (WebAudio). Three loops per style:
-//  - "pause": slow electric-piano ii–V–I with a soft bass, heavily filtered (every style).
-//  - "round": the in-game loop.
-//  - "intermission": the lobby and the results screen.
-// Styles (Settings > Music style): Chill (lo-fi and swing), Pop, EDM, or Shuffle (a new one each game).
-// Everything is synthesized at runtime, so there are no audio files to ship or license.
+// Procedural background music (WebAudio): "pause", "round" and "intermission" loops per style
+// (Chill, Pop, EDM, or Shuffle). Everything is synthesized, so there are no audio files.
 import { useSettings } from "../lib/settings";
 import { audioContext } from "./audio";
 
@@ -16,7 +12,6 @@ export const MUSIC_STYLES: { value: MusicSetting; label: string }[] = [
   { value: "edm", label: "EDM" },
   { value: "shuffle", label: "Shuffle" },
 ];
-/** "tense" thins the in-game loop out (no kick/snare, a ticking rim) while the judge decides. */
 export type Mood = "full" | "tense";
 let mood: Mood = "full";
 export function setMusicMood(m: Mood) {
@@ -28,10 +23,8 @@ let input: GainNode | null = null; // tracks connect here
 let master: GainNode | null = null;
 let noise: AudioBuffer | null = null;
 let current: { name: Track; setting: MusicSetting; stop(): void } | null = null;
-/** The style Shuffle picked for this game. */
 let shuffled: MusicStyle | null = null;
 const setting = (): MusicSetting => useSettings.getState().musicStyle ?? "chill";
-/** Fewer oscillators per note on low quality, for slower machines. */
 const voices = () => (useSettings.getState().quality === "low" ? 1 : 2);
 
 const level = () => {
@@ -51,7 +44,6 @@ function setup() {
   comp.ratio.value = 3;
   master.connect(comp).connect(ctx.destination);
 
-  // small room reverb from a generated impulse
   const len = Math.floor(ctx.sampleRate * 2.2);
   const ir = ctx.createBuffer(2, len, ctx.sampleRate);
   for (let ch = 0; ch < 2; ch++) {
@@ -72,7 +64,6 @@ function setup() {
 
   useSettings.subscribe(() => {
     master!.gain.setTargetAtTime(level(), ctx!.currentTime, 0.08);
-    // a new style takes over straight away
     if (current && current.setting !== setting()) {
       const name = current.name;
       shuffled = null;
@@ -82,8 +73,6 @@ function setup() {
   });
   return ctx;
 }
-
-/* ------------------------------------------------------------ instruments */
 
 function env(g: GainNode, t: number, peak: number, attack: number, decay: number) {
   g.gain.setValueAtTime(0.0001, t);
@@ -188,7 +177,6 @@ function noiseHit(out: AudioNode, t: number, vel: number, type: BiquadFilterType
   src.stop(t + decay + 0.05);
 }
 
-/** Detuned saw/square voices through a lowpass: pads, stabs, leads and synth bass. */
 function synth(
   out: AudioNode,
   t: number,
@@ -219,13 +207,11 @@ function synth(
   }
 }
 
-/** A handclap: a few quick noise bursts and a short tail. */
 function clap(out: AudioNode, t: number, vel: number) {
   for (const d of [0, 0.011, 0.022]) noiseHit(out, t + d, vel * 0.6, "bandpass", 1300, 0.02);
   noiseHit(out, t + 0.03, vel, "bandpass", 1150, 0.16);
 }
 
-/** A rising noise sweep that builds into the next bar. */
 function riser(out: AudioNode, t: number, dur: number, vel: number) {
   const c = ctx!;
   const src = c.createBufferSource();
@@ -244,8 +230,6 @@ function riser(out: AudioNode, t: number, dur: number, vel: number) {
   src.start(t);
   src.stop(t + dur + 0.1);
 }
-
-/* ------------------------------------------------------------ tracks */
 
 interface TrackDef {
   bpm: number;
@@ -282,7 +266,6 @@ const GROOVE_MELODY: [number, number, number][] = [
   [3, 4, 74], [3, 8, 71], [3, 12, 67],
 ];
 
-// In-game loop: a mellow lo-fi groove in A minor.
 const ROUND_CHORDS: [number, number[]][] = [
   [45, [55, 59, 60, 64]], // Am9
   [41, [52, 55, 57, 60]], // Fmaj9
@@ -328,7 +311,6 @@ const TRACKS: Record<Track, TrackDef> = {
       // keys: long chord on 1, a softer re-strike on the "and" of 2
       if (s === 0) voicing.forEach((n, i) => epiano(out, t + i * 0.018, n, sd * 9, tense ? 0.5 : 0.7));
       if (s === 6 && !tense) voicing.slice(1).forEach((n) => epiano(out, tt, n, sd * 4, 0.4));
-      // bass
       if (s === 0) bass(out, t, root, sd * (tense ? 14 : 8), 0.85);
       if (!tense && s === 10) bass(out, tt, root + 7, sd * 3, 0.6);
       if (!tense && s === 14) bass(out, t, root + 12, sd * 1.6, 0.5);
@@ -338,7 +320,6 @@ const TRACKS: Record<Track, TrackDef> = {
         if (s % 4 === 2) noiseHit(out, t, 0.025, "highpass", 8000, 0.03);
         return;
       }
-      // drums
       if (s === 0 || s === 7 || s === 10) kick(out, tt, s === 0 ? 0.9 : 0.6);
       if (s === 4 || s === 12) {
         noiseHit(out, t, 0.11, "bandpass", 1700, 0.12);
@@ -359,9 +340,7 @@ const TRACKS: Record<Track, TrackDef> = {
       const s = step % 16;
       const [root, voicing] = GROOVE_CHORDS[bar];
       const nextRoot = GROOVE_CHORDS[(bar + 1) % GROOVE_CHORDS.length][0];
-      // swing the off-beat eighths
       const tt = s % 4 === 2 ? t + sd * 0.6 : t;
-      // walking bass on quarters
       if (s % 4 === 0) {
         const walk = [root, root + 4, root + 7, nextRoot + (nextRoot > root ? -1 : 1)];
         bass(out, t, walk[s / 4], sd * 3.2, s === 0 ? 0.95 : 0.75);
@@ -369,7 +348,6 @@ const TRACKS: Record<Track, TrackDef> = {
       // comping: long chord on 1, short stabs on the "and" of 2 and 4
       if (s === 0) voicing.forEach((n) => epiano(out, t, n + 12, sd * 5, 0.5));
       if (s === 6 || s === 14) voicing.forEach((n) => epiano(out, tt, n + 12, sd * 1.4, 0.65));
-      // drums
       if (s === 0 || s === 8 || (s === 10 && bar % 2 === 1)) kick(out, tt, s === 0 ? 1 : 0.75);
       if (s === 4 || s === 12) noiseHit(out, t, 0.09, "bandpass", 1900, 0.09);
       if (s % 2 === 0) noiseHit(out, tt, s % 4 === 0 ? 0.035 : 0.055, "highpass", 7500, 0.035);
@@ -378,7 +356,6 @@ const TRACKS: Record<Track, TrackDef> = {
   },
 };
 
-// ---- Pop: bright and bouncy, I–V–vi–IV in C.
 const POP_CHORDS: [number, number[]][] = [
   [36, [60, 64, 67]], // C
   [43, [59, 62, 67]], // G
@@ -392,7 +369,6 @@ const POP_HOOK: [number, number, number][] = [
   [3, 2, 72], [3, 4, 72], [3, 6, 74], [3, 8, 72], [3, 10, 69], [3, 12, 67],
 ];
 
-// ---- EDM: a festival-style loop in F minor, i–VI–III–VII, with a build every 8 bars.
 const EDM_CHORDS: [number, number[]][] = [
   [41, [65, 68, 72]], // Fm
   [37, [65, 68, 73]], // Db
@@ -420,9 +396,7 @@ const STYLE_TRACKS: Record<Exclude<MusicStyle, "chill">, Record<"round" | "inter
           return;
         }
         if (s === 0 || s === 3 || s === 6 || s === 10) chord.forEach((n) => synth(out, t, n + 12, sd * 1.2, 0.045, { cutoff: 3200, sweep: 1.8 }));
-        // bass: driving eighths with an octave lift
         if (s % 2 === 0) synth(out, t, root + (s === 6 || s === 14 ? 12 : 0), sd * 1.6, 0.12, { cutoff: 700, voices: 1 });
-        // drums
         if (s === 0 || s === 6 || s === 8) kick(out, t, s === 0 ? 1 : 0.8);
         if (s === 4 || s === 12) clap(out, t, 0.14);
         if (s % 2 === 0) noiseHit(out, t, s % 4 === 2 ? 0.05 : 0.03, "highpass", 8000, 0.03);
@@ -474,7 +448,6 @@ const STYLE_TRACKS: Record<Exclude<MusicStyle, "chill">, Record<"round" | "inter
         // four on the floor (dropping out for the second half of the build)
         if (s % 4 === 0 && !(build && s >= 8)) kick(out, t, 1);
         if (bar === 0 && s === 0) noiseHit(out, t, 0.06, "highpass", 5000, 1.2); // crash after the build
-        // off-beat bass and open hats
         if (s % 4 === 2) {
           synth(out, t, root + 12, sd * 1.5, 0.11, { cutoff: 900, sweep: 2, voices: 1 });
           noiseHit(out, t, 0.05, "highpass", 7000, 0.12);
@@ -563,9 +536,7 @@ function start(name: Track, keepStyle = false) {
   };
 }
 
-/** Switch the background loop (null = silence). Crossfades; safe to call every render.
- *  If the audio context is still suspended (no gesture yet), the loop simply waits:
- *  the scheduler follows ctx.currentTime, which doesn't move until audio is allowed. */
+/** Switch the background loop (null = silence). Crossfades; if the context is still suspended it waits. */
 export function setMusic(name: Track | null) {
   if ((current?.name ?? null) === name && (!current || current.setting === setting())) return;
   const next = name ? start(name) : null;

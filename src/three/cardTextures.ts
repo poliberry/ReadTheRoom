@@ -10,11 +10,7 @@ export const CARD_H = 1.4;
 const TEX_W = 500;
 const TEX_H = 700;
 
-/**
- * How many texture pixels per layout unit: enough that the biggest card on screen is drawn about
- * 1:1 in device pixels (sharp text, no blurry downscaling), and no more (less GPU memory on small
- * or low-density screens). Rounded to steps of 0.2 so a window resize rarely redraws anything.
- */
+/** Texture pixels per layout unit: the biggest card on screen drawn about 1:1, in steps of 0.2 so resizes rarely redraw. */
 export function texScale(): number {
   if (typeof window === "undefined") return 1;
   const dpr = Math.min(window.devicePixelRatio || 1, qualityDpr(useSettings.getState().quality)[1]);
@@ -42,7 +38,6 @@ function park(key: string) {
   }
 }
 
-/** Mark a face texture as in use (pair with releaseFace). */
 export function retainFace(key: string) {
   refs.set(key, (refs.get(key) ?? 0) + 1);
   idle.delete(key);
@@ -72,7 +67,6 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 }
 
 let grain: HTMLCanvasElement | null = null;
-/** Subtle paper fibre noise, shared by every card. */
 function paperGrain() {
   if (grain) return grain;
   grain = document.createElement("canvas");
@@ -108,7 +102,6 @@ function finish(canvas: HTMLCanvasElement) {
   return tex;
 }
 
-/** A card-sized canvas at the current texture scale; draw on it in 500x700 layout units. */
 function makeCanvas() {
   const s = texScale();
   const c = document.createElement("canvas");
@@ -125,7 +118,6 @@ function setStretch(ctx: CanvasRenderingContext2D, stretch: CanvasFontStretch) {
 
 const packLabel = (pack: string) => pack.replace(/^read the room\s*[:\-–—]\s*/i, "").trim();
 
-/** Small typeset mark on card faces: the card's pack (or the game's name). */
 function footer(ctx: CanvasRenderingContext2D, color: string, pad: number, lift = 0, pack = "", maxW = TEX_W) {
   ctx.save();
   setStretch(ctx, "condensed");
@@ -134,14 +126,12 @@ function footer(ctx: CanvasRenderingContext2D, color: string, pad: number, lift 
   ctx.textBaseline = "alphabetic";
   const y = TEX_H - 52 - lift;
   ctx.fillRect(pad, y - 16, 14, 14);
-  // the card's pack in place of the brand mark (the game's own packs drop the "Read The Room:" prefix)
   let label = (packLabel(pack) || "Read The Room").toUpperCase();
   while (label.length > 1 && ctx.measureText(label).width > maxW - 22) label = label.slice(0, -2) + "…";
   ctx.fillText(label, pad + 22, y - 1);
   ctx.restore();
 }
 
-/** Face texture with the card's text, drawn in the current look (theme, font, layout). */
 export function faceTexture(kind: CardKind, text: string, pick = 1, narrow = false, pack = ""): THREE.CanvasTexture {
   const key = faceKey(kind, text, pick, narrow, pack);
   const hit = cache.get(key);
@@ -223,7 +213,6 @@ export function faceTexture(kind: CardKind, text: string, pick = 1, narrow = fal
 
 const backs = new Map<string, THREE.CanvasTexture>();
 
-/** Shared card-back texture in the current card theme: big stacked wordmark. */
 export function backTexture(kind: CardKind): THREE.CanvasTexture {
   const look = currentLook();
   const key = `back|${kind}|${texScale()}|${look.theme.name}`;
@@ -240,7 +229,6 @@ export function backTexture(kind: CardKind): THREE.CanvasTexture {
   const stamp = prompt ? t.backResponse : t.backAccent;
   base(ctx, bg, t.grain * 1.4);
 
-  // inset frame
   ctx.strokeStyle = fg;
   ctx.globalAlpha = prompt ? 0.55 : 0.22;
   ctx.lineWidth = 4;
@@ -248,7 +236,6 @@ export function backTexture(kind: CardKind): THREE.CanvasTexture {
   ctx.stroke();
   ctx.globalAlpha = 1;
 
-  // stacked wordmark
   ctx.save();
   setStretch(ctx, "condensed");
   ctx.fillStyle = fg;
@@ -270,7 +257,6 @@ export function backTexture(kind: CardKind): THREE.CanvasTexture {
   ctx.fillText("ROOM", 0, 150);
   ctx.restore();
 
-  // corner pips
   ctx.fillStyle = prompt ? fg : t.backAccent;
   ctx.globalAlpha = prompt ? 0.8 : 1;
   for (const [x, y] of [
@@ -287,7 +273,6 @@ export function backTexture(kind: CardKind): THREE.CanvasTexture {
 
 const geoCache = new Map<number, { face: THREE.ShapeGeometry; edge: THREE.ExtrudeGeometry }>();
 
-/** Rounded-rect geometry with UVs mapped 0..1 across the card face (corner radius per card theme). */
 export function cardGeometry(r = currentLook().theme.corner ?? 0.075) {
   const hit = geoCache.get(r);
   if (hit) return hit;

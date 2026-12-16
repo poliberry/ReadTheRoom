@@ -38,7 +38,6 @@ export function Packs() {
 
   useEffect(() => {
     let alive = true;
-    // show the last result for this tab and search at once, then refresh it
     setPacks(cachedPacks(scope, q) ?? null);
     // only wait for the user to stop typing; opening the screen or switching tabs fetches right away
     const typing = q !== "";

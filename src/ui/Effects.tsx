@@ -1,5 +1,4 @@
-// Table effects bought with Card Points: everyone at the table (and the audience) sees or hears
-// them. Visuals are plain DOM particles with CSS animations, so they stay cheap on slow machines.
+// Table effects bought with Card Points. Visuals are plain DOM particles with CSS animations.
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { EFFECTS, SOUND_LIMITS, type EffectId, type PublicView, type TableEffect } from "../../shared/types";
 import { serverOffset } from "../lib/api";
@@ -17,9 +16,7 @@ interface Shown {
   who: string;
   icon: string;
   label: string;
-  /** Soundboard clips credit their maker. */
   credit?: string;
-  /** Built-in visual effects. */
   visual?: EffectId;
 }
 
@@ -39,7 +36,6 @@ function playClip(url: string, maxSeconds = SOUND_LIMITS.board.seconds) {
   );
 }
 
-/** Plays new effects from the view: the sound, the visual and a "who did it" banner. */
 export function EffectsLayer({ effects, players }: { effects?: TableEffect[]; players: PublicView["players"] }) {
   const seen = useRef<number | null>(null);
   const [shown, setShown] = useState<Shown[]>([]);

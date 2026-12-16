@@ -1,15 +1,11 @@
-// Discord Rich Presence (desktop builds with a Discord application ID).
-// Shows what you're doing ("Playing vs bots", "Judging round 4", "In the lobby 3/8"), with
-// an elapsed timer for the current game. Never shows room codes or other players' names.
-// In an online room (with "Discord join button" on), the room code is set as Discord's join
-// secret: Discord shows friends a "Join" button and hands the code only to the game of whoever clicks it.
+// Discord Rich Presence (desktop builds with a Discord application ID). Never shows other players' names.
+// In an online room with the join button on, the room code is the Discord join secret.
 import { create } from "zustand";
 import { useGame } from "../game/store";
 import { useSettings } from "./settings";
 import { useUI } from "./ui";
 
-// Images are served from the repo (assets/discord), so they work without uploading anything
-// to the Discord Developer Portal. Badges show as the small circle on the corner of the logo.
+// Images come from the repo (assets/discord), so nothing is uploaded to the Developer Portal.
 const ART = "https://raw.githubusercontent.com/poliberry/ReadTheRoom/main/assets/discord";
 const LOGO = `${ART}/logo.png`;
 const badge = (name: "playing" | "judging" | "lobby" | "bots" | "winner", text: string) => ({

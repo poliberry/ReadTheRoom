@@ -39,8 +39,7 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
   snapRef.current = snap;
   const arena = !!snap?.view.arena;
 
-  // The bot arena has no players to keep its clock going: watchers ask for a tick when its next
-  // timer is due (and now and then regardless, so it never stalls).
+  // the bot arena has no players to run its clock: watchers ask for a tick when it is due
   useEffect(() => {
     if (!arena) return;
     let last = 0;
@@ -151,7 +150,6 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
       </div>
     );
 
-  // the bot arena: the table as the players see it, nothing to press
   if (snap.view.arena) return <Game watch={{ view: snap.view, code: snap.room.code, live, onExit }} />;
 
   const v = snap.view;
@@ -166,7 +164,6 @@ export function Watch({ code, onExit }: { code: string; onExit: () => void }) {
       ui.showToast(errorMessage(e));
     }
   };
-  // Room Temperature: the audience taps along at the React (shown at the Read, never scored)
   const tv = v.temperature;
   const myTap = tap && tap.round === v.round ? tap.reaction : null;
   const sendTap = async (reaction: TempReaction) => {

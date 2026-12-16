@@ -32,13 +32,11 @@ import type { GameSettings, GameState, PackData } from "../../shared/types";
 import { useGame, type Controller } from "./store";
 import { api, ApiError } from "../lib/api";
 
-/** Local game against bots. The engine runs entirely in the client. */
 export function startOfflineGame(opts: {
   name: string;
   avatar: number;
   photo?: string | null;
   cardPoints?: number;
-  /** Called with Card Points won or spent, so they can be saved to the player's account. */
   onCardPoints?: (delta: number) => void;
   bots: number;
   settings: Partial<GameSettings>;
@@ -65,7 +63,6 @@ export function startOfflineGame(opts: {
   let brainOff = false;
   const think = () => {
     if (brainOff) return false;
-    // table talk: maybe a bot answers what you said in chat
     const talk = claimBotChat(s);
     if (talk)
       api

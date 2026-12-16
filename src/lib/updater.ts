@@ -1,9 +1,5 @@
-// Auto-updates (desktop builds only).
-//
-// On launch, and every few hours while the game is open, check GitHub for a newer release.
-// With "Download updates automatically" on, the update downloads in the background and the
-// player gets a "Restart to update" prompt; nothing restarts on its own, so a game in progress
-// is never interrupted. Updates are signed; the updater refuses anything that doesn't verify.
+// Desktop auto-update: checks GitHub on launch and every few hours. Updates are signed and
+// never restart the game on their own.
 import { create } from "zustand";
 import { useSettings } from "./settings";
 
@@ -95,7 +91,6 @@ export async function download() {
   }
 }
 
-/** Install the downloaded update and restart into the new version. */
 export async function installAndRestart() {
   if (!pending) return;
   if (!downloaded) await download();

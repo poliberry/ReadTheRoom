@@ -44,7 +44,6 @@ export function errorMessage(e: unknown) {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** Room codes from the page address: ?watch=CODE (audience) or ?join=CODE. */
 function linkCodes() {
   if (typeof location === "undefined") return { watchCode: null, joinCode: null };
   const q = new URLSearchParams(location.search);
@@ -52,7 +51,6 @@ function linkCodes() {
   return { watchCode: clean(q.get("watch")), joinCode: clean(q.get("join")) };
 }
 
-/** Drop ?watch= / ?join= from the address once handled. */
 export function clearLinkCodes() {
   const url = new URL(location.href);
   url.searchParams.delete("watch");

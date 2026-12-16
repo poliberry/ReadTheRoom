@@ -23,11 +23,9 @@ import { Spinner, Wordmark } from "./ui/common";
 import { Backdrop } from "./ui/Backdrop";
 import { NopeOverlay } from "./ui/Nope";
 
-// The game table (three.js scene) and the pack editor load when first needed.
 const Game = lazy(() => import("./screens/Game").then((m) => ({ default: m.Game })));
 const PackEditor = lazy(() => import("./screens/PackEditor").then((m) => ({ default: m.PackEditor })));
 const Watch = lazy(() => import("./screens/Watch").then((m) => ({ default: m.Watch })));
-// Start fetching the table as soon as the menus are up, so starting a game is instant.
 const preloadGame = () => import("./screens/Game");
 
 export default function App() {
@@ -84,7 +82,6 @@ export default function App() {
     idle(() => {
       void preloadGame();
       void import("./screens/PackEditor");
-      // warm the pack list so Card packs and the lobby open with it already there
       api.listPacks("public").catch(() => {});
     });
   }, []);

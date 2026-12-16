@@ -1,16 +1,8 @@
-//! Discord Rich Presence, and its "Join" button, over Discord's local IPC socket.
-//!
-//! The client lives on its own thread so a missing or slow Discord never blocks the UI.
-//! If Discord isn't running, updates are kept and retried every few seconds, so presence
-//! shows up as soon as Discord starts. A second thread reads what Discord sends back:
-//! when a friend clicks "Join" on your profile, Discord tells their game the join secret
-//! (the room code) and we pass it to the frontend as a `discord-join` event. The secret is also
-//! kept until the frontend takes it, since a join that launched the app arrives before the page loads.
-//!
-//! If the friend's game isn't open, Discord starts it through a `discord-<client id>://` link,
-//! which the game has to register itself (see `register_launcher`); Discord's own RPC library did
-//! the same on start-up.
-//! Without a client ID (set DISCORD_CLIENT_ID when building) everything here is a no-op.
+//! Discord Rich Presence and its "Join" button over Discord's local IPC socket, on its own thread so a
+//! missing or slow Discord never blocks the UI. Updates are retried until Discord starts. A friend's Join
+//! arrives as a `discord-join` event and is kept until the frontend takes it (a launching join beats the page).
+//! If their game is closed, Discord starts it through a `discord-<client id>://` link we register ourselves
+//! (see `register_launcher`). Without a client ID (DISCORD_CLIENT_ID at build time) all of this is a no-op.
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -23,7 +15,6 @@ use tauri::{AppHandle, Emitter};
 
 const CLIENT_ID: Option<&str> = option_env!("DISCORD_CLIENT_ID");
 const RETRY: Duration = Duration::from_secs(8);
-/// How often to check for join requests in sync mode (Windows).
 const POLL: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, Deserialize)]
@@ -59,7 +50,6 @@ pub struct Discord {
     pending: Arc<Mutex<Option<String>>>,
 }
 
-// ---------------------------------------------------------------- transport
 // Frames: little-endian u32 opcode, u32 length, then JSON. 0 = handshake, 1 = frame, 2 = close.
 
 #[cfg(unix)]
@@ -140,7 +130,6 @@ fn sync_reads() -> bool {
 
 type OnJoin = Arc<dyn Fn(String) + Send + Sync>;
 
-/// A friend clicked "Join": Discord hands us the secret we published (the room code).
 fn handle_event(v: &Value, on_join: &OnJoin) {
     let is_join = v.get("cmd").and_then(Value::as_str) == Some("DISPATCH") && v.get("evt").and_then(Value::as_str) == Some("ACTIVITY_JOIN");
     if is_join {
@@ -181,7 +170,6 @@ impl Conn {
     }
 }
 
-/// Connect, say hello, subscribe to join requests, and (outside sync mode) start the reader thread.
 fn connect(id: &str, on_join: &OnJoin, tx: &Sender<Msg>) -> Option<Conn> {
     let mut pipe = open_pipe()?;
     write_frame(&mut pipe, 0, &json!({ "v": 1, "client_id": id })).ok()?;
@@ -253,7 +241,6 @@ fn activity(p: &Presence) -> Value {
     a
 }
 
-/// The IPC thread: keep Discord showing what we were last asked to show.
 fn run(id: &str, rx: std::sync::mpsc::Receiver<Msg>, tx: Sender<Msg>, on_join: OnJoin) {
     let mut conn: Option<Conn> = None;
     let mut wanted: Option<Presence> = None;
@@ -337,7 +324,6 @@ impl Discord {
         Self { tx: Mutex::new(Some(tx)), app, pending }
     }
 
-    /// Give the IPC threads the app handle, so join requests can reach the frontend.
     pub fn attach(&self, app: AppHandle) {
         *self.app.lock().unwrap() = Some(app);
     }
@@ -364,19 +350,14 @@ pub fn discord_clear(state: tauri::State<'_, Discord>) {
     state.send(Msg::Clear);
 }
 
-/// The join secret (room code) Discord sent, if the frontend hasn't taken it yet.
 #[tauri::command]
 pub fn discord_take_join(state: tauri::State<'_, Discord>) -> Option<String> {
     state.pending.lock().unwrap().take()
 }
 
-// ---------------------------------------------------------------- launching from Discord
-// When a friend presses "Join" and their game isn't running, Discord opens
-// `discord-<client id>://`. Register this app as the handler, the way Discord's RPC library does.
+// When "Join" is pressed and the game is not running, Discord opens `discord-<client id>://`; register as the handler.
 // macOS gets the scheme from the bundle's Info.plist instead (written by the desktop workflow).
 
-/// The command that starts this app. Inside an AppImage, the running binary sits in a temporary
-/// mount, so use the AppImage file itself.
 #[cfg(any(windows, target_os = "linux"))]
 fn launch_path() -> Option<std::path::PathBuf> {
     if cfg!(target_os = "linux") {

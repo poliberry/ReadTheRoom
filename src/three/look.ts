@@ -1,5 +1,4 @@
-// Card + table appearance: colour themes, card fonts and card layouts. Textures are keyed by
-// the current look, so changing it redraws cards on the fly (old textures age out of the cache).
+// Card and table appearance. Textures are keyed by the current look, so changing it redraws cards.
 import { create } from "zustand";
 
 export interface CardColors {
@@ -12,7 +11,6 @@ export interface CardTheme {
   name: string;
   prompt: CardColors;
   response: CardColors;
-  /** card backs */
   backPrompt: string;
   backResponse: string;
   backInk: string;
@@ -148,12 +146,10 @@ export const CARD_FONTS = {
 } satisfies Record<string, CardFont>;
 export type CardFontId = keyof typeof CARD_FONTS;
 
-/** Font settings are a CARD_FONTS id, or "system:<family>" for a font installed on this computer. */
 export const SYSTEM_FONT = "system:";
 export const systemFontName = (id: string) => (id.startsWith(SYSTEM_FONT) ? cleanFamily(id.slice(SYSTEM_FONT.length)) : null);
 const cleanFamily = (name: string) => name.replace(/["\\;{}<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 100);
 
-/** The font for a setting value; unknown ids fall back to Archivo. */
 export function fontFor(id: string): CardFont {
   const name = systemFontName(id);
   if (name) return { name, family: `"${name}", "Archivo Variable", Arial, sans-serif`, weight: 700, scale: 1 };
@@ -186,7 +182,6 @@ const make = (t: CardThemeId, f: string, st: CardStyleId, tb: TableThemeId): Loo
   tableId: tb in TABLE_THEMES ? tb : "navy",
 });
 
-/** The current look. Components subscribe to re-render (and re-texture) when it changes. */
 export const useLook = create<Look>(() => make("classic", "archivo", "classic", "navy"));
 export const currentLook = () => useLook.getState();
 
@@ -203,7 +198,6 @@ function loadFont(f: CardFont) {
   return p;
 }
 
-/** Switch look (after the card font has loaded, so cards never draw in a fallback font). */
 export async function setLook(o: { cardTheme: string; cardFont: string; cardStyle: string; tableTheme: string }) {
   const next = make(o.cardTheme as CardThemeId, o.cardFont, o.cardStyle as CardStyleId, o.tableTheme as TableThemeId);
   await loadFont(next.font);

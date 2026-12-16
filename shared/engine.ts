@@ -1,8 +1,5 @@
-// Authoritative, framework-free game rules. Used by the offline (vs. bots) mode in the
-// client and by the online game server, so both behave identically.
-//
-// All mutating functions operate in place on a GameState and bump `version`.
-// They throw GameError for illegal moves.
+// Game rules shared by the offline mode and the online server.
+// Mutating functions work in place, bump `version` and throw GameError on illegal moves.
 
 import {
   DEFAULT_SETTINGS,
@@ -147,10 +144,7 @@ export function updateSettings(s: S, byId: string, patch: Partial<GameSettings>)
   bump(s);
 }
 
-/**
- * The host sets (or clears, with null) the room's music pack. Any time, not just in the lobby.
- * Private rooms only: the server checks that, since the room's visibility lives outside the game.
- */
+// private rooms only; the server checks that
 export function setRoomMusic(s: S, byId: string, music: RoomMusic | null) {
   if (byId !== s.hostId) throw new GameError("Only the host can pick the room's music.");
   s.settings.music = music ? cleanRoomMusic(music) : null;
@@ -169,12 +163,10 @@ function award(s: S, p: Player, amount: number, reason: CardPointAward["reason"]
 
 const between = ([lo, hi]: readonly [number, number]) => lo + Math.floor(Math.random() * (hi - lo + 1));
 
-// ---------------------------------------------------------------- played piles
 // A player's answer is stored under their id; a second answer they bought under `id#2`.
 export const ownerOf = (key: string) => key.split("#")[0];
 const secondKey = (id: string) => `${id}#2`;
 
-/** How many answers a player still has to play this round. */
 function owes(s: S, p: Player): number {
   if (p.id === s.czarId || p.waiting) return 0;
   const extra = s.doubles?.[p.id] ? 1 : 0;
@@ -182,10 +174,8 @@ function owes(s: S, p: Player): number {
   return extra && !s.submissions[secondKey(p.id)] ? 1 : 0;
 }
 
-// ---------------------------------------------------------------- stats
 const NEW_TALLY: Tally = { roundsWon: 0, favsReceived: 0, favsGiven: 0, backed: 0, reactionsReceived: 0, crowdWins: 0, cardsWritten: 0, purchases: 0 };
 
-/** Count something toward a player's profile stats (people only). */
 function count(s: S, id: string, k: keyof Tally, n = 1) {
   const p = getPlayer(s, id);
   if (!p || p.isBot || n <= 0) return;
@@ -193,7 +183,6 @@ function count(s: S, id: string, k: keyof Tally, n = 1) {
   t[k] = (t[k] ?? 0) + n;
 }
 
-// ---------------------------------------------------------------- chat and emotes
 const MAX_CHAT = 60;
 const CHAT_GAP_MS = 600;
 const EMOTE_GAP_MS = 1500;
@@ -204,7 +193,6 @@ function pushChat(s: S, m: Omit<ChatMessage, "seq">) {
   s.chat = [...(s.chat ?? []), { ...m, seq: s.seq }].slice(-MAX_CHAT);
 }
 
-/** Room chat: anyone at the table (players and anyone waiting to be dealt in). */
 export function say(s: S, byId: string, raw: string, now = Date.now()) {
   const p = getPlayer(s, byId);
   if (!p) throw new GameError("You're not in this room.");
@@ -219,7 +207,6 @@ export function say(s: S, byId: string, raw: string, now = Date.now()) {
   bump(s);
 }
 
-/** A quick emote over your seat ("Hurry up!", "GG"...). */
 export function emote(s: S, byId: string, e: string, now = Date.now()) {
   const p = getPlayer(s, byId);
   if (!p) throw new GameError("You're not in this room.");
@@ -235,18 +222,14 @@ function sendEmote(s: S, byId: string, e: string, now: number) {
   s.emotes = [...(s.emotes ?? []).filter((x) => now - x.at < EMOTE_TTL_MS), { seq: s.seq, by: byId, emote: e, at: now }].slice(-8);
 }
 
-// ---------------------------------------------------------------- table effects
-
 const EFFECT_GAP_MS = 4000; // per player
 const EFFECT_TTL_MS = 6000;
 
-/** Set off a sound or visual effect for the whole table, for Card Points. */
 export function playEffect(s: S, byId: string, effect: string, now = Date.now()) {
   if (!Object.hasOwn(EFFECTS, effect)) throw new GameError("Unknown effect.");
   pushEffect(s, byId, effect, EFFECTS[effect as EffectId].cost, now);
 }
 
-/** Play a soundboard clip to the table. The server fetched `sound` from Freesound itself. */
 export function playSound(s: S, byId: string, sound: BoardSound, now = Date.now()) {
   const clean = cleanSound(sound);
   if (!clean) throw new GameError("That sound can't be played.");
@@ -286,7 +269,6 @@ function addEffect(s: S, byId: string, effect: string, now: number, sound?: Boar
 /** Bots set off effects for free, but only one at a time per room. */
 const BOT_FX_GAP_MS = 15_000;
 
-/** A bot sets off a table effect, or plays a soundboard clip (`effect` "soundboard"). Best-effort. */
 function botFx(s: S, botId: string, effect: string, now: number, sound?: BoardSound): boolean {
   const p = getPlayer(s, botId);
   if (!p?.isBot || now - (s.botFxAt ?? 0) < BOT_FX_GAP_MS) return false;
@@ -300,7 +282,6 @@ function botFx(s: S, botId: string, effect: string, now: number, sound?: BoardSo
   return true;
 }
 
-/** Bots sometimes emote, best-effort (never throws). */
 function botEmote(s: S, botId: string, e: string, now: number) {
   try {
     sendEmote(s, botId, e, now);
@@ -309,7 +290,6 @@ function botEmote(s: S, botId: string, e: string, now: number) {
   }
 }
 
-// ---------------------------------------------------------------- time played
 const HOUR = 3_600_000;
 /** Gaps longer than this between a player's moves don't count as play (they stepped away). */
 const MAX_IDLE_MS = 5 * 60_000;
@@ -328,7 +308,6 @@ function playedAt(s: S, playerId: string, now: number) {
   }
 }
 
-// ---------------------------------------------------------------- reactions and favourites
 const canReactNow = (s: S) => s.phase === "judging" || s.phase === "reveal" || s.phase === "gameOver";
 
 function authorAt(s: S, index: number) {
@@ -351,11 +330,7 @@ export function react(s: S, byId: string, index: number, emoji: string | null, n
   bump(s);
 }
 
-/**
- * Favourite a played card: one per player per round, worth a Card Point to whoever played it.
- * While the judge is still deciding, authors are secret, so the point is paid at the reveal
- * (and the favourite can still be moved or taken back until then).
- */
+/** One favourite per player per round. While authors are secret it is paid at the reveal. */
 export function favourite(s: S, byId: string, index: number, now = Date.now()) {
   if (!getPlayer(s, byId)) throw new GameError("You're not in this game.");
   const author = authorAt(s, index);
@@ -392,7 +367,6 @@ function payFavourites(s: S) {
   }
 }
 
-/** The audience's favourite answer (most votes; ties all count) earns its author a bonus. */
 function payCrowd(s: S) {
   const votes = crowdVotes(s);
   const top = Math.max(0, ...votes);
@@ -412,7 +386,6 @@ function crowdVotes(s: S): number[] {
   return votes;
 }
 
-/** Audience members (who joined by link, without a seat) vote for the answer they like best. */
 export function crowdVote(s: S, audienceId: string, index: number) {
   if (s.phase !== "judging") throw new GameError("Voting opens when the answers are on the table.");
   const i = Math.floor(Number(index));
@@ -423,7 +396,6 @@ export function crowdVote(s: S, audienceId: string, index: number) {
   bump(s);
 }
 
-/** Bots have opinions too: a few reactions (and the odd favourite) when the winner is revealed. */
 function botReactions(s: S) {
   const authors = s.revealOrder;
   const win = s.winningKey ?? s.roundWinnerId;
@@ -437,9 +409,6 @@ function botReactions(s: S) {
   }
 }
 
-/** Spend Card Points on a card of your own. In the lobby (or after a game) it's added to the
- *  room's decks for the next game; during a game it's shuffled into the live deck. Either way
- *  it stays in the room for later games. */
 export function writeCard(s: S, byId: string, kind: "prompt" | "response", rawText: string) {
   const p = getPlayer(s, byId);
   if (!p || p.isBot) throw new GameError("You're not in this game.");
@@ -462,18 +431,15 @@ function addCustomCard(s: S, card: CustomCard) {
   const list = (s.customCards ??= []);
   list.push(card);
   const id = `custom:${list.length}:${Math.random().toString(36).slice(2, 8)}`;
-  // Mid-game, the card joins the live decks right away, shuffled into the top third
-  // (decks are drawn from the end) so it turns up this game for whoever draws it.
+  // mid-game: shuffled into the top third (decks draw from the end)
   const inGame = s.phase !== "lobby" && s.phase !== "gameOver";
   if (inGame && card.kind === "response") insertNearTop(s, s.responseDeck, { id, text: card.text, packId: "custom" });
   if (inGame && card.kind === "prompt") insertNearTop(s, s.promptDeck, { id, text: card.text, pick: card.pick, packId: "custom" }, 1);
 }
 
-/** Cards bots may write per game: answers they play themselves, and cards for the decks. */
 const BOT_BLANKS_PER_GAME = 4;
 const BOT_DECK_CARDS_PER_GAME = 3;
 
-/** A bot writes a card into the room's decks (free, a few per game). Best-effort. */
 function botWriteCard(s: S, botId: string, kind: "prompt" | "response", raw: string, now: number): boolean {
   const p = getPlayer(s, botId);
   const writes = (s.botWrites ??= { blank: 0, deck: 0 });
@@ -487,12 +453,6 @@ function botWriteCard(s: S, botId: string, kind: "prompt" | "response", raw: str
   return true;
 }
 
-/**
- * Spend Card Points during a round:
- *  - swap: throw your hand away and draw a fresh one (before you play)
- *  - double: play a second answer this round; the judge picks from everything
- *  - blank: write a one-off answer card straight into your hand
- */
 export function buy(s: S, byId: string, item: Purchase, rawText = "", now = Date.now()) {
   const p = getPlayer(s, byId);
   if (!p || p.isBot) throw new GameError("You're not in this game.");
@@ -542,11 +502,7 @@ const isPlayerCard = (c: { packId?: string }) => c.packId === "custom" || c.pack
 /** Reports needed (from different players) before a card leaves the room; the host's report is enough. */
 export const REPORTS_TO_REMOVE = 2;
 
-/**
- * Report a card a player wrote. The host's report, or reports from REPORTS_TO_REMOVE players,
- * takes it out of the room: its custom card, the decks and everyone's hands.
- * Returns true if the card was removed.
- */
+/** Returns true if the card was removed (host report, or REPORTS_TO_REMOVE players). */
 export function reportCard(s: S, byId: string, rawText: string): boolean {
   if (!getPlayer(s, byId)) throw new GameError("You're not in this room.");
   const text = String(rawText ?? "").trim();
@@ -576,13 +532,11 @@ function removePlayerCard(s: S, key: string) {
     s.hands[id] = kept;
     if (live) refill(s, id);
   }
-  // already on the table: blank it out
   for (const cards of Object.values(s.submissions)) for (const c of cards) if (isIt(c)) c.text = "(removed)";
   if (s.prompt && isIt(s.prompt)) s.prompt = { ...s.prompt, text: "(removed) _" };
   pushChat(s, { by: null, name: "Room", text: "A reported card was removed.", at: Date.now() });
 }
 
-/** Put a custom card where it'll be drawn soon (within the next couple of rounds). */
 function insertNearTop<T>(s: S, deck: T[], card: T, spread = 4) {
   const span = Math.max(1, Math.min(deck.length, s.players.length * spread));
   deck.splice(deck.length - Math.floor(Math.random() * span), 0, card);
@@ -590,8 +544,6 @@ function insertNearTop<T>(s: S, deck: T[], card: T, spread = 4) {
 
 const MAX_SHARED_PER_PLAYER = 10;
 
-/** Any player can bring their own packs (public or private) into the lobby. Sharing a pack
- *  also switches it on; the host can still switch it off. */
 export function sharePack(s: S, byId: string, pack: Omit<SharedPack, "sharedBy" | "sharedByName">) {
   if (s.phase !== "lobby" && s.phase !== "gameOver") throw new GameError("Packs are locked during a game.");
   const p = getPlayer(s, byId);
@@ -650,7 +602,6 @@ export function addPlayer(s: S, player: Omit<Player, "score" | "connected"> & Pa
   };
   s.players.push(p);
   s.lastEvent = { type: "playerJoined", playerId: p.id };
-  // Joining mid-game: watch this round, get dealt in at the start of the next one.
   if (s.phase !== "lobby" && s.phase !== "gameOver") {
     p.waiting = true;
     s.hands[p.id] = [];
@@ -678,7 +629,6 @@ export function removePlayer(s: S, id: string, now = Date.now()) {
   if (s.doubles) delete s.doubles[id];
   s.rematch = (s.rematch ?? []).filter((x) => x !== id);
   if (!gone.isBot) pushChat(s, { by: null, name: "Room", text: `${gone.name} left.`, at: now });
-  // packs they shared leave with them
   for (const sp of (s.sharedPacks ?? []).filter((p) => p.sharedBy === id)) dropShared(s, sp.id);
   s.lastEvent = { type: "playerLeft", playerId: id };
 
@@ -746,7 +696,6 @@ function backToLobby(s: S) {
 export function startGame(s: S, byId: string, packs: PackData[], now = Date.now()) {
   if (byId !== s.hostId) throw new GameError("Only the host can start the game.");
   if (s.phase !== "lobby" && s.phase !== "gameOver") throw new GameError("The game has already started.");
-  // Room Temperature needs a room to read: bots take the empty seats
   if (isTemperature(s)) while (s.players.length < MIN_PLAYERS) addPlayer(s, makeBot(s), now);
   if (s.players.length < MIN_PLAYERS) throw new GameError(`You need at least ${MIN_PLAYERS} players (add some bots!).`);
   const { prompts, responses } = buildDecks(packs);
@@ -759,8 +708,6 @@ export function startGame(s: S, byId: string, packs: PackData[], now = Date.now(
   s.promptDeck = shuffle(prompts);
   s.responseDeck = shuffle(responses);
   s.packNames = { ...Object.fromEntries(packs.map((p) => [p.id, p.name])), custom: "Custom" };
-  // Cards players wrote with Card Points: mixed into the opening hands and early prompts,
-  // so they actually come up this game.
   (s.customCards ?? []).forEach((c, i) => {
     if (c.kind === "prompt") insertNearTop(s, s.promptDeck, { id: `custom:p${i}`, text: c.text, pick: c.pick, packId: "custom" }, 2);
     else insertNearTop(s, s.responseDeck, { id: `custom:r${i}`, text: c.text, packId: "custom" }, s.settings.handSize + 3);
@@ -815,14 +762,12 @@ export const PROMPT_CHOICES = 3;
 const CHOOSE_SECONDS = 25;
 const BOT_CHOOSE_MS = 2200;
 
-/** Begin a new round. `czarIndex` forces the judge seat, otherwise rotate.
- *  The judge first picks the prompt from three (unless the room turned that off). */
+/** `czarIndex` forces the judge seat, otherwise rotate. */
 function startRound(s: S, now: number, czarIndex?: number) {
   if (s.promptDeck.length === 0) {
     endGame(s, leader(s));
     return;
   }
-  // discard previous submissions
   for (const cards of Object.values(s.submissions)) s.responseDiscard.push(...cards);
   s.submissions = {};
   s.revealOrder = [];
@@ -860,7 +805,6 @@ function startRound(s: S, now: number, czarIndex?: number) {
   s.botActAt = czar?.isBot ? now + BOT_CHOOSE_MS : null;
 }
 
-/** The judge picks this round's prompt; the other choices go to the bottom of the deck. */
 export function choosePrompt(s: S, czarId: string, index: number, now = Date.now(), auto = false) {
   if (s.phase !== "choosing") throw new GameError("It's not time to pick a prompt.");
   if (czarId !== s.czarId) throw new GameError("Only the judge picks the prompt.");
@@ -901,7 +845,6 @@ function leader(s: S): string | null {
 }
 
 function endGame(s: S, winnerId: string | null, now = Date.now()) {
-  // Card Points: winning the game always pays out 2-5
   const w = winnerId ? getPlayer(s, winnerId) : undefined;
   if (w && s.phase !== "gameOver") award(s, w, between(REWARDS.gameWin), "game");
   if (s.phase !== "gameOver") {
@@ -916,8 +859,6 @@ function endGame(s: S, winnerId: string | null, now = Date.now()) {
   if (winnerId) s.lastEvent = { type: "gameWon", playerId: winnerId };
 }
 
-/** The host ends the game from the pause menu, in either mode. Nobody wins (so no win, and no
- *  Card Points for winning): the scores stand, and everyone can play again from the results. */
 export function endEarly(s: S, byId: string, now = Date.now()) {
   if (byId !== s.hostId) throw new GameError("Only the host can end the game.");
   if (s.phase === "lobby" || s.phase === "gameOver") throw new GameError("There's no game to end.");
@@ -986,7 +927,6 @@ export function judge(s: S, czarId: string, index: number, now = Date.now(), aut
   const winnerId = ownerOf(key);
   const winner = getPlayer(s, winnerId);
   if (winner) winner.score += 1;
-  // Card Points: your card winning the round pays 1-3
   if (winner) award(s, winner, between(REWARDS.cardWin), "round");
   count(s, winnerId, "roundsWon");
   s.roundWinnerId = winnerId;
@@ -1036,18 +976,15 @@ const GLOAT_LINES = [
 const pickLine = (lines: string[]) => lines[Math.floor(Math.random() * lines.length)];
 const fillLine = (line: string, w: string, j: string) => line.replace(/\{w\}/g, w).replace(/\{j\}/g, j);
 
-/** Bots say something when they judge, and when their card wins (lines from the model, if any). */
 function botBanter(s: S, now: number) {
   const czar = s.czarId ? getPlayer(s, s.czarId) : undefined;
   const brain = s.botBrain?.key === `${s.round}:judging` ? s.botBrain.plan : undefined;
-  // the judge always says something about the card it picked (the model's line, or a stock one)
   if (czar?.isBot) pushChat(s, { by: czar.id, name: czar.name, text: brain?.quip ?? pickLine(JUDGE_LINES), at: now, bot: true });
   const w = s.roundWinnerId ? getPlayer(s, s.roundWinnerId) : undefined;
   const line = w?.isBot ? s.botQuips?.[w.id] : undefined;
   if (w && line) pushChat(s, { by: w.id, name: w.name, text: line, at: now + 1, bot: true });
   if (w?.isBot && Math.random() < 0.3) botEmote(s, w.id, "😂", now);
-  // No model this round: the bots still talk trash (and sometimes make some noise), from stock lines.
-  // With the model, they react to the round in their own words a moment later (see claimBotChat).
+  // No model this round: stock trash talk, and sometimes some noise.
   const modelOn = !!s.botBrain?.plan && s.botBrain.key.startsWith(`${s.round}:`);
   if (modelOn || !w) return;
   const bots = s.players.filter((p) => p.isBot && p.id !== czar?.id);
@@ -1065,7 +1002,6 @@ function botBanter(s: S, now: number) {
   }
 }
 
-/** The round is over: keep it for the highlights, and count reactions toward profile stats. */
 function recordRound(s: S) {
   const key = s.winningKey ?? s.roundWinnerId;
   if (!key || !s.prompt) return;
@@ -1096,7 +1032,6 @@ function recordRound(s: S) {
   ].slice(-40);
 }
 
-/** Game over: vote for a rematch (vote again to take it back). */
 export function voteRematch(s: S, byId: string) {
   if (s.phase !== "gameOver") throw new GameError("The game isn't over yet.");
   if (!getPlayer(s, byId)) throw new GameError("You're not in this room.");
@@ -1105,7 +1040,6 @@ export function voteRematch(s: S, byId: string) {
   bump(s);
 }
 
-/** Everyone at the table (people who are still here) wants a rematch. */
 export function rematchReady(s: GameState): boolean {
   const people = s.players.filter((p) => !p.isBot && p.connected);
   return s.phase === "gameOver" && people.length > 0 && people.every((p) => s.rematch?.includes(p.id));
@@ -1120,7 +1054,6 @@ export const BRAIN_GRACE_MS = 12_000;
 
 const brainKey = (s: S) => `${s.round}:${s.phase}`;
 
-/** The model's answer for the current decision, or "wait" while it is still thinking. */
 function brainFor(s: S, now: number): BotPlan | "wait" | null {
   const b = s.botBrain;
   if (!b || b.key !== brainKey(s) || b.failed) return null;
@@ -1128,12 +1061,7 @@ function brainFor(s: S, now: number): BotPlan | "wait" | null {
   return now < b.askedAt + BRAIN_GRACE_MS ? "wait" : null;
 }
 
-/**
- * Smarter bots: if bots are about to decide something the model hasn't been asked about yet,
- * claim it (once per round and phase) and return what to ask. The caller asks the model and
- * reports back with `applyBotPlan` or `botBrainFailed`; until then (at most BRAIN_GRACE_MS)
- * bots hold their move. Nobody claiming means bots play as before.
- */
+/** Claims an undecided bot decision (once per round and phase) and returns what to ask the model; the caller reports back with `applyBotPlan` or `botBrainFailed`. */
 export function claimBotWork(s: S, now = Date.now()): BotWork | null {
   if (s.settings.smartBots === false) return null;
   const key = brainKey(s);
@@ -1185,7 +1113,6 @@ function botRun(chat: ChatMessage[]): number {
   return n;
 }
 
-/** Said one after another: the rest of an exchange the model wrote, as each line comes due. */
 function releaseBotLines(s: S, now: number) {
   const lines = s.botLines ?? [];
   if (!lines.length) return;
@@ -1200,7 +1127,6 @@ function releaseBotLines(s: S, now: number) {
   bump(s);
 }
 
-/** What the bots see of the round that was just won: who judged, what won, and what lost. */
 function revealScene(s: S): string {
   const name = (id: string | null | undefined) => (id ? (getPlayer(s, id)?.name ?? "someone") : "someone");
   const prompt = s.prompt?.text ?? "";
@@ -1215,12 +1141,7 @@ function revealScene(s: S): string {
     .join(" ");
 }
 
-/**
- * Bot table talk, asked of the model alongside the bots' moves (it never holds up play). Claims one
- * of, in order: the bots react to the round just won, or to the game ending; answer a person who
- * spoke; fire back at a bot that spoke (a few lines in a row at most). Returns what to ask, or null.
- * The caller asks the model, then reports back with `applyBotChat`.
- */
+/** Claims bot table talk for the model: react to the round or game end, answer a person, or fire back at a bot. Returns what to ask, or null; report back with `applyBotChat`. */
 export function claimBotChat(s: S, now = Date.now()): BotWork | null {
   if (s.settings.smartBots === false) return null;
   const bots = s.players.filter((p) => p.isBot);
@@ -1295,7 +1216,6 @@ export function applyBotChat(s: S, key: string, plan: BotPlan | null, now = Date
   });
   if (says.length) {
     talk.at = now;
-    // sometimes another bot fires back once these lines are out
     if (Math.random() < 0.6) talk.chatterAt = at + between(CHATTER_MS);
     changed = true;
   }
@@ -1308,16 +1228,13 @@ export function applyBotChat(s: S, key: string, plan: BotPlan | null, now = Date
   return changed;
 }
 
-/** The model answered: remember the plan, then let any bots that were waiting on it act. */
 export function applyBotPlan(s: S, key: string, plan: BotPlan, now = Date.now()): boolean {
   if (s.botBrain?.key !== key || s.botBrain.plan || s.botBrain.failed) return false;
   plan = botWritesAnswer(s, plan);
   s.botBrain.plan = plan;
   if (plan.quips) s.botQuips = { ...s.botQuips, ...plan.quips };
   const czar = s.czarId ? getPlayer(s, s.czarId) : undefined;
-  // a bot judge announces the prompt it's picking
   if (s.phase === "choosing" && czar?.isBot && plan.quip) pushChat(s, { by: czar.id, name: czar.name, text: plan.quip, at: now, bot: true });
-  // one bot trash-talks as the cards go down
   const talker = plan.banter && s.phase === "submitting" ? getPlayer(s, plan.banter.by) : undefined;
   if (talker?.isBot && plan.banter) pushChat(s, { by: talker.id, name: talker.name, text: plan.banter.text, at: now, bot: true });
   bump(s);
@@ -1325,7 +1242,6 @@ export function applyBotPlan(s: S, key: string, plan: BotPlan, now = Date.now())
   return true;
 }
 
-/** A bot wrote its own answer this round: it goes into the bot's hand, and the bot plays it. */
 function botWritesAnswer(s: S, plan: BotPlan): BotPlan {
   const w = plan.write;
   if (!w || s.phase !== "submitting" || (s.prompt?.pick ?? 1) !== 1) return plan;
@@ -1341,7 +1257,6 @@ function botWritesAnswer(s: S, plan: BotPlan): BotPlan {
   return { ...plan, plays: { ...plan.plays, [bot.id]: [card.id] } };
 }
 
-/** The model couldn't answer: bots stop waiting and play as usual. */
 export function botBrainFailed(s: S, key: string, now = Date.now()): boolean {
   if (s.botBrain?.key !== key || s.botBrain.plan || s.botBrain.failed) return false;
   s.botBrain.failed = true;
@@ -1355,7 +1270,6 @@ function planIndex(plan: BotPlan | "wait" | null, n: number): number | null {
   return i != null && Number.isInteger(i) && i >= 0 && i < n ? i : null;
 }
 
-/** A bot's planned cards, if they are still all in its hand. */
 function plannedCards(s: S, plan: BotPlan | "wait" | null, id: string, pick: number): string[] | null {
   const ids = plan && plan !== "wait" ? plan.plays?.[id] : undefined;
   if (!ids || ids.length !== pick || new Set(ids).size !== pick) return null;
@@ -1363,7 +1277,6 @@ function plannedCards(s: S, plan: BotPlan | "wait" | null, id: string, pick: num
   return ids.every((c) => hand.some((h) => h.id === c)) ? ids : null;
 }
 
-/** Advance timers: bot moves, AFK auto-play, phase transitions. Returns true if state changed. */
 export function tick(s: S, now = Date.now()): boolean {
   const before = s.version;
   releaseBotLines(s, now);
@@ -1384,7 +1297,6 @@ export function tick(s: S, now = Date.now()): boolean {
   } else if (s.phase === "submitting") {
     const brain = brainFor(s, now);
     const pick = s.prompt?.pick ?? 1;
-    // bots
     for (const [id, at] of Object.entries(s.botTimers ?? {})) {
       if (now >= at && s.phase === "submitting" && !s.submissions[id] && s.hands[id] && !getPlayer(s, id)?.waiting) {
         const planned = plannedCards(s, brain, id, pick);
@@ -1392,7 +1304,6 @@ export function tick(s: S, now = Date.now()): boolean {
         submit(s, id, planned ?? randomPick(s.hands[id], pick).map((c) => c.id), now, true);
       }
     }
-    // timeout: auto-play for everyone who hasn't played
     if (s.phase === "submitting" && s.deadline && now >= s.deadline) {
       for (const p of activeSubmitters(s)) {
         while (s.phase === "submitting" && owes(s, p) > 0 && (s.hands[p.id]?.length ?? 0) >= pick) {
@@ -1429,7 +1340,6 @@ export function tick(s: S, now = Date.now()): boolean {
   return s.version !== before;
 }
 
-/** Earliest time at which `tick` could change something (or null). */
 export function nextTimerAt(s: S, now = Date.now()): number | null {
   const times: number[] = [];
   if (s.deadline) times.push(s.deadline);
@@ -1441,7 +1351,6 @@ export function nextTimerAt(s: S, now = Date.now()): number | null {
     times.push(...tempTimers(s));
     if (s.deadline) times.splice(times.indexOf(s.deadline), 1); // tempTimers has the real one (React runs into its grace)
   }
-  // bot table talk: the rest of an exchange, and a bot firing back at another
   for (const l of s.botLines ?? []) times.push(l.at);
   const chatter = s.botChat?.chatterAt;
   if (chatter && now - chatter < 4000 && (s.chat ?? []).at(-1)?.bot) times.push(chatter);
@@ -1449,7 +1358,6 @@ export function nextTimerAt(s: S, now = Date.now()): number | null {
   return times.length ? Math.min(...times) : null;
 }
 
-/** Reactions and favourites on one player's card, as the view shows them. */
 function feedback(s: S, author: string) {
   const reactions: Record<string, string[]> = {};
   for (const [by, emoji] of Object.entries(s.reactions?.[author] ?? {})) (reactions[emoji] ??= []).push(by);
@@ -1520,11 +1428,6 @@ export const kit = {
   backToLobby,
 };
 
-export function handOf(s: GameState, playerId: string): ResponseCard[] {
-  return s.hands[playerId] ?? [];
-}
-
-/** Everything a player has on the table this round (both answers, if they bought a second). */
 export function playedBy(s: GameState, playerId: string): ResponseCard[] {
   return [...(s.submissions[playerId] ?? []), ...(s.submissions[secondKey(playerId)] ?? [])];
 }
@@ -1553,7 +1456,6 @@ export function makeBot(s: GameState): Omit<Player, "score" | "connected"> {
   return { id: `bot-${Math.random().toString(36).slice(2, 10)}`, name, isBot: true, avatar };
 }
 
-/** Fill the blanks of a prompt with responses, for display. */
 export function fillPrompt(prompt: string, answers: string[]): string {
   const clean = answers.map((a) => a.replace(/\.$/, ""));
   if (countBlanks(prompt) === 0) return `${prompt} ${answers.join(" ")}`;

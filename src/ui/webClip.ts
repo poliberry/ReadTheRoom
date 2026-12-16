@@ -1,7 +1,5 @@
-// Plays sound files (sound pack tracks and clips) through Web Audio rather than <audio>.
-// The desktop app's web engine on Linux (WebKitGTK) builds a GStreamer pipeline for every
-// <audio> element and is unreliable with them, while fetch + decodeAudioData + the game's one
-// AudioContext (the same path the built-in music uses) works everywhere.
+// Plays sound files through Web Audio instead of <audio>: WebKitGTK builds a GStreamer pipeline per
+// <audio> element and is unreliable with them, while fetch + decodeAudioData works everywhere.
 import { useSettings } from "../lib/settings";
 import { audioContext } from "./audio";
 
@@ -21,7 +19,6 @@ export function decode(ctx: BaseAudioContext, data: ArrayBuffer): Promise<AudioB
 const clips = new Map<string, Promise<AudioBuffer>>();
 const KEEP = 8;
 
-/** Download and decode a file. `keep` caches it (for short clips played again and again). */
 export function loadBuffer(url: string, keep = false): Promise<AudioBuffer> {
   const hit = clips.get(url);
   if (hit) {
@@ -45,7 +42,6 @@ export function loadBuffer(url: string, keep = false): Promise<AudioBuffer> {
   return p;
 }
 
-/** Wait until the AudioContext runs (WebKit wants a click first; audio.ts resumes it on one). */
 export function whenRunning(ctx: AudioContext, onWaiting?: () => void): Promise<void> {
   if (ctx.state === "running") return Promise.resolve();
   ctx.resume().catch(() => {});
@@ -67,10 +63,7 @@ export interface Playing {
   stop: () => void;
 }
 
-/**
- * Play a decoded buffer on a bus whose volume follows the settings. `maxSeconds` cuts it off;
- * `onEnded` runs when it finishes by itself (not after stop()).
- */
+// Play a decoded buffer on a bus that follows the volume settings. `onEnded` runs only on a natural finish.
 export function playBuffer(buf: AudioBuffer, opts: { bus: Bus; maxSeconds?: number; onEnded?: () => void }): Playing | null {
   const ctx = audioContext();
   if (!ctx) return null;
@@ -103,7 +96,6 @@ export function playBuffer(buf: AudioBuffer, opts: { bus: Bus; maxSeconds?: numb
   return { stop: finish };
 }
 
-/** Load and play a file once (previews, soundboard clips). Resolves once it starts. */
 export async function playUrl(url: string, opts: { bus: Bus; maxSeconds?: number; onEnded?: () => void; keep?: boolean }): Promise<Playing | null> {
   const ctx = audioContext();
   if (!ctx) return null;
@@ -138,7 +130,6 @@ function playElement(url: string, opts: { bus: Bus; maxSeconds?: number; onEnded
   );
 }
 
-/** Web Audio first; an <audio> element if the file couldn't be fetched or decoded that way. */
 export async function playAny(url: string, opts: { bus: Bus; maxSeconds?: number; onEnded?: () => void; keep?: boolean }): Promise<Playing | null> {
   try {
     return await playUrl(url, opts);

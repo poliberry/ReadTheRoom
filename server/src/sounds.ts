@@ -1,8 +1,6 @@
-// Sound packs: music packs (a private room's music, from uploaded tracks) and
-// soundboard packs (short clips anyone at the table can play for Card Points). Shared like card
-// packs: private to their maker, or public for everyone, and reportable.
-// Files go straight from the player's browser to object storage with a signed link (storage.ts);
-// the server checks each one once it has arrived.
+// Sound packs: music packs (a private room's tracks) and soundboard packs (short clips for Card Points).
+// Shared like card packs: private, or public, and reportable. Files go from the browser to object storage
+// with a signed link (storage.ts); the server checks each one once it arrives.
 import type { Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { randomUUID } from "node:crypto";
@@ -45,7 +43,6 @@ const kindOf = (v: unknown): SoundPackKind => (v === "board" ? "board" : v === "
   throw new HTTPException(400, { message: "Pick music or soundboard." });
 })());
 
-/** A pack the user may see: public (and not hidden), official, or their own. */
 async function loadPack(id: string, userId: string | null, opts: { mine?: boolean } = {}) {
   const { rows } = await pool.query(`SELECT ${cols}, p.hidden FROM sound_packs p WHERE p.id = $1`, [id]);
   const r = rows[0];
@@ -59,7 +56,6 @@ async function filesOf(packId: string): Promise<SoundFile[]> {
   return rows.map(toFile);
 }
 
-/** Recount a pack's ready files (after one is added or removed). */
 const recount = (packId: string) =>
   pool.query(
     `UPDATE sound_packs SET file_count = (SELECT count(*) FROM sound_files WHERE pack_id = $1 AND ready),
@@ -68,7 +64,6 @@ const recount = (packId: string) =>
   );
 
 export function soundRoutes(app: Hono) {
-  /** Packs to browse ("public": official and public ones) or the user's own ("mine"). */
   app.get("/sound-packs", async (c) => {
     const scope = c.req.query("scope") === "mine" ? "mine" : "public";
     const kind = c.req.query("kind");
@@ -146,7 +141,6 @@ export function soundRoutes(app: Hono) {
     return c.json({ ok: true });
   });
 
-  /** Start an upload: checks the limits, then hands back a signed link to send the file to. */
   app.post("/sound-packs/:id/files", async (c) => {
     const u = await auth.requireUser(c);
     const keys = await storageKeys();
@@ -188,7 +182,6 @@ export function soundRoutes(app: Hono) {
     return c.json({ fileId: Number(rows[0].id), upload });
   });
 
-  /** The upload finished: check the file really is there, the size we agreed, then it's in. */
   app.post("/sound-packs/:id/files/:fid/done", async (c) => {
     const u = await auth.requireUser(c);
     const { row } = await loadPack(c.req.param("id"), u.id, { mine: true });
@@ -244,7 +237,6 @@ export function soundRoutes(app: Hono) {
   });
 }
 
-/** A music pack as room music, for the host (their own packs, official or public ones). */
 export async function packMusic(packId: string, userId: string): Promise<RoomMusic> {
   const { row } = await loadPack(packId, userId);
   if (row.kind !== "music") throw new HTTPException(400, { message: "That's a soundboard pack, not music." });
@@ -254,7 +246,6 @@ export async function packMusic(packId: string, userId: string): Promise<RoomMus
   return { kind: "pack", id: row.id, name: row.name, tracks: files.map((f) => ({ name: f.name, url: f.url })) };
 }
 
-/** A clip from a soundboard pack the player may use (their own, official or public). */
 export async function packClip(fileId: number, userId: string): Promise<BoardSound> {
   if (!Number.isInteger(fileId) || fileId <= 0) throw new HTTPException(400, { message: "Pick a sound." });
   const { rows } = await pool.query(

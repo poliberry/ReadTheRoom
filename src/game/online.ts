@@ -8,10 +8,7 @@ type LiveRow = { version: number; view: PublicView; cards: ResponseCard[] | null
 let rtClient: RealtimeClient | null = null;
 let rtUrl: string | null | undefined;
 
-/**
- * Give items in `next` the render keys they had in `prev`: by seq for items we already had, and for
- * our own optimistic items (fractional seq, not on the server yet) the matching server copy.
- */
+// Keeps render keys from `prev`: by seq, or the matching server copy for our optimistic items (fractional seq).
 function carryKeys<T extends { seq: number; by: string | null; at: number; key?: string }>(
   prev: T[] | undefined,
   next: T[],
@@ -29,7 +26,6 @@ function carryKeys<T extends { seq: number; by: string | null; at: number; key?:
   return out;
 }
 
-/** Your Room Temperature picks, kept across a live update (which doesn't carry them). */
 function carryTemp(prev: PublicView | null, mine: TempMine | null, next: PublicView): TempMine | null {
   if (!next.temperature) return null;
   if (!prev || !mine || prev.round !== next.round) return { predicted: null, reacted: null };
@@ -51,7 +47,6 @@ export async function realtimeClient() {
   return rtClient;
 }
 
-/** Join the online room described by a server snapshot and keep it in sync. */
 export function enterOnlineRoom(first: Snapshot, meId: string) {
   const roomId = first.room.id;
   let disposed = false;
@@ -72,16 +67,13 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
     const cur = useGame.getState().view;
     if (cur && snap.view.version < cur.version) return; // stale
     if (pendingBase != null && snap.view.version <= pendingBase) return;
-    // heartbeats and polls usually return what we already have: skip the re-render
     if (cur && snap.view.version === cur.version && pendingBase == null && (snap.temp === undefined || JSON.stringify(snap.temp) === JSON.stringify(useGame.getState().temp))) return;
     if (cur) {
-      // keep render keys steady, so our own chat lines and emotes don't appear a second time when
-      // the server's copy replaces the one we showed straight away
+      // keep render keys steady so our own chat lines and emotes do not show twice
       if (snap.view.chat) snap.view.chat = carryKeys(cur.chat, snap.view.chat, meId, (a, b) => a.text === b.text);
       if (snap.view.emotes) snap.view.emotes = carryKeys(cur.emotes, snap.view.emotes, meId, (a, b) => a.emote === b.emote);
     }
-    // Room Temperature: your own picks come with snapshots, not the live feed; between snapshots
-    // the ones you made this round stay (only the spotlight's prompt choices need fetching)
+    // Room Temperature: own picks come with snapshots, not the live feed
     const temp = snap.temp !== undefined ? snap.temp : carryTemp(cur, useGame.getState().temp, snap.view);
     let next: Local = { view: snap.view, hand: snap.hand, mySubmitted: snap.submitted, temp };
     if (pendingPredict) {
@@ -96,7 +88,6 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
       }
     }
     useGame.setState(next);
-    // in the spotlight: your three prompts are private, so they come with a snapshot
     const v = next.view;
     if (v.temperature && v.phase === "pitch" && v.czarId === meId && !next.temp?.choices?.length && choicesFor !== v.round) {
       choicesFor = v.round;
@@ -115,7 +106,6 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
     useGame.setState({ error: msg });
   };
 
-  // Dropped connection: show "Reconnecting", keep trying, and pick the game back up when it returns.
   const offline = (e: unknown) => {
     if (disposed || !(e instanceof ApiError) || e.status !== 0) return;
     useGame.setState({ connection: "reconnecting" });
@@ -139,10 +129,7 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
     }
   };
 
-  /**
-   * Show an action's result at once, then confirm it with the server. `predict` edits a copy of the
-   * current state; if the server refuses, the previous state comes back and the error is rethrown.
-   */
+  // Shows an action result at once, then confirms with the server; on refusal the previous state returns.
   const optimistic = async (action: string, body: unknown, predict: (st: Local) => void) => {
     const g = useGame.getState();
     if (!g.view || pendingBase != null) return run(action, body);
@@ -168,7 +155,6 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
     }
   };
 
-  // --- live updates via Neon Realtime ---
   async function startLive() {
     const client = await realtimeClient();
     if (!client || disposed) return;
@@ -185,7 +171,6 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
           else if (s.data && s.data.length === 0) kickedOut("You're no longer in that room.");
         }
         if (s.status === "error") {
-          // resubscribe with a fresh seal after a short pause
           cleanupLive();
           window.setTimeout(() => !disposed && startLive(), 3000);
         }
@@ -215,7 +200,6 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
   }
   startLive();
 
-  // back online: check straight away instead of waiting for the next poll
   const wake = () => {
     lastRequest = 0;
   };
@@ -261,7 +245,6 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
         if (me) me.submitted = true;
       }),
     judge: (index) => run("judge", { index }),
-    // Room Temperature: the line shows at once; your prediction and tap light up straight away
     pitch: (promptIndex, cardIds) =>
       optimistic("pitch", { promptIndex, cardIds }, (st) => {
         const v = st.view;
@@ -301,7 +284,6 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
         v.deadline = null; // the server sets the round timer
         v.lastEvent = { type: "promptChosen", round: v.round };
       }),
-    // shared packs tick at once
     sharePack: (pack) =>
       optimistic("share", { packId: pack.id }, (st) => {
         const v = st.view;

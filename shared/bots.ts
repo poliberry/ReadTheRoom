@@ -1,11 +1,8 @@
-// Smarter bots: what to ask a language model, and how to read its answer.
-// Pure functions, shared by the server (online rooms) and the client (offline games).
-// The model only advises: every answer is checked against the bot's real hand or the real
-// options, and anything missing or invalid falls back to the engine's normal bot moves.
+// What to ask the language model for bot moves, and how to read its answer.
+// The model only advises: answers are checked against the real hand/options, with the engine as fallback.
 
 import { EFFECTS, type BoardSound } from "./types";
 
-/** Someone at the table, for the bots to talk to (and about) by name. */
 export type TableSeat = { name: string; bot: boolean; score: number };
 
 export type BotWork =
@@ -106,7 +103,6 @@ const SYSTEM =
   "when they win. Roast how people play, never who they are: no slurs, nothing about race, ethnicity, religion, " +
   "gender, sexuality, disability or looks, no threats, nothing about self-harm. Reply with JSON only, no other text.";
 
-/** "Sam (person, 2 pts), Byte Me (bot, 4 pts)" */
 const seats = (players?: TableSeat[]) =>
   (players ?? []).map((p) => `${clip(p.name)} (${p.bot ? "bot" : "person"}, ${p.score} pt${p.score === 1 ? "" : "s"})`).join(", ");
 
@@ -114,7 +110,6 @@ const EFFECT_LIST = Object.entries(EFFECTS)
   .map(([id, e]) => `${id} (${e.name.toLowerCase()})`)
   .join(", ");
 
-/** Chat messages for one decision. */
 export function brainMessages(w: BotWork): { role: "system" | "user"; content: string }[] {
   let user: string;
   if (w.kind === "play") {
@@ -232,7 +227,6 @@ const asIndex = (v: unknown, n: number) => {
   return i >= 1 && i <= n ? i - 1 : null;
 };
 
-/** A chat line from the model: one line, no markup, not too long. */
 export function cleanQuip(v: unknown): string | undefined {
   if (typeof v !== "string" || /short line|^\s*<?\s*(line|words|card|answer)\s*>?\s*$/i.test(v)) return undefined;
   const t = v
@@ -245,7 +239,6 @@ export function cleanQuip(v: unknown): string | undefined {
   return t.length > QUIP_MAX ? t.slice(0, QUIP_MAX - 1).trimEnd() + "…" : t;
 }
 
-/** A card a bot wrote: one line, no markup; blanks (any run of _) become a single _. */
 export function cleanCard(v: unknown, max: number): string | undefined {
   if (typeof v !== "string" || /<(answer|card)>/i.test(v)) return undefined;
   const t = v
@@ -258,7 +251,6 @@ export function cleanCard(v: unknown, max: number): string | undefined {
   return t.length >= 2 && t.length <= max ? t : undefined;
 }
 
-/** "B2" (or a bot's name) -> that bot's id. */
 function botRef(bots: { id: string; name: string }[], v: unknown): string | undefined {
   if (typeof v !== "string") return undefined;
   const m = /^B(\d+)$/i.exec(v.trim());
@@ -266,7 +258,6 @@ function botRef(bots: { id: string; name: string }[], v: unknown): string | unde
   return bot?.id;
 }
 
-/** Turn a model reply into a plan, keeping only valid choices. Returns null if nothing usable. */
 export function parseBrainReply(w: BotWork, text: string): BotPlan | null {
   const data = extractJson(text) as Record<string, unknown> | null;
   if (!data || typeof data !== "object") return null;

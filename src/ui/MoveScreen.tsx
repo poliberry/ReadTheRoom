@@ -4,7 +4,6 @@ import { Wordmark } from "./common";
 
 const RELEASES = "https://github.com/poliberry/ReadTheRoom/releases";
 
-/** Over everything while the old desktop app moves itself to the new one (src/lib/move.ts). */
 export function MoveScreen() {
   const m = useMove();
   if (m.status === "off") return null;
