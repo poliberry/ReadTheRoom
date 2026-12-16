@@ -33,11 +33,7 @@ void fragment() {
 static func backdrop() -> ColorRect:
 	var bg := ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var m := ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = BLUR_SHADER
-	m.shader = sh
-	bg.material = m
+	bg.material = Shaders.material(BLUR_SHADER)
 	return bg
 
 

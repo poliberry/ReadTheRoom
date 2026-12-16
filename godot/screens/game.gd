@@ -101,6 +101,12 @@ func _ready() -> void:
 	_refresh()
 
 
+## Takes the table out of sight at once, while the screen fades out over the menus.
+func hide_table() -> void:
+	if is_instance_valid(_table):
+		_table.visible = false
+
+
 func _exit_tree() -> void:
 	UI.toast_top = -1.0
 	UI.toast_max_width = 560.0

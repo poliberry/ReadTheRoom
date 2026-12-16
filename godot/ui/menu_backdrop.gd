@@ -30,9 +30,7 @@ func _ready() -> void:
 	TableSet.add_reflections(env.environment)
 	add_child(env)
 	RoomLight.add_lights(self)
-	_set = TableSet.new()
-	add_child(_set)
-	_set.room.add_haze()
+	take_set()
 	var low: bool = Prefs.get_value("quality") == "low"
 	var felt := MeshInstance3D.new()
 	felt.mesh = _disc(6.15, 128)
@@ -52,6 +50,14 @@ func _ready() -> void:
 		env.environment.background_color = Look.table_theme().bg)
 	_scatter()
 	_drift(0.0)
+
+
+## Takes the table set back (from the game that had it) and puts the room's light and haze back as the menus show it.
+func take_set() -> void:
+	_set = TableSet.take(self)
+	_set.room.show_haze(true)
+	_set.room.reset_mood()
+	_set.apply_look()
 
 
 ## A flat disc facing up, with UVs spanning its diameter (what the felt shader expects).
