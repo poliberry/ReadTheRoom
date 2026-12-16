@@ -1,9 +1,6 @@
 extends Node
-## Controller support: plays a bots game with simulated controller buttons only (Input.parse_input_event),
-## checking each step did what it should and saving screenshots: the card cursor and button hints,
-## picking and playing, the judge's choice and crown, the emoji picker, favourites, pause, the action
-## bar, chat, and the settings and help overlays with the glyphs. Then the same hints in PlayStation
-## and keyboard prompts.
+## Controller support: plays a bots game with simulated controller buttons only, checking each step and saving screenshots
+## (cursor, hints, picking, judging, emoji picker, pause, action bar, chat, overlays), then PlayStation and keyboard prompts.
 ## Run: tools/run_local.sh res://tools/pad_test.gd /tmp/pad 420
 
 var shots := OS.get_environment("RTR_SHOTS")

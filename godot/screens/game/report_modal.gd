@@ -1,6 +1,5 @@
 extends Modal
-## The web's <ReportModal> (src/ui/TableExtras.tsx), for the flag on a player-written card: ask
-## why, then send the report.
+## For the flag on a player-written card: ask why, then send the report.
 
 const REASONS := ["Hateful or harassing", "Sexual content in a non-18+ game", "Personal information", "Spam", "Something else"]
 

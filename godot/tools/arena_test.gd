@@ -1,7 +1,6 @@
 extends Node
-## The bot arena: opens it from the home screen's "Bot arena" tile, then watches the bots play at the
-## game table, read-only. Checks there's nothing to press, the game moves on with only this watcher
-## ticking it, the results offer only "Stop watching", and leaving lets go of the arena.
+## The bot arena: opens it from the home screen's "Bot arena" tile and watches the bots play at the game table, read-only.
+## Checks there's nothing to press, the game moves on with only this watcher ticking it, the results offer only "Stop watching", and leaving lets go.
 ## Run: tools/run_local.sh res://tools/arena_test.gd /tmp/arena 300
 
 var shots := OS.get_environment("RTR_SHOTS")

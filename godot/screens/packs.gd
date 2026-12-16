@@ -1,6 +1,5 @@
 extends Control
-## The card packs browser (the web's <Packs> and <PackPreview>): public packs and your own, a
-## search, a tile per pack, and a preview dialog with every card. New pack and Edit open the editor.
+## The card packs browser: public packs and your own, a search, a tile per pack, and a preview dialog with every card. New pack and Edit open the editor.
 
 const PackUI := preload("res://ui/pack_ui.gd")
 const REASONS := ["Hateful or harassing", "Sexual content in a non-18+ game", "Personal information", "Spam", "Something else"]
@@ -111,7 +110,7 @@ func _show(packs: Variant) -> void:
 	_stagger(grid)
 
 
-## One pack (.tile.pack): the deck drawing, tags, name, description and counts.
+## One pack: the deck drawing, tags, name, description and counts.
 func _tile(p: Dictionary) -> Control:
 	var row := UI.hbox(18)
 	var deck := PackUI.Deck.new(str(p.name))
@@ -187,10 +186,7 @@ func _new_pack() -> void:
 		UI.toast_main(self, "Sign in to make your own packs.")
 
 
-# ---------------------------------------------------------------- preview
-
-
-## The web's <PackPreview>: every prompt or answer in the pack, Report, and Edit for your own.
+## Preview: every prompt or answer in the pack, Report, and Edit for your own.
 func _preview(p: Dictionary) -> void:
 	var mine := _tab == "mine"
 	var m := Modal.new(str(p.name), "Official pack" if p.get("isOfficial") else "By " + (str(p.ownerName) if p.get("ownerName") else "Anonymous"), true)
@@ -268,7 +264,7 @@ func _card_grid(data: Dictionary, side: String) -> Control:
 	return sc
 
 
-## A little prompt or answer card, tipped slightly (.mini-card).
+## A little prompt or answer card, tipped slightly.
 func _mini_card(text: String, prompt: bool, pick: int) -> Control:
 	var holder := Control.new()
 	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -297,7 +293,7 @@ func _mini_card(text: String, prompt: bool, pick: int) -> Control:
 	return holder
 
 
-## The web's <ReportModal>: pick a reason, send it.
+## Report dialog: pick a reason, send it.
 func _report(p: Dictionary) -> void:
 	var m := Modal.new("Report", str(p.name))
 	var about := UI.label("Reports go to the people who run Read The Room. Cards written by players are taken out of the room when the host reports them, or when two players do.", 14, 600, UI.MUTED)
@@ -338,7 +334,7 @@ func _report(p: Dictionary) -> void:
 	Nav.show_modal(m)
 
 
-## A selectable row (.tile.flat / .tile.sel, clickable).
+## A selectable row (clickable).
 func _flat_tile(content: Control, on: bool, action: Callable) -> Control:
 	var b := Button.new()
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND

@@ -1,7 +1,6 @@
 extends Control
-## The main menu (the web's Home): a bento grid with one tile for each way to play, each showing a
-## look at that mode. The original game (quick match, create or join a room), play vs bots, the bot
-## arena and Room Temperature. Links below go to open rooms, packs and the hall of fame.
+## The main menu: a bento grid with one tile for each way to play (the original game, play vs bots, the bot arena, Room Temperature),
+## each showing a look at that mode. Links below go to open rooms, packs and the hall of fame.
 
 const SHOTS := "res://ui/modes/%s.webp"
 const GAP := 16
@@ -90,7 +89,7 @@ func _ready() -> void:
 	var version := UI.label("v" + str(ProjectSettings.get_setting("application/config/version")), 12, 700, Color(UI.PAPER, 0.4))
 	layout.add_child(version)
 
-	# the maker's mark, small in the bottom-right corner like on the box
+	# the maker's mark, small in the bottom-right corner
 	var maker := TextureRect.new()
 	maker.texture = preload("res://ui/brand/wildmouth-wordmark.svg")
 	maker.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -109,7 +108,7 @@ func _ready() -> void:
 	_fit.call_deferred()
 
 
-## Sizes the grid to the window: up to 1080 wide, rows between 170 and 260 tall (the web's bento).
+## Sizes the grid to the window: up to 1080 wide, rows between 170 and 260 tall.
 func _fit() -> void:
 	var w := minf(MAX_W, size.x - 56)
 	var col := (w - GAP * 3) / 4.0
@@ -322,7 +321,7 @@ func _mouse_through(n: Node) -> void:
 		_mouse_through(c)
 
 
-## A text link (.link): underlined, mustard on hover.
+## A text link: underlined, mustard on hover.
 func _link(text: String, action: Callable) -> LinkButton:
 	var b := LinkButton.new()
 	b.text = text
@@ -339,7 +338,7 @@ func _link(text: String, action: Callable) -> LinkButton:
 	return b
 
 
-## The tiles deal in one after another (.stagger).
+## The tiles deal in one after another.
 func _stagger(tiles: Array) -> void:
 	if Prefs.get_value("reduceMotion"):
 		return
@@ -391,7 +390,7 @@ func _quick(mode := "classic") -> void:
 	_run(func() -> String: return await Room.quick_match(mode))
 
 
-## "Create room": the mode, private or public (the web's CreateRoomModal).
+## "Create room": the mode, private or public.
 func _create(initial_mode := "classic") -> void:
 	var m := Modal.new("Create room", "Online")
 	var mode := Seg.new([["classic", "Classic"], ["temperature", "Room Temperature"]], initial_mode, false, true)
@@ -435,7 +434,7 @@ func _create(initial_mode := "classic") -> void:
 	Nav.show_modal(m)
 
 
-## "Join with code", with a Watch button for watching without a seat (the web's JoinModal).
+## "Join with code", with a Watch button for watching without a seat.
 func _join() -> void:
 	var m := Modal.new("Join with code", "Online")
 	var code := LineEdit.new()

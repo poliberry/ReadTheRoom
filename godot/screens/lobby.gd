@@ -1,8 +1,7 @@
 extends Control
-## The room before a game (the web's Lobby): who's here, the rules, the packs, and the start
-## button. Only the host can change things; everyone else sees them locked.
+## The room before a game: who's here, the rules, the packs, and the start button. Only the host can change things; everyone else sees them locked.
 
-const MIN_PLAYERS := 3  # shared/engine.ts
+const MIN_PLAYERS := 3
 
 var _players: GridContainer
 var _players_title: Label
@@ -47,9 +46,6 @@ func _ready() -> void:
 	Room.failed.connect(func(msg): UI.toast_main(self, msg, true))
 	_refresh()
 	_deal_in([players, _rules.get_parent(), _picker])
-
-
-# ---------------------------------------------------------------- top bar
 
 
 func _top_bar() -> Control:
@@ -134,9 +130,6 @@ func _connection_tag() -> void:
 	_conn.state = Room.connection
 
 
-# ---------------------------------------------------------------- players
-
-
 func _players_panel() -> Control:
 	var p := UI.paper(24)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -172,7 +165,7 @@ func _players_panel() -> Control:
 	return p
 
 
-## As the web's repeat(auto-fill, minmax(150px, 1fr)).
+## Auto-fill columns, at least 150px wide.
 func _fit_columns(scroll: Control) -> void:
 	_players.columns = maxi(1, int((scroll.size.x - 4 + 12) / (150 + 12)))
 
@@ -290,9 +283,6 @@ func _thinking() -> Control:
 	return dots
 
 
-# ---------------------------------------------------------------- rules + packs
-
-
 func _side_column() -> Control:
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -355,7 +345,7 @@ func _row(title: String, hint: String, control: Control) -> Control:
 	line.color = Color(UI.INK, 0.1)
 	line.custom_minimum_size.y = 2
 	wrap.add_child(UI.margin(line, 0, 2, 0, 2))
-	wrap.add_child(UI.margin(UI.setting_row(title, hint, control), 0, 5, 0, 5))  # .lobby-rules rows are tighter
+	wrap.add_child(UI.margin(UI.setting_row(title, hint, control), 0, 5, 0, 5))  # tighter rows
 	_rules.add_child(wrap)
 	return wrap
 
@@ -376,9 +366,6 @@ func _add_switch(key: String, title: String, hint: String, default_on: bool) -> 
 	sw.changed.connect(func(v: bool): Room.set_settings({key: v}))
 	_switches[key] = sw
 	return _row(title, hint, sw)
-
-
-# ---------------------------------------------------------------- refresh
 
 
 func _refresh() -> void:
@@ -414,14 +401,11 @@ func _refresh() -> void:
 	_visibility.select("public" if Room.is_public else "private")
 
 
-# ---------------------------------------------------------------- bits
-
-
 func _temperature() -> bool:
 	return str(Room.view.get("settings", {}).get("mode", "")) == "temperature"
 
 
-## How a Room Temperature round goes, as the web's ol.temp-rules.
+## How a Room Temperature round goes.
 func _temperature_steps() -> Control:
 	var col := UI.vbox(8)
 	var steps := [
@@ -560,7 +544,7 @@ class DashedTile:
 					on = not on
 
 
-## Three bouncing dots (.thinking).
+## Three bouncing dots.
 class Thinking:
 	extends Control
 	var color := UI.ACCENT
@@ -581,6 +565,6 @@ class Thinking:
 			draw_circle(Vector2(2 + i * 7, size.y / 2 + lift), 2, color, true, -1, true)
 
 
-## "Write a card" (spend Card Points on a custom card): the WriteCard dialog when it exists.
+## "Write a card": spend Card Points on a custom card.
 func _write_card() -> void:
 	Nav.show_modal(WriteCardModal.new())

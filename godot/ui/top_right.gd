@@ -1,7 +1,6 @@
 class_name TopRight
 extends HBoxContainer
-## The top-right corner of the menus (the web's <TopRight>): how to play, mute, settings and the
-## profile card.
+## The top-right corner of the menus: how to play, mute, settings and the profile card.
 
 var _mute: Button
 var _profile: Button

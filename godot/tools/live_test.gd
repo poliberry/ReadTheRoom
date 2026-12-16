@@ -1,8 +1,6 @@
 extends Node
-## The live connection (core/live_query.gd) against tools/mock_realtime.mjs: the room goes "live",
-## polling stops, and another player's moves (a guest driven over HTTP here) still arrive, through
-## dropped connections and failed subscriptions too (the mock's FAULTS).
-##
+## The live connection (core/live_query.gd) against tools/mock_realtime.mjs: the room goes "live", polling stops, and another player's moves still arrive,
+## through dropped connections and failed subscriptions too (the mock's FAULTS).
 ##   node godot/tools/mock_realtime.mjs &      (FAULTS=drop,suberror for the rough version)
 ##   a local test server with NEON_REALTIME_SECRET=<mock_realtime.mjs TEST_SECRET> and
 ##   NEON_REALTIME_URL=http://localhost:8810, then RTR_API_URL=<it> RTR_AUTOTEST=res://tools/live_test.gd
@@ -12,7 +10,6 @@ const GUEST := "12121212-1212-4121-8121-0000000000bb"
 
 var _failures := 0
 var _live_rows := 0
-var _polls := 0
 
 
 func _ready() -> void:
@@ -26,8 +23,6 @@ func _ready() -> void:
 		return _done("never went live (connection=%s)" % Room.connection)
 	print("LIVE connected")
 	Room._live.changed.connect(func(_row): _live_rows += 1)
-	# count polls: they should stop while live
-	var count_from := Room._last_request
 	# a guest joins: only the live connection can tell us before our next heartbeat
 	var t0 := Time.get_ticks_msec()
 	var j: Dictionary = await _guest("POST", "/rooms/join", {"code": Room.code})

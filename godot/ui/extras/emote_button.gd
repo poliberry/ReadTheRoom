@@ -1,10 +1,9 @@
 class_name EmoteButton
 extends DockPop
-## The web's <EmoteButton> (src/ui/TableExtras.tsx): a dock button that opens the quick emotes.
-## Picking one sends it (Room.emote); everyone sees it in a bubble under your plate for a few
-## seconds (the game's Plates draws those, from view.emotes). Hidden on servers without emotes.
+## A dock button that opens the quick emotes. Picking one sends it (Room.emote); everyone sees it in a bubble under your plate (drawn by Plates from view.emotes).
+## Hidden on servers without emotes.
 
-const EMOTES := ["👋", "⏰", "😂", "🔥", "🤔", "😤", "🫡", "GG"]  # shared/types.ts
+const EMOTES := ["👋", "⏰", "😂", "🔥", "🤔", "😤", "🫡", "GG"]
 const EMOTE_LABELS := {"👋": "Hi!", "⏰": "Hurry up!", "😂": "Haha", "🔥": "Nice one", "🤔": "Hmm…", "😤": "Rigged!", "🫡": "Respect", "GG": "Good game"}
 
 
@@ -23,7 +22,7 @@ func _refresh() -> void:
 		set_open(false)
 
 
-## .emote-pop: a dark rounded grid, four across.
+## A dark rounded grid of emotes, four across.
 func _build_pop() -> Control:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(14 / 255.0, 19 / 255.0, 26 / 255.0, 0.92), 16, 2, Color(UI.PAPER, 0.16)), 8, 8))
@@ -55,8 +54,7 @@ func _emote(e: String) -> Button:
 	var col := UI.vbox(2)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	# .em: 22px (GG in heavy type), .lb: 10.5px at 75%
-	# (the colour emoji font draws a little small next to the browser's, so emoji go up a touch)
+	# 22px emoji (GG in heavy type), 10.5px labels at 75%; the colour emoji font draws a little small, so emoji go up a touch
 	var em := UI.label(e, 22 if e == "GG" else 26, 900, UI.PAPER if e == "GG" else Color.WHITE)
 	em.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(em)

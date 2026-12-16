@@ -1,6 +1,5 @@
 extends Control
-## The sound packs page (the web's <SoundPacks>, src/screens/SoundPacks.tsx): browse music and
-## soundboard packs or your own, search, filter by kind, and make a new one. A tile opens the
+## The sound packs page: browse music and soundboard packs or your own, search, filter by kind, and make a new one. A tile opens the
 ## pack (SoundPackModal), where you listen and, for your own, upload and edit.
 
 const PackUI := preload("res://ui/pack_ui.gd")
@@ -109,7 +108,7 @@ func _show(packs: Variant) -> void:
 	_stagger(grid)
 
 
-## One pack (.tile.sound-pack): the tilted icon, tags, name, description, count and maker.
+## One pack: the tilted icon, tags, name, description, count and maker.
 func _tile(p: Dictionary) -> Control:
 	var music: bool = p.get("kind") == "music"
 	var row := UI.hbox(16)
@@ -162,7 +161,7 @@ func _tile(p: Dictionary) -> Control:
 	row.add_child(info)
 	row.custom_minimum_size.y = 136 - 36 - 4
 	var t := PackUI.tile(row, _open.bind(str(p.id)), [18, 18, 18])
-	# .sound-pack:hover .sp-icon: the icon tips the other way and grows a little
+	# the icon tips the other way and grows a little
 	var panel: Control = t.get_child(0)
 	panel.mouse_entered.connect(func(): _tip(face, true))
 	panel.mouse_exited.connect(func(): _tip(face, false))
@@ -212,7 +211,7 @@ func _new_pack() -> void:
 	Nav.show_modal(m)
 
 
-## The web's <NewSoundPack>, for packs of files: kind, name, description, public.
+## New sound pack dialog: kind, name, description, public.
 class NewSoundPack extends "res://screens/overlays/overlay_modal.gd":
 	signal created(pack: Dictionary)
 

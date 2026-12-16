@@ -1,7 +1,5 @@
 extends Control
-## The web's <Timer> (src/screens/Game.tsx): the round's countdown, a paper dial whose ring runs
-## down with the time left. Under ten seconds it turns red and the number throbs; the last five
-## seconds tick.
+## The round's countdown: a paper dial whose ring runs down with the time left. Under ten seconds it turns red and the number throbs; the last five seconds tick.
 
 const R := 24.0
 
@@ -46,7 +44,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	var left := maxf(0.0, _deadline - Api.server_now())
 	_frac = minf(1.0, left / _total)
-	_shown_frac = move_toward(_shown_frac, _frac, delta * 5.0)  # the web eases the ring over 0.2 s
+	_shown_frac = move_toward(_shown_frac, _frac, delta * 5.0)  # ease the ring over 0.2 s
 	var secs := ceili(left / 1000.0)
 	if secs <= 5 and secs > 0 and secs != _last_tick:
 		_last_tick = secs
@@ -56,7 +54,7 @@ func _process(delta: float) -> void:
 		_secs = secs
 		_number.text = str(secs)
 	_number.add_theme_color_override("font_color", UI.ACCENT if low else UI.INK)
-	# .timer.low .t: pop 0.5s infinite alternate
+	# pop 0.5s, infinite alternate
 	if low and not Prefs.get_value("reduceMotion"):
 		var k := pingpong(_t / 0.5, 1.0)
 		var s := lerpf(0.6, 1.15, k / 0.6) if k < 0.6 else lerpf(1.15, 1.0, (k - 0.6) / 0.4)

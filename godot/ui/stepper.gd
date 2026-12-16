@@ -1,6 +1,6 @@
 class_name Stepper
 extends PanelContainer
-## − value + (the web's .stepper).
+## − value +
 
 signal changed(value: int)
 

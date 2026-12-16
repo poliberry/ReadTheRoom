@@ -1,8 +1,7 @@
 class_name Confetti
 extends Control
-## The web's <Confetti>: paper-scrap confetti, flat rectangles that flutter as they fall, shot in
-## from both sides. Add it over everything; it frees itself when it has faded (about 4 seconds).
-##   add_child(Confetti.new())
+## Paper-scrap confetti: flat rectangles that flutter as they fall, shot in from both sides. Add it over everything;
+## it frees itself when it has faded (about 4 seconds).
 
 const COLORS := [Color("#e8472b"), Color("#e9b23a"), Color("#fbf8f1"), Color("#2f8f83"), Color("#16130f")]
 const LIFE := 4.2
@@ -39,7 +38,7 @@ func _process(delta: float) -> void:
 	if _t >= LIFE:
 		queue_free()
 		return
-	# the web steps once per frame at 60 fps; scale the steps to this frame's length
+	# stepped for 60 fps: scale the steps to this frame's length
 	var k := delta * 60.0
 	for p in _parts:
 		p.vy = minf(p.vy + 0.32 * k, 3.2)

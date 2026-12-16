@@ -1,55 +1,36 @@
 extends Node
-## Discord Rich Presence, and its "Join" button (autoload `Discord`). Ports the desktop app's
-## src-tauri/src/discord.rs (Discord's local IPC protocol, the `discord-<client id>://` launch link)
-## and src/lib/discord.ts (what to show).
-##
-## Shows what you're doing ("Online · Round 4", "Judging", "In the lobby 3/8") with an elapsed
-## timer. In an online room (with "Discord join button" on) the room code is the join secret:
-## Discord shows friends a "Join" button and hands the code only to the game of whoever clicks it.
-##
-## All the talking to Discord happens on its own thread, so a missing or slow Discord never stalls
-## the game. While Discord isn't running, the latest presence is kept and retried every few
-## seconds. Without a client ID (project setting rtr/discord/client_id, or the
-## RTR_DISCORD_CLIENT_ID environment variable) everything here is a no-op.
+## Discord Rich Presence and its Join button (autoload `Discord`). A no-op without a client ID.
 
 ## A friend's "Join" (or a launch from Discord) handed us this room code.
 signal join_requested(code: String)
 
 const SETTING := "rtr/discord/client_id"
-## Images are served from the repo (assets/discord), so nothing has to be uploaded to the Discord
-## Developer Portal. Badges show as the small circle on the corner of the logo.
+## Served from the repo, so nothing has to be uploaded to the Developer Portal.
 const ART := "https://raw.githubusercontent.com/poliberry/ReadTheRoom/main/assets/discord"
 const LOGO := ART + "/logo.png"
 const DOWNLOAD := "https://github.com/poliberry/ReadTheRoom/releases/latest"
 const RETRY_MS := 8000
-## How often to check for join requests in sync mode (Windows).
 const POLL_MS := 2000
-## How long to wait for Discord's answer to the handshake (Unix; Windows reads block).
 const READY_TIMEOUT_MS := 5000
 
-## The Discord application ID; "" disables everything.
 var client_id := ""
-## The room "Play vs bots" made. Every Godot game runs on the server, so this is how a bots game is
-## told apart from an online one (the web's ctl.mode); home sets it.
+## The room "Play vs bots" made; tells a bots game from an online one.
 var bots_room_id := ""
-## The room code from the last join request, kept until we're signed in (discord_take_join).
+## Room code from the last join request, held until we're signed in.
 var pending_join := ""
-## The game was started by Discord (a `discord-<id>://` argument).
 var launched_by_discord := false
 
 var _session_start := 0
 var _game_start := 0  # 0 = not in a game
-var _last := ""  # the presence last sent, as JSON
+var _last := ""
 var _timer: Timer
 var _asked_sign_in := ""
 
-# shared with the IPC thread, under _mutex
 var _mutex := Mutex.new()
 var _stop := false
 var _changed := false
-var _want: Variant = null  # the activity to show (Discord's JSON shape), or null to clear
+var _want: Variant = null
 
-# the IPC thread's own
 var _thread: Thread
 var _pipe: Pipe
 var _nonce := 0
@@ -89,7 +70,6 @@ func _ready() -> void:
 	_try_join()
 
 
-## This build has a Discord application ID (the settings show the Discord switches only then).
 func available() -> bool:
 	return client_id != ""
 
@@ -108,10 +88,7 @@ func _exit_tree() -> void:
 		_thread.wait_to_finish()
 
 
-# ---------------------------------------------------------------- what to show (discord.ts)
-
-
-## The web's current(): what Discord should show right now. Field names as discord.rs's Presence.
+## What Discord should show right now.
 func current() -> Dictionary:
 	var base := {"large_image": LOGO, "large_text": "Read The Room", "button": ["Get the game", DOWNLOAD]}
 	var view: Dictionary = Room.view
@@ -156,7 +133,6 @@ func current() -> Dictionary:
 	return _with(base, badge, joinable, {"details": "%s · Round %d" % [where, int(view.get("round", 0))], "state": state, "party": party, "start": _game_start})
 
 
-## discord.rs's activity(): the presence in Discord's SET_ACTIVITY shape.
 static func activity(p: Dictionary) -> Dictionary:
 	var a := {"details": p.details, "instance": false}
 	if p.get("state") != null:
@@ -185,12 +161,11 @@ static func activity(p: Dictionary) -> Dictionary:
 	return a
 
 
-## Throttled like the web: a second after the last change.
+## Throttled to a second after the last change.
 func _schedule() -> void:
 	_timer.start(1.0)
 
 
-## Sends the presence to the IPC thread, only when it changed.
 func _push() -> void:
 	var p: Variant = current() if Prefs.get_value("discordPresence") else null
 	var key := JSON.stringify(p)
@@ -214,7 +189,7 @@ func _with(a: Dictionary, b: Dictionary, c := {}, d := {}) -> Dictionary:
 	return out
 
 
-## Player ids, highest score first (a stable sort, like the web's).
+## Player ids, highest score first (stable sort).
 func _ranked(players: Array) -> Array:
 	var order := range(players.size())
 	order.sort_custom(func(i, j):
@@ -246,11 +221,7 @@ static func _digits(s: String) -> bool:
 	return true
 
 
-# ---------------------------------------------------------------- joining
-
-
-## A friend clicked "Join": Discord hands us the secret we published (the room code). Joins once
-## signed in; until then the code waits (when Discord starts the game, it arrives before sign-in).
+## A friend clicked Join: joins once signed in; until then the code waits.
 func _on_join(secret: String) -> void:
 	var code := ""
 	for c in secret.to_upper():
@@ -281,8 +252,7 @@ func _try_join() -> void:
 		UI.toast_main(self, err, true)
 
 
-## Discord starts the game with `discord-<id>://` (Linux and Windows: an argument; macOS: Godot
-## turns the URL into --uri="..."). The join itself then comes over IPC, as for a running game.
+## Discord starts the game with `discord-<id>://` (an argument; on macOS Godot turns the URL into --uri="...").
 func _read_launch_args() -> void:
 	var scheme := "discord-%s://" % client_id
 	for arg in OS.get_cmdline_args() + OS.get_cmdline_user_args():
@@ -300,17 +270,11 @@ func _read_launch_args() -> void:
 					_on_join.call_deferred(kv[1].uri_decode())
 
 
-# ---------------------------------------------------------------- the IPC thread (discord.rs)
-# Frames: little-endian u32 opcode, u32 length, then JSON. 0 = handshake, 1 = frame, 2 = close,
-# 3 = ping, 4 = pong.
-#
-# Windows named pipes (opened through FileAccess, i.e. C stdio) can't be polled for waiting
-# bytes, so there reads happen only right after our own commands (Discord answers each one), and a
-# SUBSCRIBE every couple of seconds while connected picks up a join sent to this game. Elsewhere
-# the socket is read without blocking as data comes.
+# Frames: little-endian u32 opcode, u32 length, then JSON. 0 handshake, 1 frame, 2 close, 3 ping, 4 pong.
+# Windows named pipes can't be polled for waiting bytes: reads happen only after our own commands,
+# plus a SUBSCRIBE every couple of seconds to pick up a join. Elsewhere the socket is read without blocking.
 
 
-## Keeps Discord showing what we were last asked to show.
 func _run() -> void:
 	if _register:
 		_register_launcher()
@@ -365,7 +329,6 @@ func _run() -> void:
 var _w_wanted: Variant = null
 
 
-## Connect, say hello, and subscribe to join requests.
 func _connect() -> Pipe:
 	var pipe := Pipe.open(_sync)
 	if not pipe:
@@ -423,7 +386,6 @@ func _call(msg: Dictionary) -> bool:
 	return false
 
 
-## Reads whatever Discord sent (without waiting). False when the connection is gone.
 func _read_events() -> bool:
 	if not _pipe.fill():
 		return false
@@ -454,11 +416,9 @@ func _handle(v: Variant) -> void:
 		print("discord: %s failed: %s" % [v.get("cmd"), data.get("message", "") if data is Dictionary else data])
 
 
-## One connection to Discord: a Unix socket, or a Windows named pipe opened through FileAccess.
 class Pipe:
 	const SUBS := ["", "app/com.discordapp.Discord", "snap.discord-canary", "snap.discord", ".flatpak/com.discordapp.Discord/xdg-run"]
-	## Socket files we couldn't connect to (left behind by a Discord that crashed), by their
-	## modified time: tried again only once Discord makes them afresh.
+## Socket files we couldn't connect to (left by a crashed Discord), by modified time.
 	static var _stale := {}
 
 	var sync := false
@@ -613,14 +573,10 @@ class Pipe:
 			_file = null
 
 
-# ---------------------------------------------------------------- launching from Discord
-# When a friend presses "Join" and their game isn't running, Discord opens `discord-<client id>://`.
-# Register this game as the handler, the way Discord's RPC library does. macOS gets the scheme from
-# the app bundle's Info.plist instead (set at export).
+# Registering as the handler for `discord-<client id>://`; macOS gets it from the bundle's Info.plist.
 
 
-## The command that starts this game. Inside an AppImage the running binary sits in a temporary
-## mount, so use the AppImage file itself.
+## The command that starts this game (the AppImage file itself inside an AppImage).
 func _launch_path() -> String:
 	if OS.get_name() == "Linux" and OS.get_environment("APPIMAGE") != "":
 		return OS.get_environment("APPIMAGE")

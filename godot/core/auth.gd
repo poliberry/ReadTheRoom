@@ -1,8 +1,7 @@
 extends Node
-## Signing in: the same accounts as the web version. A long-lived session id is kept on this
-## computer; short-lived tokens for each request are fetched from it as needed.
+## Signing in. A long-lived session id is kept on this computer; short-lived tokens per request are fetched from it.
 
-signal changed  ## status or the profile changed
+signal changed
 
 enum Status { LOADING, SIGNED_OUT, SIGNED_IN }
 

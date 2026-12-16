@@ -1,9 +1,8 @@
 # Audio export
 
-The web client makes every sound in code with Web Audio (`src/ui/sound.ts`, `src/ui/music.ts`).
-`export.cjs` records those same sounds into `godot/audio/` for the Godot client: it serves the web
-code with Vite, renders it in headless Chromium through an `OfflineAudioContext` (`harness.js`)
-and encodes Ogg Vorbis with ffmpeg. Re-run it whenever the web's sounds or music change:
+`export.cjs` records the web client's Web Audio sounds (`src/ui/sound.ts`, `src/ui/music.ts`) into
+`godot/audio/`: it serves them with Vite, renders them in headless Chromium through an
+`OfflineAudioContext` (`harness.js`) and encodes Ogg Vorbis with ffmpeg. Re-run it when those change:
 
 ```bash
 node godot/tools/audio_export/export.cjs --web /path/to/checkout-with-node_modules   # [--only sfx|music]
@@ -21,7 +20,7 @@ with libvorbis. It takes under a minute and prints each file's length, level and
   downbeat and blended across the loop point, so it loops seamlessly; `.import` files have `loop=true`.
 - **Levels** are the web's own at full volume (music includes its 0.55 master gain, reverb and
   compressor). `Sfx` applies volume, music volume and effects volume on its buses, as the web does.
-- Rendering is seeded (`Math.random`), but Chromium's rendering isn't bit-exact from run to run,
-  so a re-run rewrites the files with inaudible differences: commit them only when the sounds changed.
+- Chromium's rendering isn't bit-exact between runs, so a re-run rewrites the files with inaudible
+  differences: commit them only when the sounds changed.
 
-`godot/tools/audio_test.gd` checks the result in the client (see the comment at its top).
+`godot/tools/audio_test.gd` checks the result in the client.

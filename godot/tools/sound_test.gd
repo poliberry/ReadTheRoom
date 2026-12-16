@@ -1,10 +1,5 @@
 extends Node
-## Drives the sound packs page, the soundboard and room music, saving a screenshot of each state:
-## the page (browse, mine, new pack, a pack with uploads, a preview playing, delete confirm), then
-## a private room with bots: the lobby's Room music row and pack picker, a music pack playing over
-## the faded built-in music, and in the game the soundboard (search, results, packs, a pack,
-## playing a clip to the table for Card Points). It also checks the server turns away YouTube
-## links (music packs and room music are uploaded tracks only) and lists none it has from before.
+## Drives the sound packs page, the soundboard and room music, saving a screenshot of each state; also checks the server turns away YouTube links.
 ## With no sound card it checks the players and the buses' peak meters (the mixer still runs).
 ## Cleans up the packs it made. Run:
 ##   RTR_SHOTS_DIR=/tmp/snd tools/run_local.sh res://tools/sound_test.gd "" 600
@@ -44,9 +39,6 @@ func _check(ok: bool, what: String) -> void:
 	else:
 		fails += 1
 		print("SOUNDTEST FAIL ", what)
-
-
-# ---------------------------------------------------------------- the page
 
 
 func _page() -> void:
@@ -156,9 +148,6 @@ func _page() -> void:
 	await shot("01b-browse-after")
 	Nav.back()
 	await _wait(0.5)
-
-
-# ---------------------------------------------------------------- the room
 
 
 func _room() -> void:
@@ -296,9 +285,6 @@ func _cleanup() -> void:
 	for id in made:
 		var r := await SoundPacks.delete(id)
 		_check(r.ok, "deleted pack " + id)
-
-
-# ---------------------------------------------------------------- helpers
 
 
 func _screen() -> Control:

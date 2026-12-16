@@ -1,7 +1,6 @@
 extends Node
-## Draws boot_splash.png: the loading screen's wordmark, on transparent, at the window's design
-## size (2x for sharpness). The boot splash scales it to fit the window as the UI is scaled
-## (stretch "keep"), so the wordmark doesn't move when the loading screen takes over.
+## Draws boot_splash.png: the loading screen's wordmark on transparent, at the window's design size (2x). The boot splash scales it to fit,
+## so the wordmark doesn't move when the loading screen takes over.
 ## RTR_AUTOTEST=res://tools/make_splash.gd xvfb-run -a godot --path .
 
 

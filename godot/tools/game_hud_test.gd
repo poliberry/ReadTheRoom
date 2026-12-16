@@ -1,7 +1,5 @@
 extends Node
-## Drives a whole bots game to check the in-game HUD, saving screenshots of every phase: playing,
-## the pause menu, choosing and judging (as a player and as the judge), the reveal, Card Point
-## effects, game over and the leave confirmation.
+## Drives a whole bots game to check the in-game HUD, saving screenshots of every phase.
 ## Run: RTR_SHOTS_DIR=/tmp/hud tools/run_local.sh res://tools/game_hud_test.gd "" 600
 
 var shots := OS.get_environment("RTR_SHOTS")

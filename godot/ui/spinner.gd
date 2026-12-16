@@ -1,6 +1,6 @@
 class_name Spinner
 extends Control
-## The loading spinner: two little cards shuffling past each other (.spinner).
+## The loading spinner: two little cards shuffling past each other.
 
 var _t := 0.0
 

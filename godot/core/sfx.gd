@@ -1,25 +1,20 @@
 extends Node
-## Sound effects and music. The web version synthesizes its sounds in code (src/ui/sound.ts,
-## src/ui/music.ts); here they are recordings of those same sounds, made by rendering the web's own
-## code (tools/audio_export, see its README). They live in res://audio/:
+## Sound effects and music, played from recordings in res://audio/:
 ##   sfx/<name>.ogg                one per sound in SFX, plus slide_0..slide_10 and effect_<id>
 ##   music/<style>/<track>.ogg     seamless loops: style chill|pop|edm, track intermission|round
-##   music/<style>/round_tense.ogg the round loop as the web plays it while the judge decides
+##   music/<style>/round_tense.ogg the round loop while the judge decides
 ##   music/pause.ogg               the pause loop, which is the same in every style
-## A missing file is simply silent, so screens can call any sound before it exists.
-##
-## The recordings carry the web's own levels at full volume, so the buses only apply the settings,
-## as the web's gain nodes do: Master = volume (0 when muted), SFX = sfxVolume, Music = musicVolume.
-##
-## Every button also gets the web's interface sounds (hover + click) automatically. Opt a button
-## out with btn.set_meta("sfx", "none"), or pick its click sound with set_meta("sfx", "confirm"|"back"|"tab").
+## A missing file is silent, so screens can call any sound before it exists.
+## The buses only apply settings: Master = volume (0 when muted), SFX = sfxVolume, Music = musicVolume.
+## Every button also gets hover and click sounds; opt out with btn.set_meta("sfx", "none"), or pick the click sound with
+## set_meta("sfx", "confirm"|"back"|"tab").
 
-## Interface sounds (sound.ts's ui(...)), gated by the "uiSounds" setting.
+## Interface sounds, gated by the "uiSounds" setting.
 const UI_SOUNDS := ["hover", "click", "confirm", "back", "toggle_on", "toggle_off", "tab", "slide", "type", "open", "close", "notify", "denied"]
 ## Table sounds, which always play.
 const GAME_SOUNDS := ["select", "card", "deal", "play", "yourTurn", "win", "point", "lose", "tick"]
 const SFX := UI_SOUNDS + GAME_SOUNDS
-## The table effects that make a sound (EFFECT_SOUNDS in sound.ts); the visual ones are silent.
+## The table effects that make a sound; the visual ones are silent.
 const EFFECTS := ["airhorn", "drumroll", "rimshot", "trombone", "applause", "crickets"]
 const TRACKS := ["pause", "intermission", "round"]
 const STYLES := ["chill", "pop", "edm"]
@@ -85,9 +80,6 @@ func _stream(path: String) -> AudioStream:
 	return _streams[path]
 
 
-# ---------------------------------------------------------------- sound effects
-
-
 ## Plays a sound effect by name (see SFX). pitch shifts it (and shortens it), volume_db trims it.
 func play(name: String, pitch := 1.0, volume_db := 0.0) -> void:
 	if (name in UI_SOUNDS or name.begins_with("slide_")) and not Prefs.get_value("uiSounds"):
@@ -106,43 +98,26 @@ func play(name: String, pitch := 1.0, volume_db := 0.0) -> void:
 	p.play()
 
 
-## The web's sfx.slide(v): a blip from 420 Hz (v = 0) to 1180 Hz (v = 1), for sliders. Plays the
-## nearest of the eleven recordings, pitched the rest of the way.
+## A slider blip from 420 Hz (v = 0) to 1180 Hz (v = 1): plays the nearest of the eleven recordings, pitched the rest of the way.
 func slide(v: float) -> void:
 	v = clampf(v, 0.0, 1.0)
 	var i := roundi(v * 10.0)
 	play("slide_%d" % i, (420.0 + v * 760.0) / (420.0 + i * 76.0))
 
 
-## The web's sfx.toggle(on): the sound of a switch turning on or off.
+## The sound of a switch turning on or off.
 func toggle(on: bool) -> void:
 	play("toggle_on" if on else "toggle_off")
 
 
-## The web's sfx.type(): a key tick at a random pitch (its noise band is 2600..4200 Hz; the
-## recording is at 3400 Hz).
+## A key tick at a random pitch (the recording is at 3400 Hz).
 func type_key() -> void:
 	play("type", randf_range(2600.0 / 3400.0, 4200.0 / 3400.0))
 
 
-## The web's sfx.effect(id): a table effect's sound, or nothing for the visual ones.
+## A table effect's sound, or nothing for the visual ones.
 func effect(id: String) -> void:
 	play("effect_" + id)
-
-
-## Plays a sound from a file the player picked or downloaded (soundboard clips). Returns the player.
-func play_stream(stream: AudioStream, volume_db := 0.0) -> AudioStreamPlayer:
-	var p := AudioStreamPlayer.new()
-	p.bus = "SFX"
-	p.stream = stream
-	p.volume_db = volume_db
-	add_child(p)
-	p.finished.connect(p.queue_free)
-	p.play()
-	return p
-
-
-# ---------------------------------------------------------------- music
 
 
 func _music_stream(style: String, track: String, mood := "full") -> AudioStream:
@@ -153,8 +128,7 @@ func _music_stream(style: String, track: String, mood := "full") -> AudioStream:
 	return s
 
 
-## music.ts pickStyle(): the setting, or with Shuffle a new style for each game (picked when the
-## game's first round starts after the lobby; the pause menu keeps the game's style).
+## The setting, or with Shuffle a new style for each game (picked when the first round starts after the lobby).
 func _pick_style(track: String) -> String:
 	var want: String = Prefs.get_value("musicStyle")
 	if want != "shuffle":
@@ -164,9 +138,8 @@ func _pick_style(track: String) -> String:
 	return _shuffled
 
 
-## Background music: "pause", "intermission", "round", or "" for silence. Crossfades like the web:
-## the new loop swells in (time constant 0.35 s) while the old one dies away (0.3 s).
-## Safe to call every frame: it does nothing while the track and the style setting stay the same.
+## Background music: "pause", "intermission", "round", or "" for silence. Crossfades (0.35 s in, 0.3 s out).
+## Safe to call every frame.
 func set_music(track: String) -> void:
 	var setting: String = Prefs.get_value("musicStyle")
 	if track == _track and (track == "" or setting == _setting):
@@ -203,7 +176,7 @@ func set_music(track: String) -> void:
 	_fade(to, 1.0, 0.35)
 
 
-## Eases a music player's level towards `to` (linear) the way Web Audio's setTargetAtTime does.
+## Eases a music player's level towards `to` (linear).
 func _fade(p: AudioStreamPlayer, to: float, time_constant: float, stop_after := false) -> void:
 	if p.has_meta("tween"):
 		(p.get_meta("tween") as Tween).kill()
@@ -217,9 +190,8 @@ func _fade(p: AudioStreamPlayer, to: float, time_constant: float, stop_after := 
 	p.set_meta("tween", tw)
 
 
-## "full" normally, "tense" while the judge decides. As in music.ts, only the round loop changes:
-## it thins out (no kick or snare, a ticking rim, longer bass). The web switches at its next
-## sixteenth; here the two recordings, playing in step, cross over in a quarter of a second.
+## "full" normally, "tense" while the judge decides: the round loop thins out (no kick or snare, a ticking rim, longer bass).
+## The two recordings play in step and cross over in a quarter of a second.
 func set_mood(mood: String) -> void:
 	if mood == _mood:
 		return
@@ -238,9 +210,6 @@ func set_mood(mood: String) -> void:
 		sync.set_sync_stream_volume(1, linear_to_db(maxf(k, 0.0001))),
 		start, 1.0 if tense else 0.0, 0.25)
 	sync.set_meta("tween", tw)
-
-
-# ---------------------------------------------------------------- interface sounds on every button
 
 
 func _on_node_added(n: Node) -> void:

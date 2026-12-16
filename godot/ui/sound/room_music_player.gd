@@ -1,19 +1,15 @@
 class_name RoomMusicPlayer
 extends Node
-## The room's music (the web's <RoomMusicPlayer> and <PackPlayer>, src/ui/RoomMusic.tsx): in a
-## private online room the host can pick a music pack (uploaded tracks). It plays every track in a
-## shuffled order, round and round, on its own bus, while the game's built-in music (Sfx, on the
-## "Music" bus) fades out under it and back when it stops. Room music this app can't play (a
-## playlist a host picked on the web) counts as none: no bar, and the built-in music carries on.
-##
-## It must outlive the lobby and game screens, so it is an autoload ("RoomMusic"); anything that
-## needs it before then can call RoomMusicPlayer.ensure(). Its little bar (the web's .yt-player)
-## sits above the screens and under dialogs; drag it, double-click to put it back.
+## The room's music: in a private online room the host can pick a music pack (uploaded tracks). It plays every track in a shuffled order,
+## round and round, on its own bus, while the built-in music (Sfx, on the "Music" bus) fades out under it and back when it stops.
+## Room music this app can't play (a playlist picked on the web) counts as none: no bar, and the built-in music carries on.
+## It must outlive the lobby and game screens, so it is an autoload ("RoomMusic"); call RoomMusicPlayer.ensure() if you need it earlier.
+## Its little bar sits above the screens and under dialogs; drag it, double-click to put it back.
 
 const SoundUI := preload("res://ui/sound/sound_ui.gd")
 const Kit := preload("res://screens/overlays/kit.gd")
 const W := 240.0
-const H := 234.0  ## the web's player height (bar + video): its resting place is worked out from it
+const H := 234.0  ## the player height (bar + video): its resting place is worked out from it
 const POS_FILE := "user://room_music.cfg"
 const CANT_PLAY := "These tracks won't play here. The pack's maker can convert them to MP3 on its page."
 
@@ -91,9 +87,6 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	_stop()
 	_set_duck(false, true)
-
-
-# ---------------------------------------------------------------- what plays
 
 
 func _sync() -> void:
@@ -188,9 +181,8 @@ func _set_problem(p: String) -> void:
 	state_changed.emit()
 
 
-## Fades the built-in music (the "Music" bus) out while a pack plays, and back in after, the way
-## the web's setMusic(null) lets its loop die away. An amplify effect on that bus, so Sfx's own
-## fades and volume settings are left alone.
+## Fades the built-in music (the "Music" bus) out while a pack plays, and back in after: an amplify effect on that bus,
+## so Sfx's own fades and volume settings are left alone.
 func _set_duck(on: bool, now := false) -> void:
 	var bus := AudioServer.get_bus_index("Music")
 	if bus == -1:
@@ -215,9 +207,6 @@ func _set_duck(on: bool, now := false) -> void:
 ## How far the built-in music is faded (0 = full, 1 = silent). For tests.
 func duck_level() -> float:
 	return 0.0 if _duck == null else 1.0 - db_to_linear(_duck.volume_db)
-
-
-# ---------------------------------------------------------------- the bar (.yt-player)
 
 
 func _show_bar(on: bool) -> void:
@@ -263,7 +252,7 @@ func _build_bar() -> void:
 	_attach()
 
 
-## Puts the layer in the main window just under the dialogs (the web's z-index 45, under modals).
+## Puts the layer in the main window just under the dialogs.
 func _attach() -> void:
 	if _ui == null:
 		return

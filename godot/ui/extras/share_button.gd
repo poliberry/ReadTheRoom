@@ -1,9 +1,8 @@
 class_name ShareButton
 extends Button
-## The web's <ShareButton> (src/ui/TableExtras.tsx): shares a winning round as an image.
-## The web copies or shares the picture; Godot can't put an image on the clipboard, so this saves
-## it to Downloads with the hall of fame's ShareCard and says where in a toast.
-##   ShareButton.new({"prompt", "answers", "winnerName", "judgeName"})   # label "" = icon only
+## Shares a winning round as an image. Godot can't put an image on the clipboard, so this saves it to Downloads
+## with the hall of fame's ShareCard and says where in a toast.
+## ShareButton.new({"prompt", "answers", "winnerName", "judgeName"}); label "" is icon only.
 
 const ShareCard := preload("res://screens/overlays/share_card.gd")
 
@@ -13,7 +12,7 @@ var round_info := {}
 func _init(r: Dictionary, label := "Share") -> void:
 	round_info = r
 	tooltip_text = "Share this card as an image"
-	# .btn.sm with a 15px share icon before the label
+	# a small button with a 15px share icon before the label
 	var b := UI.button(label, "card", "sm", "share")
 	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 		if b.has_theme_stylebox_override(st):
@@ -28,7 +27,7 @@ func _init(r: Dictionary, label := "Share") -> void:
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.free()
 	if label == "":
-		# icon only: a square .btn.sm
+		# icon only: a small square button
 		for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 			var sb: StyleBox = get_theme_stylebox(st).duplicate()
 			sb.content_margin_left = 9

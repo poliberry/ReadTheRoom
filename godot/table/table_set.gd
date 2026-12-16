@@ -1,15 +1,11 @@
 class_name TableSet
 extends Node3D
-## The table as furniture, and the room it stands in: a padded leather rail on a wooden racetrack
-## with a brass inlay (table_rail.glb), a plank floor, and a few things left on the baize (a
-## whisky tumbler, stacks of chips, the game's box). The models are made in Blender by
-## tools/blender/make_table_props.py and the textures by tools/blender/make_textures.py; the
-## materials are built here so they follow the table theme (Look.table_theme()) and the
-## quality setting: "low" drops the surface detail (grain, lacquer, floorboards) and the dust.
-##
-## Nothing here reaches inside the old rail's outline (a tube of radius 0.2 round r = 6.35), which
-## is what Card3D keeps the cards clear of, and the props stand out on the flanks, clear of the
-## decks, the pile and the seats.
+## The table as furniture and the room it stands in: a padded leather rail on a wooden racetrack with a brass inlay (table_rail.glb),
+## a plank floor, and a few props on the baize (whisky tumbler, chip stacks, the game's box). Models come from
+## tools/blender/make_table_props.py, textures from make_textures.py; materials are built here to follow the table theme and
+## the quality setting ("low" drops grain, lacquer, floorboards and dust).
+## Nothing reaches inside the old rail's outline (a tube of radius 0.2 round r = 6.35), which is what Card3D keeps the cards clear of;
+## the props stand out on the flanks, clear of the decks, the pile and the seats.
 
 const MODELS := "res://table/models/"
 
@@ -137,7 +133,7 @@ const CHIP_THICK := 0.052
 const TUMBLER_AT := Vector3(-4.7, 0.012, 1.0)
 const BOX_AT := Vector3(-4.75, 0.012, -1.55)
 
-var low := false  ## the quality setting is "low": no surface detail or dust
+var low := false
 var _leather: ShaderMaterial
 var _wood: ShaderMaterial
 var _floor: ShaderMaterial
@@ -164,8 +160,7 @@ func _on_pref(key: String) -> void:
 		_dust.visible = _dust.emitting
 
 
-## Reflections of the room for the polished things (brass, glass, lacquer): a small sky that is
-## never drawn as the background. Rendered once.
+## Reflections of the room for polished things (brass, glass, lacquer): a small sky never drawn as the background. Rendered once.
 static func add_reflections(e: Environment) -> void:
 	var sky := Sky.new()
 	var sm := ShaderMaterial.new()
@@ -179,8 +174,7 @@ static func add_reflections(e: Environment) -> void:
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
 
-## Colours everything in the table theme: the rail's leather takes the theme's rim colour, the
-## woodwork its body colour, the floor its floor colour.
+## Colours everything in the table theme: rail leather from the rim colour, woodwork from the body colour, floor from the floor colour.
 func apply_look() -> void:
 	var t := Look.table_theme()
 	var rim: Color = t.rim
@@ -203,7 +197,6 @@ func _shader_mat(code: String) -> ShaderMaterial:
 	return m
 
 
-## The meshes of a model, by node name.
 func _meshes(file: String) -> Dictionary:
 	var scene: PackedScene = load(MODELS + file)
 	var root := scene.instantiate()
@@ -317,7 +310,6 @@ func _build_chips() -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash(s[1])
 		for i in int(s[2]):
-			# each chip a hair off the one below, turned at random
 			var at: Vector3 = s[1] + Vector3(rng.randf_range(-0.012, 0.012), 0.012 + CHIP_THICK * (i + 0.5), rng.randf_range(-0.012, 0.012))
 			where[s[0]].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU), at))
 		add_child(_contact(0.33, 0.42 if int(s[2]) > 1 else 0.3).duplicate())
@@ -341,7 +333,6 @@ func _build_chips() -> void:
 		add_child(inst)
 
 
-## The game's box, left at the edge of the table.
 func _build_box() -> void:
 	var parts := _meshes("deck_box.glb")
 	var n := Node3D.new()
@@ -362,7 +353,6 @@ func _build_box() -> void:
 	var shade := _contact(0.75, 0.5)
 	shade.scale = Vector3(1.0, 1.0, 1.3)
 	n.add_child(shade)
-	# the wordmark on the lid, as on the card backs
 	var lines := [["READ", 118, 0.03], ["THE", 44, -0.155], ["ROOM", 118, -0.34]]
 	for l in lines:
 		var label := Label3D.new()

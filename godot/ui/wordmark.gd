@@ -8,7 +8,7 @@ func _init(size := 124, inline := false) -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", int(size * (0.1 if inline else 0.06)))
 	top.add_child(_word("READ", size))
-	# the web's .wordmark .the: an ink-edged red stamp, tipped 4° anticlockwise and lifted a little.
+	# an ink-edged red stamp, tipped 4° anticlockwise and lifted a little.
 	# Containers undo a child's rotation, so the stamp sits in a plain holder that takes its place.
 	var fs := int(size * 0.42)
 	var badge := PanelContainer.new()

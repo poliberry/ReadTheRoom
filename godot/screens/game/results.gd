@@ -1,6 +1,5 @@
 extends Control
-## The web's <Results> (src/screens/Game.tsx): the game-over sheet. Who won, the final standings,
-## the rematch vote (or the host's "Play again"), and the best rounds of the game.
+## The game-over sheet: who won, the final standings, the rematch vote (or the host's "Play again"), and the best rounds.
 
 signal leave
 signal write  ## the "Write a card" button
@@ -10,7 +9,6 @@ const PauseMenu := preload("res://screens/game/pause_menu.gd")
 var _panel: PanelContainer
 var _scroll: ScrollContainer
 var _actions: HBoxContainer
-var _cp_count: Label
 var _view: Dictionary
 var _me := ""
 var _actions_key := ""
@@ -151,7 +149,7 @@ static func arena_next_text(v: Dictionary) -> String:
 	return ("Next game in %ds" % left) if left > 0 else "Dealing the next game…"
 
 
-## Centred, as wide as the web's .modal.wide, and no taller than 88% of the window (the body scrolls).
+## Centred, a wide modal no taller than 88% of the window (the body scrolls).
 func _layout() -> void:
 	var vp := get_viewport_rect().size
 	var w := minf(760.0, vp.x * 0.94)
@@ -173,9 +171,6 @@ func _layout() -> void:
 func update_view(v: Dictionary) -> void:
 	_view = v
 	_fill_actions(v)
-
-
-# ---------------------------------------------------------------- pieces
 
 
 func _standing(p: Dictionary, i: int, target: float) -> Control:
@@ -264,7 +259,6 @@ func _fill_actions(v: Dictionary) -> void:
 	menu.set_meta("sfx", "back")
 	menu.pressed.connect(func(): leave.emit())
 	_actions.add_child(menu)
-	# the web's <CardPointsButton>
 	var cp := CardPointsButton.new()
 	cp.pressed.connect(func(): write.emit())
 	cp.custom_minimum_size.y = menu.get_combined_minimum_size().y  # level with Main menu beside it
@@ -274,7 +268,7 @@ func _fill_actions(v: Dictionary) -> void:
 	if voting:
 		var count := UI.label("%d/%d want a rematch" % [votes.size(), people.size()], 13, 750, UI.MUTED)
 		count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		# a flex item on the web: it wraps before the buttons get squeezed
+		# wraps before the buttons get squeezed
 		count.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		count.custom_minimum_size.x = 72
 		var names := votes.map(func(id):
@@ -344,7 +338,7 @@ func _highlight(h: Dictionary) -> Control:
 		meta += " · %d audience vote%s" % [int(h.crowd), "" if int(h.crowd) == 1 else "s"]
 	text.add_child(UI.label(meta, 12, 700, UI.MUTED))
 	row.add_child(text)
-	# the web's <ShareButton>: this round as an image
+	# this round as an image
 	var share_slot := HBoxContainer.new()
 	share_slot.name = "ShareSlot"
 	share_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER

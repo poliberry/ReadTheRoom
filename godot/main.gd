@@ -7,7 +7,7 @@ const LobbyScreen := preload("res://screens/lobby.gd")
 const GameScreen := preload("res://screens/game.gd")
 
 var _screen: Control
-var _bg: TextureRect  ## the web's vignette over the menu backdrop (darkens the edges)
+var _bg: TextureRect  ## a vignette over the menu backdrop (darkens the edges)
 var _screen_kind := ""
 var _layer: Control  ## screens go here, above the background
 var _modals: Control  ## modals go here, above every screen
@@ -49,7 +49,7 @@ func _ready() -> void:
 	_modals.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_modals)
 	Nav.set_modal_host(_modals)
-	# the web's <UpdateNotice>: above the screens, under dialogs' toasts
+	# the update notice: above the screens, under dialogs' toasts
 	add_child(UpdateNotice.new())
 	Nav.changed.connect(_route)
 	Nav.table_shown.connect(func(on: bool): _show_backdrop(not on))
@@ -65,7 +65,7 @@ func _ready() -> void:
 
 
 func _build_background() -> void:
-	# the web's .backdrop::after: radial-gradient(90% 80% at 50% 45%, transparent 40%, rgba(5,8,12,.65))
+	# radial vignette (90% x 80% at 50% 45%, transparent to 40%, rgba(5,8,12,.65) at the edge)
 	var g := Gradient.new()
 	g.set_color(0, Color(0.02, 0.03, 0.05, 0.0))
 	g.set_color(1, Color(0.02, 0.03, 0.05, 0.65))
@@ -90,7 +90,7 @@ func _build_background() -> void:
 var _rejoin_tried := false
 
 
-## Once signed in at launch: back into a game that's still running, as the web does.
+## Once signed in at launch: back into a game that's still running.
 func _maybe_rejoin() -> void:
 	if _rejoin_tried or not Auth.signed_in() or Room.in_room() or Nav.page == "watch":
 		return
@@ -101,7 +101,7 @@ func _maybe_rejoin() -> void:
 
 
 func _wanted() -> String:
-	# watching needs no account and takes over from everything else (the web's App.tsx)
+	# watching needs no account and takes over from everything else
 	if Nav.page == "watch":
 		return "page:watch"
 	if Auth.status == Auth.Status.LOADING:
@@ -144,7 +144,7 @@ func _route() -> void:
 	var in_game := want == "game"
 	_show_backdrop(not in_game)
 	if not in_game:
-		# the web's App.tsx: "intermission" in the lobby, quiet in the menus (the game picks its own)
+		# "intermission" in the lobby, quiet in the menus (the game picks its own)
 		Sfx.set_mood("full")
 		Sfx.set_music("intermission" if want == "lobby" else "")
 
@@ -168,9 +168,8 @@ func _page_args_changed() -> bool:
 	return _page_args != Nav.args
 
 
-## The web's loading screen (App.tsx): the wordmark and a spinner on the felt, while the saved
-## sign-in is checked. The boot splash (boot_splash.png) draws the same wordmark in the same place,
-## so the window shows it from the moment it opens.
+## The loading screen: the wordmark and a spinner on the felt while the saved sign-in is checked. The boot splash (boot_splash.png)
+## draws the same wordmark in the same place, so the window shows it from the moment it opens.
 func _make_loading() -> Control:
 	return LoadingScreen.new()
 

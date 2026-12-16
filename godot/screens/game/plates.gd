@@ -1,8 +1,6 @@
 extends Control
-## The web's <Plates> (src/screens/Game.tsx): a chip per player with their avatar, name, what
-## they're doing (judge / played / choosing…) and score. Each sits at the player's seat round the
-## table, by the fan of cards they hold; yours sits bottom left, by your hand. Scores that go up
-## pop a "+1", and emotes show in a bubble under the plate for a few seconds.
+## A chip per player with their avatar, name, what they're doing (judge / played / choosing…) and score. Each sits at the player's seat round the
+## table, by the fan of cards they hold; yours sits bottom left, by your hand. Scores that go up pop a "+1", and emotes show in a bubble under the plate.
 
 var table: Table3D
 var hand_line := 0.21  ## the top of your hand as a share of the window's height (set by the game screen)
@@ -124,9 +122,6 @@ func _place_overlays(wrap: Control) -> void:
 			c.position.x = r.position.x + r.size.x / 2 - c.size.x / 2
 
 
-# ---------------------------------------------------------------- one plate
-
-
 ## A plate: [margin (judge drops 4px)] > [panel: avatar, name/status, score] with an overlay layer
 ## for the judge tab, ×2 tag, +1 pop and emote bubble.
 func _make_plate() -> Control:
@@ -187,7 +182,6 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 	var me: bool = p.id == me_id
 	var away := not bool(p.get("connected", true))
 
-	# look
 	var bg := UI.CARD if judge else Color(14 / 255.0, 19 / 255.0, 26 / 255.0, 0.82)
 	var edge := UI.INK if judge else (UI.MUSTARD if won else Color(UI.PAPER, 0.45 if me else 0.12))
 	var sb := UI.box(bg, 14, 2, edge, 4 if judge else 0)
@@ -289,7 +283,7 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 			st.add_child(UI.label(status, 11, 700, status_color))
 		if kind == "thinking":
 			st.add_child(_thinking(status_color))
-	# the web's plate is 128-168px wide and sized to its name
+	# 128-168px wide, sized to its name
 	var font := UI.font(800)
 	var name_w := font.get_string_size(nm.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
 	var status_w := UI.font(700).get_string_size(status, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + (16 if kind != "" else 0)
@@ -369,9 +363,6 @@ func _thinking(color: Color) -> Control:
 	return box
 
 
-# ---------------------------------------------------------------- animations
-
-
 func _rise(c: Control) -> void:
 	if Prefs.get_value("reduceMotion"):
 		return
@@ -437,9 +428,6 @@ func _pulse(over: Control) -> void:
 			sb.set_border_width_all(maxi(1, int(k * 14)))
 			sb.border_color = Color(UI.MUSTARD, 0.7 * (1.0 - k)), 0.0, 1.0, 0.9).set_ease(Tween.EASE_OUT)
 		tw.tween_callback(ring.queue_free)
-
-
-# ---------------------------------------------------------------- emotes
 
 
 func _update_emotes(v: Dictionary) -> void:

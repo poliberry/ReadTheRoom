@@ -1,6 +1,5 @@
 extends Node
-## Opens each dialog (settings tabs, how to play, profile, hall of fame), exercises the photo
-## upload and share image, then plays onto the table in non-default looks, saving screenshots.
+## Opens each dialog (settings tabs, how to play, profile, hall of fame), exercises photo upload and share image, then plays onto the table in non-default looks.
 ## Run: RTR_SHOTS_DIR=<dir> tools/run_local.sh res://tools/overlays_test.gd
 ## Look settings are changed in memory only (not saved), so other runs keep their own.
 

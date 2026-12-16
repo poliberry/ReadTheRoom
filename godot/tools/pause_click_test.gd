@@ -1,7 +1,5 @@
 extends Node
-## The pause button opens the pause menu when clicked with the mouse (not only with Esc), in a
-## classic game and in Room Temperature, and the pause menu's End game (and its confirm) ends the
-## game for everyone with nobody winning.
+## The pause button opens the pause menu when clicked (not only Esc), in a classic game and Room Temperature, and End game with its confirm ends the game for everyone.
 ## Run: tools/run_local.sh res://tools/pause_click_test.gd /tmp/pause 300
 
 var shots := OS.get_environment("RTR_SHOTS")

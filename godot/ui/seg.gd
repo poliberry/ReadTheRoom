@@ -1,8 +1,6 @@
 class_name Seg
 extends PanelContainer
-## A segmented control (.seg on paper) or dark tabs (.tabs-dark on the felt).
-##   var s := Seg.new([["chill", "Chill"], ["pop", "Pop"]], "chill")
-##   s.changed.connect(func(v): ...)
+## A segmented control (on paper) or dark tabs (on the felt).
 
 signal changed(value: String)
 
@@ -45,7 +43,7 @@ func select(v: String, user := false) -> void:
 	value = v
 	_style()
 	if user:
-		Sfx.play("tab")  # the web plays the tab sound on segmented controls
+		Sfx.play("tab")  # tab sound
 		changed.emit(v)
 
 

@@ -1,17 +1,15 @@
 extends RefCounted
-## Small pieces the dialogs share (styles.css classes that the UI kit doesn't have yet):
-## dividers, link buttons, flat tiles, .display numbers, keyboard keys, dropdowns.
-##   const Kit := preload("res://screens/overlays/kit.gd")
+## Small pieces the dialogs share: dividers, link buttons, flat tiles, display numbers, keyboard keys, dropdowns.
 
 
-## A settings line with the web's 10px padding above and below.
+## A settings line with 10px padding above and below.
 static func row(title: String, hint: String, control: Control) -> Control:
 	var r := UI.setting_row(title, hint, control)
 	r.get_child(0).add_theme_constant_override("separation", 0)
 	return UI.margin(r, 0, 10, 0, 10)
 
 
-## hr.divider: a faint 2px ink line with 4px around it.
+## A faint 2px ink line with 4px around it.
 static func divider() -> Control:
 	var r := ColorRect.new()
 	r.color = Color(UI.INK, 0.1)
@@ -20,7 +18,7 @@ static func divider() -> Control:
 	return UI.margin(r, 0, 4, 0, 4)
 
 
-## button.link: red underlined text.
+## Red underlined link text.
 static func link(text: String, color := UI.ACCENT, size := 15) -> LinkButton:
 	var b := LinkButton.new()
 	b.text = text
@@ -36,7 +34,7 @@ static func link(text: String, color := UI.ACCENT, size := 15) -> LinkButton:
 	return b
 
 
-## .tile.flat: card stock with a faint ink border.
+## A flat tile: card stock with a faint ink border.
 static func tile_box(padding := 16.0, radius := 14) -> StyleBoxFlat:
 	return UI.pad(UI.box(UI.CARD, radius, 2, Color(UI.INK, 0.14)), padding, padding) as StyleBoxFlat
 
@@ -47,7 +45,7 @@ static func tile(padding := 16.0) -> PanelContainer:
 	return p
 
 
-## .display: Archivo condensed, heavy, uppercase (big numbers).
+## Archivo condensed, heavy, uppercase (big numbers).
 static func display(text: String, size: int, color := UI.INK) -> Label:
 	var l := UI.label(text.to_upper(), size, 860, color, 72)
 	return l
@@ -66,13 +64,13 @@ static func icon(name: String, size: int, color: Color) -> TextureRect:
 	return t
 
 
-## A .btn with its icon before the text (UI.button puts it after).
+## A button with its icon before the text (UI.button puts it after).
 static func icon_first(b: Button) -> Button:
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	return b
 
 
-## .kbd: a little outlined key.
+## A little outlined key.
 static func kbd(text: String, color := UI.MUTED) -> PanelContainer:
 	var p := PanelContainer.new()
 	var sb := UI.pad(UI.box(Color(0, 0, 0, 0), 5, 2, Color(color, 0.7)), 6, 2)  # clear of the 2px border
@@ -83,7 +81,7 @@ static func kbd(text: String, color := UI.MUTED) -> PanelContainer:
 	return p
 
 
-## The small square icon button (.icon-btn.sm) on paper.
+## The small square icon button on paper.
 static func small_icon_button(icon_name: String, tip: String) -> Button:
 	var b := UI.icon_button(icon_name, tip, true, 28)
 	for st in ["normal", "hover", "pressed"]:
@@ -95,7 +93,7 @@ static func small_icon_button(icon_name: String, tip: String) -> Button:
 	return b
 
 
-## A <select> on paper: an OptionButton with the web's input look and a down chevron.
+## A dropdown on paper: an OptionButton with the input look and a down chevron.
 static func select(items: Array, selected := 0) -> OptionButton:
 	var o := OptionButton.new()
 	o.focus_mode = Control.FOCUS_ALL
@@ -146,7 +144,7 @@ static func _arrow() -> Texture2D:
 	return _arrow_tex
 
 
-## A .field: small caps label over a control (the web's label.field > span).
+## A field: small caps label over a control.
 static func field(title: String, control: Control) -> VBoxContainer:
 	var f := UI.vbox(6)
 	var l := UI.label(title.to_upper(), 12, 800, UI.MUTED)

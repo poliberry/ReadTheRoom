@@ -1,7 +1,5 @@
 class_name TableLayout
-## Where every card goes for the current game state. A port of the web version's
-## src/three/layout.ts, so the two place cards the same way.
-##
+## Where every card goes for the current game state.
 ## Each spec is a Dictionary: key, kind, text, pick, pack, pose, spawn (optional),
 ## spawn_from (optional key), interactive, hover_lift, narrow, order, glow (Color), dim.
 ## A pose is {space: "world" | "camera", pos: Vector3, rot: Vector3 (XYZ euler), face_up, scale}.
@@ -25,7 +23,7 @@ static func _tan() -> float:
 
 
 static func hash01(s: String) -> float:
-	# FNV-1a, as in the web version, so piles scatter the same way
+	# FNV-1a hash, so piles scatter the same way every time
 	var h := 2166136261
 	for b in s.to_utf8_buffer():
 		h = ((h ^ b) * 16777619) & 0xffffffff
@@ -105,10 +103,9 @@ static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: 
 	var hh_at := func(d: float) -> float: return d * _tan()
 	var hw_at := func(d: float) -> float: return d * _tan() * aspect
 
-	# ---- the others' hands: a fan of card backs at each seat ----
 	var hand_size := int(view.get("settings", {}).get("handSize", 10))
 	var seat_ids := seats(view.get("players", []), me_id)
-	var held := {}  ## player id -> cards in their hand
+	var held := {}
 	if phase != "lobby" and phase != "gameOver":
 		for p in view.get("players", []):
 			if p.id == me_id:
@@ -125,7 +122,6 @@ static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: 
 					"pose": _held(seat, c, n), "spawn": world_flat(RESPONSE_DECK), "seat": true,
 				})
 
-	# ---- prompt choices (the judge picks this round's prompt) ----
 	var choices: Array = view.get("promptChoices", [])
 	if phase == "choosing" and choices.size():
 		var d := 7.0
@@ -147,7 +143,6 @@ static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: 
 				"glow": GOLD if picked else NONE,
 			})
 
-	# ---- prompt card ----
 	if prompt is Dictionary and phase != "gameOver":
 		var d := 7.0
 		var hh: float = hh_at.call(d)
@@ -164,7 +159,6 @@ static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: 
 			"spawn": world_flat(PROMPT_DECK), "spawn_from": "choice-%s" % prompt.id,
 		})
 
-	# ---- submissions ----
 	var subs: Array = view.get("submissions", [])
 	if phase == "submitting":
 		var pile_slot := func(j: int, s: int) -> Dictionary:
@@ -173,10 +167,8 @@ static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: 
 			var rad := 0.25 + (s % 3) * 0.28
 			return world_flat(Vector3(PILE_CENTER.x + cos(angle) * rad + j * 0.18, PILE_CENTER.y + (s * pick + j) * 0.014, PILE_CENTER.z + sin(angle) * rad * 0.7 + j * 0.05), (r - 0.5) * 1.4 + j * 0.15, false, 1.05)
 		var mine_piles := maxi(1, roundi(my_submitted.size() / float(pick))) if my_submitted.size() else 0
-		# Your own answers lie face down in the first slots, like everyone's until the reveal (the
-		# card you played stays named in the banner). They have their own keys: the others' face-down
-		# cards keep theirs as you play, so yours flies out of your hand instead of taking over a card
-		# someone else already put down.
+		# Your own answers lie face down in the first slots, like everyone's until the reveal. They have their own keys, so yours
+		# fly out of your hand instead of taking over a card someone else already put down.
 		for j in my_submitted.size():
 			var c: Dictionary = my_submitted[j]
 			var mine := pile_slot.call(j % pick, j / pick) as Dictionary
@@ -248,7 +240,6 @@ static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: 
 					"glow": GOLD if won else (RED if picked else NONE), "dim": lose,
 				})
 
-	# ---- hand ----
 	if phase != "gameOver" and phase != "lobby":
 		var d := 5.0
 		var hh: float = hh_at.call(d)

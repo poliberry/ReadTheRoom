@@ -1,7 +1,5 @@
 extends Control
-## The web's share image (src/lib/shareCard.ts): a winning round as a 1080px square, the prompt
-## with the winning answers filled in (in mustard) on a black card, with who played it.
-##   var msg: String = await ShareCard.share(host, {"prompt", "answers", "winnerName", "judgeName"})
+## A winning round as a 1080px square image: the prompt with the winning answers filled in (in mustard) on a black card, with who played it.
 ## Godot can't put an image on the clipboard, so it is saved to the Downloads folder instead.
 
 const SIZE := 1080

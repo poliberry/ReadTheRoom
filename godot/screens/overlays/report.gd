@@ -1,7 +1,5 @@
 extends "res://screens/overlays/overlay_modal.gd"
-## The web's ReportModal (src/ui/TableExtras.tsx): ask why, then send a report.
-##   Nav.show_modal(ReportModal.new("Hall of fame card", func(reason) -> String: ...))
-## The callable sends it and returns "" or an error message.
+## Ask why, then send a report. The callable sends it and returns "" or an error message.
 
 const Kit := preload("res://screens/overlays/kit.gd")
 const REASONS := ["Hateful or harassing", "Sexual content in a non-18+ game", "Personal information", "Spam", "Something else"]
@@ -61,7 +59,7 @@ func _init(what: String, send: Callable) -> void:
 	_style()
 
 
-## .tile.sel for the chosen reason, .tile.flat for the rest.
+## A selected tile for the chosen reason, flat for the rest.
 func _style() -> void:
 	for r in _options:
 		var b: Button = _options[r]

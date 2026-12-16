@@ -1,6 +1,5 @@
 class_name CardMesh
-## Rounded-corner card geometry, built once and shared by every card: a flat face (facing +Z,
-## centred, w x h) and the rim around a card of a given thickness.
+## Rounded-corner card geometry shared by every card: a flat face (facing +Z, centred, w x h) and the rim around it.
 
 const CORNER := 0.075
 const SEGMENTS := 16
@@ -19,7 +18,6 @@ static func outline(w: float, h: float, r := CORNER) -> PackedVector2Array:
 	return pts
 
 
-## A flat rounded rectangle facing +Z.
 static func face(w: float, h: float, r := CORNER) -> ArrayMesh:
 	var key := "%.4f/%.4f/%.4f" % [w, h, r]
 	if _faces.has(key):
@@ -42,7 +40,6 @@ static func face(w: float, h: float, r := CORNER) -> ArrayMesh:
 	return m
 
 
-## The rounded edge of a card, thickness t.
 static func rim(w: float, h: float, t: float, r := CORNER) -> ArrayMesh:
 	var key := "%.4f/%.4f/%.4f/%.4f" % [w, h, t, r]
 	if _rims.has(key):
@@ -66,7 +63,6 @@ static func rim(w: float, h: float, t: float, r := CORNER) -> ArrayMesh:
 	return m
 
 
-## A rounded-rectangle line of the given stroke width, centred on a w x h outline, facing +Z.
 static func frame(w: float, h: float, r: float, stroke: float) -> ArrayMesh:
 	var key := "frame %.4f/%.4f/%.4f/%.4f" % [w, h, r, stroke]
 	if _faces.has(key):
@@ -87,7 +83,6 @@ static func frame(w: float, h: float, r: float, stroke: float) -> ArrayMesh:
 	return m
 
 
-## A solid block with the card's rounded outline: the deck's stack of cards, t tall (along Z),
-## its top face at z = t / 2.
+## A solid block with the card's rounded outline for the deck's stack, t tall (along Z), top face at z = t / 2.
 static func block(w: float, h: float, t: float, r := CORNER) -> Array[ArrayMesh]:
 	return [rim(w, h, t, r), face(w, h, r)]

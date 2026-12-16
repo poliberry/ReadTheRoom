@@ -1,6 +1,6 @@
 class_name Switch
 extends Button
-## An on/off switch (the web's .switch): a pill that fills red with the knob sliding right.
+## An on/off switch: a pill that fills red with the knob sliding right.
 
 signal changed(on: bool)
 

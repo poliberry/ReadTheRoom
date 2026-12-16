@@ -1,5 +1,5 @@
 extends "res://screens/overlays/overlay_modal.gd"
-## The web's HowToPlay (src/screens/Overlays.tsx): the four steps of a round and the shortcuts.
+## The four steps of a round and the shortcuts.
 
 const Kit := preload("res://screens/overlays/kit.gd")
 const STEPS := [

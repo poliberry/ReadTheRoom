@@ -1,6 +1,5 @@
 extends PanelContainer
-## The web's SystemFontPicker: a searchable list of the fonts installed on this computer, each
-## name shown with a sample in its own font. Where the list isn't available, type a name instead.
+## A searchable list of the fonts installed on this computer, each name shown with a sample in its own font. Where the list isn't available, type a name instead.
 
 signal picked(name: String)
 signal closed
@@ -122,7 +121,7 @@ func _refresh() -> void:
 		_list.add_child(UI.margin(UI.label("Keep typing to narrow it down.", 12, 650, UI.MUTED), 8, 8, 8, 8))
 
 
-## .font-opt: the font's name, small, over a sample in that font.
+## The font's name, small, over a sample in that font.
 func _option(name: String) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_ALL

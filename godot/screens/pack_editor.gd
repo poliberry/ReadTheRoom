@@ -1,6 +1,5 @@
 extends Control
-## Making or changing a card pack (the web's <PackEditor>, <Column> and <ImportModal>): name,
-## description, visibility and 18+, then prompts and answers. Import reads pasted text or a file.
+## Making or changing a card pack: name, description, visibility and 18+, then prompts and answers. Import reads pasted text or a file.
 ## Opened with Nav.go("editor", {"packId": id}), or no id for a new pack.
 
 const PackUI := preload("res://ui/pack_ui.gd")
@@ -80,7 +79,7 @@ func _build() -> void:
 	_refresh()
 
 
-## Name, description, visibility and 18+ (.editor-head).
+## Name, description, visibility and 18+.
 func _head() -> Control:
 	var p := UI.paper(22)
 	var grid := UI.vbox(18)
@@ -122,7 +121,7 @@ func _head() -> Control:
 	return p
 
 
-## One side of the editor (the web's <Column>): swatch, title, count, hint, the add box and the list.
+## One side of the editor: swatch, title, count, hint, the add box and the list.
 func _column(key: String, title: String, hint: String, placeholder: String, max_len: int, accent: bool) -> Control:
 	var p := UI.paper(22)
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -210,7 +209,7 @@ func _refresh() -> void:
 	_refresh_status()
 
 
-## A card in the list (.card-row): text, Pick n for prompts, and a remove button.
+## A card in the list: text, Pick n for prompts, and a remove button.
 func _card_row(key: String, i: int) -> Control:
 	var prompt := key == "prompts"
 	var fg := UI.CARD if prompt else UI.INK
@@ -346,9 +345,6 @@ class DashedBox extends Control:
 			draw_arc(centers[i], rad, PI + i * PI / 2, PI + (i + 1) * PI / 2, 8, col, 2.0, true)
 
 
-# ---------------------------------------------------------------- save bar
-
-
 func _problems() -> Array:
 	var out := []
 	if _draft.name.strip_edges().length() < 3:
@@ -443,10 +439,7 @@ func _confirm_delete() -> void:
 	Nav.show_modal(m)
 
 
-# ---------------------------------------------------------------- import
-
-
-## The web's <ImportModal>: paste JSON or text (or pick a file), see what it found, import.
+## Import dialog: paste JSON or text (or pick a file), see what it found, import.
 func _import() -> void:
 	var m := Modal.new("Import cards", "JSON or plain text", true)
 	var about := RichTextLabel.new()
@@ -527,8 +520,7 @@ func _import() -> void:
 	text.grab_focus.call_deferred()
 
 
-## Asks for a .json or .txt file (the system's own file picker where there is one) and hands
-## its text to done.
+## Asks for a .json or .txt file and hands its text to done.
 func _open_file(done: Callable) -> void:
 	var fd := FileDialog.new()
 	fd.file_mode = FileDialog.FILE_MODE_OPEN_FILE

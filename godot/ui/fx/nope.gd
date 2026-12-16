@@ -1,8 +1,7 @@
 class_name NopeOverlay
 extends Control
-## The web's "67" easter egg (src/ui/Nope.tsx): try to write a card that just says "67" and a
-## giant shaking red NO. fills the screen. Call it where a card is about to be made:
-##   if NopeOverlay.nope(self, text): return
+## The "67" easter egg: try to write a card that just says "67" and a giant shaking red NO. fills the screen.
+## Call it where a card is about to be made: `if NopeOverlay.nope(self, text): return`
 
 const SHAKE := [Vector3(0, 0, 0), Vector3(-9, 5, -1.5), Vector3(8, -6, 1.2), Vector3(-6, -4, -0.8), Vector3(7, 6, 1.4)]
 
@@ -53,7 +52,7 @@ func _ready() -> void:
 	add_child(_label)
 	modulate.a = 0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.18)
-	# nope-in: drops in from 2.4x
+	# drops in from 2.4x
 	_label.pivot_offset = vp / 2
 	_label.scale = Vector2(2.4, 2.4)
 	create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(_label, "scale", Vector2.ONE, 0.35)
@@ -62,7 +61,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	# nope-shake: five jolts every 0.09 s
+	# five jolts every 0.09 s
 	var f := fmod(_t / 0.09, 1.0) * 5.0
 	var a: Vector3 = SHAKE[int(f) % 5]
 	var b: Vector3 = SHAKE[(int(f) + 1) % 5]

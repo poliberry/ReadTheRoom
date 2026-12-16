@@ -1,7 +1,5 @@
 extends Control
-## The web's <PauseMenu> (src/screens/Game.tsx): Esc or the pause button. Only this player
-## pauses; the game carries on. Resume, settings, how to play, the audience link, End game (the
-## host, for everyone) and quit.
+## Esc or the pause button. Only this player pauses; the game carries on. Resume, settings, how to play, the audience link, End game (host, for everyone) and quit.
 
 signal resume
 signal settings
@@ -10,7 +8,7 @@ signal audience
 signal end_game
 signal quit
 
-## A dim over the table that also blurs it a little, like the web's backdrop-filter: blur(3px).
+## A dim over the table that also blurs it a little (3px).
 const BLUR_SHADER := """
 shader_type canvas_item;
 uniform sampler2D screen : hint_screen_texture, filter_linear;
@@ -76,7 +74,7 @@ func _init(online := true, can_audience := true, watching := false, can_end := f
 	if can_end:
 		col.add_child(_item("flag", "End game", end_game))
 	col.add_child(_item("door", "Stop watching" if watching else "Quit to menu", quit, "dark"))
-	# .stagger: the pieces rise in one after another
+	# the pieces rise in one after another
 	if not Prefs.get_value("reduceMotion"):
 		var i := 0
 		for c in col.get_children():
@@ -119,7 +117,7 @@ func _item(icon: String, text: String, sig: Signal, kind := "card") -> Button:
 	b.add_theme_constant_override("h_separation", 12)
 	b.add_theme_constant_override("icon_max_width", 22)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# the web's .btn.lg is 15px padding inside its 2px border (the kit draws the border inside)
+	# 15px padding inside a 2px border (the kit draws the border inside)
 	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		var sb: StyleBox = b.get_theme_stylebox(st).duplicate()
 		sb.content_margin_top += 3

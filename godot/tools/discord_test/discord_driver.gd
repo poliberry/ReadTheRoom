@@ -172,9 +172,6 @@ func _play_to_game_over() -> void:
 	print("DISCORD_TEST phase=", Room.phase())
 
 
-# ---------------------------------------------------------------- helpers
-
-
 func _pair(v: Variant) -> String:
 	return "%d/%d" % [int(v[0]), int(v[1])] if v is Array and v.size() == 2 else str(v)
 

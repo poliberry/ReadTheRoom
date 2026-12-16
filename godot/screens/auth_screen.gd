@@ -1,8 +1,6 @@
 extends Control
-## Sign in or create an account (the same accounts as the web version). Mirrors AuthScreen.tsx:
-## the wordmark and tagline on the left, the paper form (Seg tabs, fields, submit) beside it.
-## The web's Guest tab plays a local offline engine; the desktop client plays bots on the server,
-## which needs an account, so it isn't offered here.
+## Sign in or create an account (the same accounts as the web version): the wordmark and tagline on the left, the paper form beside it.
+## There's no guest tab: the desktop client plays bots on the server, which needs an account.
 
 var _mode := "signIn"
 var _title: Label
@@ -17,7 +15,7 @@ var _submit: Button
 
 
 func _ready() -> void:
-	# .menu: a two-column grid, minmax(380px, 440px) then the form, 40px apart, padding 0 64 48
+	# a two-column grid, minmax(380px, 440px) then the form, 40px apart, padding 0 64 48
 	var outer := UI.margin(UI.hbox(40), 64, 0, 64, 48)
 	outer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(outer)
@@ -122,7 +120,7 @@ func _show_error(msg: String) -> void:
 	Sfx.play("nope")
 
 
-## The wordmark and tagline fade in one after the other (.stagger).
+## The wordmark and tagline fade in one after the other.
 func _stagger(box: Control) -> void:
 	if Prefs.get_value("reduceMotion"):
 		return

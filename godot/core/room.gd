@@ -1,10 +1,5 @@
 extends Node
-## The online room this player is in: the latest snapshot from the server, and the actions they
-## can take. Mirrors src/game/online.ts in the web version.
-##
-## Updates arrive on a live connection (Neon Realtime, see LiveQuery), with polling while it's
-## down. Bot moves and deadlines only advance when some client calls /tick, so this also ticks
-## when the server says a timer is due (and as a heartbeat).
+## The online room this player is in: the latest server snapshot and the actions they can take.
 
 signal updated  ## view, hand or submitted changed
 signal left(reason: String)  ## the room ended for us; reason is "" when we chose to leave
@@ -16,34 +11,30 @@ const HEARTBEAT_MS := 15000
 var room_id := ""
 var code := ""
 var is_public := false
-## The server's PublicView (see shared/types.ts).
+## The server's PublicView.
 var view: Dictionary = {}
 var hand: Array = []
 var submitted: Array = []
-## Room Temperature: your own picks this round ({predicted, reacted}, and the spotlight's prompt
-## `choices` during the Pitch). They come with snapshots, not the live feed: between snapshots the
-## ones you made this round stay. Empty outside Room Temperature.
+## Room Temperature: your own picks this round ({predicted, reacted}, plus the spotlight's `choices`).
+## They come with snapshots, not the live feed, so they are carried across live updates.
 var temp: Dictionary = {}
-var connection := "polling"  # "live" (push connection up) | "polling" | "reconnecting" (server unreachable)
-## The pause menu is open (the web's useUI paused). Only this player pauses: the game goes on.
+var connection := "polling"  # "live" | "polling" | "reconnecting"
+## The pause menu is open. Only this player pauses.
 var paused := false
-## Watching a room we're not in (the bot arena): the watch screen hands us its view, with no hand
-## and nothing to press. in_room() stays false, so we neither poll nor tick it ourselves.
+## Watching a room we're not in (the bot arena): no hand, and in_room() stays false so we don't poll or tick.
 var watching := false
 
 var _last_request := 0
 var _last_tick := 0
 var _busy := false
-## While one of our own actions is in flight its result is already on screen (see _optimistic):
-## a snapshot no newer than the one we acted on would briefly undo it, so it's ignored, and newer
-## ones (someone else's move) get our move put back on top until the server confirms it.
-var _live: LiveQuery  ## the push connection for the room we're in
+## While one of our own actions is in flight, a snapshot no newer than the one we acted on is ignored,
+## and newer ones get our move put back on top until the server confirms it.
+var _live: LiveQuery
 var _pending_base := -1
 var _pending_predict := Callable()
-var _choices_for := -1  ## the round we last fetched the spotlight's prompts for
+var _choices_for := -1
 
 
-## The watch screen's newest view of the room it's showing at the game table.
 func watch_view(v: Dictionary, room_code: String, conn: String) -> void:
 	watching = true
 	code = room_code
@@ -100,16 +91,12 @@ func is_judge() -> bool:
 	return view.get("czarId") == Auth.my_id()
 
 
-## A Room Temperature room (its view carries the round's public state).
 func is_temperature() -> bool:
 	return view.get("temperature") is Dictionary
 
 
 func temp_view() -> Dictionary:
 	return view.get("temperature") if view.get("temperature") is Dictionary else {}
-
-
-# ---------------------------------------------------------------- entering and leaving
 
 
 func create(public: bool, settings := {}) -> String:
@@ -128,8 +115,7 @@ func rejoin(id: String) -> String:
 	return _enter(await Api.post("/rooms/join", {"roomId": id}))
 
 
-## Back after a crash or a lost connection (the web's App.tsx): straight into a game of ours
-## that's still being played. A lobby or a finished game is left to the Home "Rejoin" button.
+## Back after a crash or lost connection: straight into a game of ours that's still being played.
 func resume_running(id: String) -> bool:
 	var r := await Api.get_json("/rooms/" + id)
 	if not r.ok or in_room() or not (r.data is Dictionary):
@@ -177,9 +163,6 @@ func _reset() -> void:
 	paused = false
 
 
-# ---------------------------------------------------------------- actions
-
-
 func start() -> void:
 	await run("start")
 
@@ -208,7 +191,6 @@ func submit(card_ids: Array) -> void:
 		return true)
 
 
-## The judge picks this round's prompt from the choices.
 func choose_prompt(index: int) -> void:
 	await _optimistic("prompt", {"index": index}, func(st: Dictionary) -> bool:
 		var v: Dictionary = st.view
@@ -227,10 +209,6 @@ func judge(index: int) -> void:
 	await run("judge", {"index": index})
 
 
-# ---- Room Temperature (shared/temperature.ts): the line shows at once, your picks light up at once
-
-
-## The spotlight's line: one of the three prompts, and as many cards from the hand as it asks for.
 func pitch(prompt_index: int, card_ids: Array) -> void:
 	await _optimistic("pitch", {"promptIndex": prompt_index, "cardIds": card_ids}, func(st: Dictionary) -> bool:
 		var v: Dictionary = st.view
@@ -252,7 +230,6 @@ func pitch(prompt_index: int, card_ids: Array) -> void:
 		return true)
 
 
-## Your secret prediction of how the room takes the line (changeable until the React).
 func predict(reaction: String) -> void:
 	await _optimistic("predict", {"reaction": reaction}, func(st: Dictionary) -> bool:
 		var t = st.view.get("temperature")
@@ -265,7 +242,6 @@ func predict(reaction: String) -> void:
 		return true)
 
 
-## Your real reaction at the React (changeable until the timer runs out).
 func tap(reaction: String) -> void:
 	await _optimistic("tap", {"reaction": reaction}, func(st: Dictionary) -> bool:
 		var t = st.view.get("temperature")
@@ -278,7 +254,7 @@ func tap(reaction: String) -> void:
 		return true)
 
 
-## Lobby settings show at once (the web's optimistic updateSettings).
+## Lobby settings show at once.
 func set_settings(patch: Dictionary) -> void:
 	await _optimistic("settings", patch, func(st: Dictionary) -> bool:
 		var s: Dictionary = st.view.get("settings", {})
@@ -293,7 +269,6 @@ func set_settings(patch: Dictionary) -> void:
 		return changed)
 
 
-## Share one of your packs with the room (it's ticked at once).
 func share_pack(p: Dictionary) -> void:
 	await _optimistic("share", {"packId": p.id}, func(st: Dictionary) -> bool:
 		var ids: Array = st.view.get("settings", {}).get("packIds", [])
@@ -309,7 +284,6 @@ func share_pack(p: Dictionary) -> void:
 		return true)
 
 
-## Take a shared pack back out of the room.
 func unshare_pack(pack_id: String) -> void:
 	await _optimistic("unshare", {"packId": pack_id}, func(st: Dictionary) -> bool:
 		var s: Dictionary = st.view.get("settings", {})
@@ -325,9 +299,7 @@ func chat(text: String) -> void:
 	await run("say", {"text": text})
 
 
-## Votes for a rematch at game over, or takes the vote back. Once every person still here has
-## voted, the next game starts.
-## The host ends the game for everyone (the pause menu's End game): nobody wins.
+## Host ends the game for everyone: nobody wins.
 func end_game() -> bool:
 	return await run("end")
 
@@ -347,11 +319,7 @@ func rematch() -> void:
 		return true)
 
 
-func i_voted_rematch() -> bool:
-	return (view.get("rematch", []) as Array).has(Auth.my_id())
-
-
-## Puts a reaction (one of the web's REACTIONS) on a played card, or takes it off (same emoji again, or null).
+## Puts a reaction on a played card, or takes it off (same emoji again, or null).
 func react(index: int, emoji: Variant) -> void:
 	var me_id := Auth.my_id()
 	var want := [false, null]  # [decided, emoji]: fixed on the first run
@@ -403,12 +371,12 @@ func report(text: String, reason: String) -> void:
 	await run("report", {"text": text, "reason": reason})
 
 
-## A quick table emote (shared/types.ts EMOTES).
+## A quick table emote.
 func emote(e: String) -> void:
 	await run("emote", {"emote": e})
 
 
-## A table effect paid for with Card Points (shared/types.ts EFFECTS).
+## A table effect paid for with Card Points.
 func effect(e: String) -> void:
 	await run("effect", {"effect": e})
 
@@ -434,9 +402,8 @@ func clear_room_music() -> bool:
 
 
 ## Shows an action's result at once, then confirms it with the server. `predict` edits a copy of
-## {view, hand, submitted} and returns false when it can't apply (or the state already has it:
-## it runs again on every newer snapshot until ours is confirmed, so it must spot that). If the
-## server refuses, the state from before comes back.
+## {view, hand, submitted} and returns false when it can't apply or the state already has it
+## (it re-runs on every newer snapshot until ours is confirmed). If the server refuses, the old state returns.
 func _optimistic(action: String, body: Variant, predict: Callable) -> bool:
 	if watching:
 		return false
@@ -504,13 +471,9 @@ func run(action: String, body: Variant = {}) -> bool:
 	elif r.status == 403 or r.status == 404:
 		_kicked(r.error)
 	else:
-		# undo any optimistic change by reloading
 		_poll()
 		failed.emit(r.error)
 	return false
-
-
-# ---------------------------------------------------------------- staying in sync
 
 
 func _process(_delta: float) -> void:
@@ -597,9 +560,6 @@ func _online() -> void:
 	if connection == "reconnecting":
 		connection = "live" if _live and _live.is_live() else "polling"
 		updated.emit()
-
-
-# ---------------------------------------------------------------- the live connection
 
 
 func _start_live() -> void:

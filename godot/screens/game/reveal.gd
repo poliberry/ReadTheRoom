@@ -1,6 +1,5 @@
 extends PanelContainer
-## The web's <Reveal> (src/screens/Game.tsx): after the judge picks, a sheet of paper at the
-## bottom of the table with the winning sentence, the answers dropped into the prompt's blanks.
+## After the judge picks, a sheet of paper at the bottom of the table with the winning sentence, the answers dropped into the prompt's blanks.
 
 var _who: HBoxContainer
 var _line: RichTextLabel
@@ -44,7 +43,7 @@ static func _style() -> StyleBox:
 	return sb
 
 
-## The sheet's width (the web's min(720px, 64vw)); the text wraps to fit it.
+## The sheet's width; the text wraps to fit it.
 func set_width(w: float) -> void:
 	if absf(custom_minimum_size.x - w) < 0.5:
 		return

@@ -1,7 +1,6 @@
 class_name MenuBackdrop
 extends Node3D
-## A messy card table seen from above, behind every menu (the web's MenuBackdrop): 22 cards from
-## the base pack in a loose cluster on the right, under the room lamp, with a slow camera drift.
+## A messy card table seen from above, behind every menu: 22 cards from the base pack in a loose cluster on the right, under the room lamp, with a slow camera drift.
 ## Main keeps one and takes it out of the scene during games.
 
 
@@ -33,7 +32,7 @@ func _ready() -> void:
 	_drift(0.0)
 
 
-## The web's scatter, with the same seeded generator so the same cards land in the same places.
+## A seeded scatter, so the same cards land in the same places.
 func _scatter() -> void:
 	var pack: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/base.json"))
 	var prompts: Array = pack.prompts

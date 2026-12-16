@@ -1,25 +1,21 @@
 class_name Modal
 extends Control
-## A dialog on paper over a dimmed screen (the web's <Modal>): optional eyebrow + title, a close
-## button, Esc / click-outside to close. Fill `body`, then Nav.show_modal(modal).
-##
-##   var m := Modal.new("Settings", "", true)
-##   m.body.add_child(...)
-##   Nav.show_modal(m)
+## A dialog on paper over a dimmed screen: optional eyebrow + title, a close button, Esc / click-outside to close.
+## Fill `body`, then Nav.show_modal(modal).
 
 signal closed
 
-var body: VBoxContainer  ## put the dialog's contents here
+var body: VBoxContainer
 var closable := true
 var _panel: PanelContainer
 var _scroll: ScrollContainer
-var _inner: MarginContainer  ## a little room inside the scroll area, so nothing at its edges is cut off
+var _inner: MarginContainer
 var _wide := false
 
 
 const BACKDROP_SHADER := """
 shader_type canvas_item;
-// CSS backdrop-filter: blur() under a tint. A gaussian over what's already drawn beneath.
+// A gaussian blur of what's already drawn beneath, under a tint.
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform vec4 tint : source_color;
 uniform float sigma = 3.0;
@@ -43,8 +39,7 @@ void fragment() {
 static var _backdrop_shader: Shader
 
 
-## A see-through tint that blurs what's behind it (the web's backdrop-filter). Put it on a
-## ColorRect whose color is white: the rect's alpha (and modulate) fade the whole effect.
+## A see-through tint that blurs what's behind it. Put it on a ColorRect whose color is white: the rect's alpha (and modulate) fade the whole effect.
 static func backdrop_material(tint: Color, blur_px: float) -> ShaderMaterial:
 	if _backdrop_shader == null:
 		_backdrop_shader = Shader.new()
@@ -62,7 +57,7 @@ func _init(title := "", eyebrow := "", wide := false, can_close := true) -> void
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
-	# the web's .modal-backdrop: rgba(8, 11, 16, 0.62) over the page, blurred 3px
+	# rgba(8, 11, 16, 0.62) over the page, blurred 3px
 	dim.color = Color.WHITE
 	dim.material = backdrop_material(Color(8 / 255.0, 11 / 255.0, 16 / 255.0, 0.62), 3.0)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -115,7 +110,6 @@ func _ready() -> void:
 	Sfx.play("open")
 	_layout()
 	get_viewport().size_changed.connect(_layout)
-	# deal in: rise, untilt and fade up
 	_panel.pivot_offset = _panel.size / 2
 	if not Prefs.get_value("reduceMotion"):
 		_panel.modulate.a = 0

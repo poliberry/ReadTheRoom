@@ -1,11 +1,5 @@
 extends Control
-## A game in progress (the web's src/screens/Game.tsx): the 3D table, with the HUD drawn over it.
-## The HUD's pieces live in res://screens/game/ (plates, callout, timer, pile tags, reveal, pause
-## menu, results) and res://ui/fx/ (Card Point effects, confetti).
-##
-## The bot arena shows here too, read-only: the watch screen (screens/watch.gd) adds this screen
-## and hands Room the arena's view (Room.watching). There's no hand then, nothing to press, and
-## the action bar has only the table chat to read.
+## The game screen: the 3D table with the HUD drawn over it. The bot arena shows here read-only.
 
 const Plates := preload("res://screens/game/plates.gd")
 const Callout := preload("res://screens/game/callout.gd")
@@ -23,12 +17,11 @@ var _table: Table3D
 var _viewport: Viewport
 var _hud: Control
 
-# top left
 var _code_tag: Control
-var _conn_dot: ConnDot  ## the connection, as a dot (green live, amber syncing, red reconnecting)
+var _conn_dot: ConnDot
 var _audience_tag: PanelContainer
 var _audience_label: Label
-var _write_slot: Control  ## the dock's "Write a card" button (Card Points on its badge)
+var _write_slot: Control
 
 var _plates: Plates
 var _effects: EffectsLayer
@@ -38,14 +31,12 @@ var _pile_tags: PileTags
 var _reveal: Reveal
 var _deck_info: Label
 
-# bottom right: play / choose / crown
 var _dock: VBoxContainer
 var _dock_key := ""
 var _dock_button: Button
 var _dock_pips: HBoxContainer
 var _dock_count: Label
 
-# the table extras: other parts of the port fill these
 var _side_dock: HBoxContainer
 var _chat_slot: Control
 var _emote_slot: Control
@@ -53,16 +44,15 @@ var _extras_slot: Control
 var _soundboard_slot: Control
 
 var _results: Results
-var _temp: Temperature  ## Room Temperature's HUD (its rounds on the same table)
-var _top_left: HBoxContainer  ## the menu button, room code and the action bar
+var _temp: Temperature
+var _top_left: HBoxContainer
 
-# the keyboard and controller cursor over the cards you can pick
 var _cursor := -1  ## index into _targets() (-1: not on a card yet)
-var _cursor_kind := ""  ## what it's moving over: "hand", "choice" or "pile"
-var _hud_mode := false  ## the action bar has the keyboard / controller
-var _hud_from_chat := false  ## ...because chat was opened from the cards (closing it goes back)
+var _cursor_kind := ""
+var _hud_mode := false
+var _hud_from_chat := false  ## chat was opened from the cards, so closing it goes back
 var _cursor_mark: Control
-var _controls: HBoxContainer  ## the button hints, above the big button
+var _controls: HBoxContainer
 var _controls_panel: PanelContainer
 var _controls_key := ""
 var _pause: PauseMenu
@@ -74,15 +64,13 @@ var _busy := false
 var _round_key := ""
 var _last_click := {"key": "", "at": 0, "pos": Vector2.ZERO}
 
-# useSounds / awards / confetti bookkeeping
 var _prev := {}
 var _award_seq := -1
 var _confetti_round := -1
 
 
 func _ready() -> void:
-	# The table renders straight into the window, at the window's full resolution (a sub-viewport
-	# would render at the 2D layout's size and be scaled up, which goes soft on big screens).
+# render straight into the window; a sub-viewport scaled up goes soft
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_viewport = get_viewport()
 	_viewport.physics_object_picking = true
@@ -114,12 +102,8 @@ func _exit_tree() -> void:
 	UI.toast_top = -1.0
 	UI.toast_max_width = 560.0
 	Room.paused = false
-	# leaving the table: back to the lobby's music, or quiet in the menus (the web's App.tsx)
 	Sfx.set_mood("full")
 	Sfx.set_music("intermission" if Room.in_room() and Room.phase() == "lobby" else "")
-
-
-# ---------------------------------------------------------------- building the HUD
 
 
 func _build_hud() -> void:
@@ -128,7 +112,6 @@ func _build_hud() -> void:
 	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hud)
 
-	# .hud-top-left: menu, room code, connection dot, audience
 	var tl := UI.hbox(8)
 	_top_left = tl
 	tl.position = Vector2(18, 16)
@@ -152,30 +135,25 @@ func _build_hud() -> void:
 	tl.add_child(_audience_tag)
 	_hud.add_child(tl)
 
-	# .plates: the players, each at their seat round the table
 	_plates = Plates.new()
 	_plates.table = _table
 	_hud.add_child(_plates)
 
-	# .hud-top-right: the clock
 	_timer = TimerDial.new()
 	_timer.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_timer.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_timer.position = Vector2(-18 - 58, 16)
 	_hud.add_child(_timer)
 
-	# .callout: what's happening now
 	_callout = Callout.new()
 	_callout.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_callout.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_hud.add_child(_callout)
 
-	# .action-dock: right, just above your hand (placed each frame)
 	_dock = UI.vbox(8)
 	_dock.alignment = BoxContainer.ALIGNMENT_END
 	_hud.add_child(_dock)
 
-	# .reveal: the winning sentence
 	_reveal = Reveal.new()
 	_reveal.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_reveal.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -183,9 +161,6 @@ func _build_hud() -> void:
 	_reveal.visible = false
 	_hud.add_child(_reveal)
 
-	# .side-dock: the action bar, along the top after the room code. The table extras from
-	# src/ui/TableExtras.tsx and src/ui/Soundboard.tsx go here, left to right, each a round .dock-btn
-	# whose pop-out opens below it:
 	_side_dock = UI.hbox(8)
 	_side_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var gap := Control.new()
@@ -193,15 +168,15 @@ func _build_hud() -> void:
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tl.add_child(gap)
 	tl.add_child(_side_dock)
-	_chat_slot = _dock_slot("ChatSlot")  # <ChatDock>: the chat button (unread badge) and chat panel
-	_emote_slot = _dock_slot("EmoteSlot")  # <EmoteButton>: quick emotes (Room.emote)
-	_extras_slot = _dock_slot("ExtrasSlot")  # <ExtrasButton>: Card Point purchases and effects (Room.buy, Room.effect); hidden at game over
-	_write_slot = _dock_slot("WriteSlot")  # <WriteCardButton>: write a card with Card Points; hidden at game over
-	_soundboard_slot = _dock_slot("SoundboardSlot")  # <SoundboardButton>: soundboard clips
+	_chat_slot = _dock_slot("ChatSlot")
+	_emote_slot = _dock_slot("EmoteSlot")
+	_extras_slot = _dock_slot("ExtrasSlot")
+	_write_slot = _dock_slot("WriteSlot")
+	_soundboard_slot = _dock_slot("SoundboardSlot")
 	var chat := ChatDock.new()
 	chat.read_only = Room.watching
 	_chat_slot.add_child(chat)
-	if not Room.watching:  # watching: the chat to read, nothing else
+	if not Room.watching:
 		_emote_slot.add_child(EmoteButton.new())
 		_extras_slot.add_child(ExtrasButton.new())
 		_soundboard_slot.add_child(SoundboardButton.new())
@@ -209,7 +184,6 @@ func _build_hud() -> void:
 		write.pressed.connect(_open_write_card)
 		_write_slot.add_child(write)
 
-	# .deck-info: the round and the target score, top right beside the timer
 	var info := PanelContainer.new()
 	info.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(10 / 255.0, 14 / 255.0, 20 / 255.0, 0.82), 8), 10, 5))
 	_deck_info = UI.label("", 11, 750, Color(UI.PAPER, 0.7))
@@ -217,14 +191,12 @@ func _build_hud() -> void:
 	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(info)
 
-	# the keyboard / controller cursor: a ring round the card it's on
 	_cursor_mark = Control.new()
 	_cursor_mark.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_cursor_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cursor_mark.draw.connect(_draw_cursor)
 	_hud.add_child(_cursor_mark)
 
-	# button hints over the big button, while you're on the keyboard or a controller
 	_controls_panel = PanelContainer.new()
 	_controls_panel.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(10 / 255.0, 14 / 255.0, 20 / 255.0, 0.82), 10), 10, 6))
 	_controls_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -234,13 +206,11 @@ func _build_hud() -> void:
 	_controls_panel.add_child(_controls)
 	_hud.add_child(_controls_panel)
 
-	# Room Temperature: the reactions, the Read and building the line
 	_temp = Temperature.new()
 	_temp.callout = _callout
 	_temp.changed.connect(_render)
 	_hud.add_child(_temp)
 
-	# Card Point effects play over the whole table
 	_effects = EffectsLayer.new()
 	_hud.add_child(_effects)
 
@@ -253,7 +223,6 @@ func _dock_slot(name: String) -> Control:
 	return slot
 
 
-## A small tag on the felt (.tag.ghost and friends). icon goes before the text.
 func _tag(text: String, bg: Color, fg: Color, size := 10, spacing := 1, icon := "") -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", UI.pad(UI.box(bg, 6), 9, 6))
@@ -278,17 +247,10 @@ func _tag(text: String, bg: Color, fg: Color, size := 10, spacing := 1, icon := 
 	return p
 
 
-# ---------------------------------------------------------------- every frame
-
-
 func _process(delta: float) -> void:
-	# the pause menu steps aside while settings or help are open over it
 	if _pause:
 		_pause.visible = Nav.modals().is_empty()
-	# the big button sits just above your hand, clear of the cards
 	var vp := get_viewport_rect().size
-	# the phase banner, the big button and your plate sit just above your hand, or at the bottom
-	# while it's put away
 	var line := _hand_line()
 	_plates.hand_line = line
 	var base := vp.y * (1.0 - line) - 14
@@ -298,23 +260,20 @@ func _process(delta: float) -> void:
 	info.size = info.get_combined_minimum_size()
 	var info_right := vp.x - 18 - (58 + 10 if _timer.visible else 0)
 	info.position = Vector2(info_right - info.size.x, 16 + 29 - info.size.y / 2).round()
-	# reveal: as wide as the web's min(720px, 64vw)
 	if _reveal.visible:
 		_reveal.set_width(minf(720.0, get_viewport_rect().size.x * 0.64))
 		_reveal.size.y = 0  # shrink back to the text after a longer answer
 		_reveal.position = Vector2((get_viewport_rect().size.x - _reveal.size.x) / 2, base - _reveal.size.y)
-		base = _reveal.position.y - 12  # the banner sits over the reveal's answer
+		base = _reveal.position.y - 12
 	if _temp.active():
 		base = _temp.banner_bottom(base)
 	_callout.set_home_y(roundf(base - _callout.get_combined_minimum_size().y))
-	# toasts drop in at the top centre, clear of the hand, the banner, the answer and the cards
 	UI.toast_top = 14.0
 	UI.toast_max_width = 400.0
-	_pad_process(delta)  # (after the dock is placed: the button hints sit over it)
+	_pad_process(delta)
 
 
-## The top of your hand as a share of the window's height (the layout's hand: lowered once you've
-## played or while you're the judge, put away while judging and at the reveal).
+## Top of your hand as a share of the window height.
 func _hand_line() -> float:
 	if _temp and _temp.active():
 		return _temp.hand_line()
@@ -327,20 +286,11 @@ func _hand_line() -> float:
 	return 0.21
 
 
-# ---------------------------------------------------------------- keyboard and controller
-#
-# Pad's actions (core/pad.gd): ←/→ (d-pad, left stick) move a cursor over the cards you can pick;
-# select (Space, A) picks the card under it; confirm (Enter, Y) plays your pick or crowns; back
-# (Backspace, B) clears your pick; favourite (F, X) and react (R, LB) work on the played card under
-# the cursor; chat (C, RB) opens the chat; the action bar (Tab, View) takes the controller to the
-# buttons along the top; Esc / Menu pauses. 1–9 still pick a card straight off.
-
-
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo():
 		return
 	if not Nav.modals().is_empty():
-		return  # a dialog has the keyboard
+		return
 	var handled := true
 	if _hud_mode and event.is_action_pressed("ui_cancel"):
 		_set_hud_mode(false)
@@ -403,8 +353,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Where the controller's menu focus goes (core/pad.gd): the pause menu, the emoji picker, the
-## action bar, the results; or nowhere, while the cursor is on the cards.
+## Where the controller's menu focus goes (core/pad.gd).
 func pad_focus_root() -> Control:
 	if Room.paused and is_instance_valid(_pause):
 		return _pause
@@ -444,9 +393,7 @@ func _on_input_changed(kind: String) -> void:
 	_render_dock()
 
 
-## What the cursor moves over now: your hand while you play, the prompt choices or the played
-## cards while you judge, the played cards (to favourite or react) for everyone else.
-## Each: {kind, key, index, id}.
+## What the cursor moves over now. Each: {kind, key, index, id}.
 func _targets() -> Array:
 	var v := Room.view
 	var out := []
@@ -493,7 +440,6 @@ func _move_cursor(step: int) -> void:
 		_cursor = 0 if step > 0 else t.size() - 1
 	else:
 		_cursor = clampi(_cursor + step, 0, t.size() - 1)
-	# the judge's pick follows the cursor
 	if (_can_judge() or _can_choose()) and t[_cursor].kind != "hand":
 		_choose(int(t[_cursor].index))
 	else:
@@ -515,13 +461,11 @@ func _select_at_cursor() -> void:
 
 
 func _pad_process(delta: float) -> void:
-	# opened the chat from the cards (C / RB): closing it goes back to them
 	if _hud_from_chat and not (_chat_slot.get_child(0) as DockPop).is_open:
 		_set_hud_mode(false)
 	var left := Pad.repeating("rtr_left", delta)
 	var right := Pad.repeating("rtr_right", delta)
 	var free := Nav.modals().is_empty() and not Room.paused and not _hud_mode and _pile_tags.picker() == null
-	# (a text box or a button with the keyboard focus keeps its arrows)
 	if free and get_viewport().gui_get_focus_owner() == null:
 		if _temp.active():
 			if left or right:
@@ -530,9 +474,7 @@ func _pad_process(delta: float) -> void:
 			_move_cursor(-1)
 		elif right:
 			_move_cursor(1)
-	# buttons the mouse clicked don't hold on to the focus (Space and Enter are the cards'), unless
-	# the controller's focus belongs there. Not mid-click: a button that loses the focus between
-	# the press and the release drops the click, so the pause button never paused.
+# a mouse-clicked button drops focus, but not mid-click: losing it between press and release eats the click
 	var f := get_viewport().gui_get_focus_owner()
 	if f is BaseButton and is_ancestor_of(f) and Nav.modals().is_empty() and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		var root := pad_focus_root()
@@ -549,7 +491,6 @@ func _pad_process(delta: float) -> void:
 	_render_controls(free)
 
 
-## A mustard ring round the card (or the cards of a play) under the cursor.
 func _draw_cursor() -> void:
 	var t: Variant = _cursor_target()
 	if t == null:
@@ -579,8 +520,7 @@ func _draw_cursor() -> void:
 	_cursor_mark.draw_style_box(ring, r.grow(8))
 
 
-## The buttons that do something now, as glyphs over the big button (keyboard or controller,
-## with the table hints on).
+## The buttons that do something now, as glyphs over the big button.
 func _render_controls(free: bool) -> void:
 	var t: Variant = _cursor_target()
 	var mode := ""
@@ -616,16 +556,12 @@ func _render_controls(free: bool) -> void:
 			_controls.add_child(Glyph.hint(h[0], h[1], 22, Color(UI.PAPER, 0.85)))
 		_controls_panel.visible = not hints.is_empty()
 	if _controls_panel.visible:
-		# right-aligned over the dock (or where it would be), clear of your plate and your hand
 		var vp := get_viewport_rect().size
 		_controls_panel.size = _controls_panel.get_combined_minimum_size()
 		var top := _dock.position.y if _dock.get_child_count() > 0 else vp.y * (1.0 - _hand_line()) - 14
 		if _temp.active():
 			top = _temp.hints_bottom(top)
 		_controls_panel.position = Vector2(vp.x - 26 - _controls_panel.size.x, top - 10 - _controls_panel.size.y).round()
-
-
-# ---------------------------------------------------------------- moves
 
 
 func _pick_count() -> int:
@@ -668,7 +604,7 @@ func _play_cards(ids: Array) -> void:
 	if not _can_play() or ids.size() != _pick_count() or _busy:
 		return
 	Sfx.play("play")
-	var chosen := ids.duplicate()  # (ids may be _selected itself, cleared next)
+	var chosen := ids.duplicate()
 	_selected.clear()
 	_run(func(): await Room.submit(chosen))
 
@@ -708,8 +644,7 @@ func _on_card(spec: Dictionary) -> void:
 	var key: String = spec.get("key", "")
 	var now := Time.get_ticks_msec()
 	var mouse := get_viewport().get_mouse_position()
-	# The first click lifts the card, so the second can land on its neighbour or the lifted card's
-	# old spot: a second click where the first one was still counts, on the first card.
+# the first click lifts the card, so a second click on its old spot still counts for it
 	var recent: bool = _last_click.key != "" and now - int(_last_click.at) < DOUBLE_CLICK_MS
 	var double: bool = recent and (_last_click.key == key or mouse.distance_to(_last_click.pos) < 12)
 	if double:
@@ -764,7 +699,7 @@ func _request_leave() -> void:
 	_confirm = Modal.new("Leave game?", "Online game")
 	var text := UI.label("A bot will play for you. You can rejoin from the main menu.", 15, 600, UI.MUTED)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text.custom_minimum_size.x = 440  # wrap at the dialog's width from the first frame
+	text.custom_minimum_size.x = 440
 	_confirm.body.add_child(text)
 	var row := UI.hbox(10)
 	row.alignment = BoxContainer.ALIGNMENT_END
@@ -816,28 +751,23 @@ func _leave() -> void:
 	if _confirm and is_instance_valid(_confirm):
 		_confirm.queue_free()
 	if Room.watching:
-		Nav.back()  # off the watch screen (it stops watching as it goes)
+		Nav.back()
 		return
 	Room.leave()
 
 
-## The web's <WriteCardModal> (spend Card Points on a custom card).
 func _open_write_card() -> void:
 	_show_modal(WriteCardModal.new())
 
 
 func _toast(text: String, error := false) -> void:
-	UI.toast_main(self, text, error)  # (plays the notify sound)
-
-
-# ---------------------------------------------------------------- drawing
+	UI.toast_main(self, text, error)
 
 
 func _refresh() -> void:
 	var v := Room.view
 	if v.is_empty():
 		return
-	# a new phase or round clears picks that no longer apply
 	var rk := "%s-%s" % [v.get("round"), v.get("phase")]
 	if rk != _round_key:
 		_round_key = rk
@@ -863,7 +793,7 @@ func _render() -> void:
 	_plates.update_view(v, me_id)
 	_timer.update_view(v)
 	if _temp.active():
-		_temp.sync()  # (its own banner)
+		_temp.sync()
 	else:
 		_temp.visible = false
 		_callout.update_view(v, me_id, _pick_count(), Prefs.get_value("tableHints"), Room.submitted.size(), Room.watching)
@@ -888,10 +818,9 @@ func _render_top_left(v: Dictionary) -> void:
 	_audience_tag.visible = audience > 0
 	_audience_label.text = str(audience)
 	var show_cp: bool = v.get("phase") != "gameOver"
-	_write_slot.visible = show_cp  # (the button keeps its own points up to date)
+	_write_slot.visible = show_cp
 
 
-## .action-dock: pips for multi-card prompts, the big button, and the Enter hint.
 func _render_dock() -> void:
 	var can_play := _can_play()
 	var can_judge := _can_judge()
@@ -935,7 +864,6 @@ func _render_dock() -> void:
 			_dock_button.pressed.connect(func(): _crown(_judge_pick))
 		_dock_button.set_meta("sfx", "none")
 		_dock_button.size_flags_horizontal = Control.SIZE_SHRINK_END
-		# the web's .btn.xl is 18px 30px padding inside its 2px border (the kit draws the border inside)
 		for st in ["normal", "hover", "pressed", "hover_pressed"]:
 			var sb: StyleBox = _dock_button.get_theme_stylebox(st).duplicate()
 			sb.content_margin_top += 3
@@ -943,7 +871,6 @@ func _render_dock() -> void:
 			sb.content_margin_left += 2
 			sb.content_margin_right += 2
 			_dock_button.add_theme_stylebox_override(st, sb)
-		# .btn:disabled: faded and greyed, but still the button's own colour
 		var normal: StyleBoxFlat = _dock_button.get_theme_stylebox("normal").duplicate()
 		normal.bg_color = normal.bg_color.lerp(Color(normal.bg_color.get_luminance(), normal.bg_color.get_luminance(), normal.bg_color.get_luminance()), 0.8)
 		_dock_button.add_theme_stylebox_override("disabled", normal)
@@ -961,7 +888,6 @@ func _render_dock() -> void:
 			hint.size_flags_horizontal = Control.SIZE_SHRINK_END
 			_dock.add_child(hint)
 		_dock.add_child(_dock_button)
-		# rise in
 		if not Prefs.get_value("reduceMotion"):
 			_dock.modulate.a = 0
 			create_tween().tween_property(_dock, "modulate:a", 1.0, 0.3)
@@ -1008,10 +934,6 @@ func _render_results(v: Dictionary) -> void:
 		move_child(_pause, -1)
 
 
-# ---------------------------------------------------------------- sound and music
-
-
-## The web's useSounds: deals, cards landing, your turn, the win and the loss.
 func _sounds(v: Dictionary) -> void:
 	var me_id := Auth.my_id()
 	var phase := str(v.get("phase"))
@@ -1031,7 +953,6 @@ func _sounds(v: Dictionary) -> void:
 			Pad.rumble(0.35, 0.0, 0.15)
 		if phase == "judging":
 			_later(0.15, "card")
-		# Room Temperature: the line lands, the React starts, the Read comes in
 		if phase == "predict":
 			_later(0.12, "card")
 		if phase == "react":
@@ -1061,8 +982,7 @@ func _later(s: float, sound: String) -> void:
 	get_tree().create_timer(s).timeout.connect(func(): Sfx.play(sound))
 
 
-## The web's App.tsx music: the pause loop while paused, "intermission" on the results, and one
-## "round" loop through submitting, judging and reveal. The judging is tense (muffled).
+## Pause loop while paused, intermission on the results, one round loop otherwise (muffled while judging).
 func _update_music() -> void:
 	var phase := Room.phase()
 	var track := "round"
@@ -1074,10 +994,6 @@ func _update_music() -> void:
 	Sfx.set_music(track)
 
 
-# ---------------------------------------------------------------- Card Points
-
-
-## Card Points toasts: everything you were awarded since the last update, in one message.
 func _awards(v: Dictionary) -> void:
 	var last = v.get("lastAward")
 	if _award_seq < 0:
@@ -1095,7 +1011,6 @@ func _awards(v: Dictionary) -> void:
 				_toast(msg))
 
 
-## The web's awardMessage: "Your card won: +2 Card Points, someone favourited your card: +1 Card Point".
 static func award_message(mine: Array) -> String:
 	if mine.is_empty():
 		return ""

@@ -1,6 +1,5 @@
 extends VBoxContainer
-## The web's <Callout> (src/screens/Game.tsx): the big phase banner just above your hand ("Play a
-## card", "You're the judge"…), with a line of help over it when the tableHints setting is on.
+## The big phase banner just above your hand ("Play a card", "You're the judge"…), with a line of help over it when the tableHints setting is on.
 
 var _big: PanelContainer
 var _big_label: Label
@@ -123,8 +122,7 @@ func show_banner(big: String, tone: String, small: String, hints: bool) -> void:
 	sb.shadow_color = Color(0, 0, 0, 0.35)
 	sb.shadow_size = 1
 	sb.shadow_offset = Vector2(0, 4)
-	# padding 9px 18px 8px outside the border; Godot's label line is a little taller than the
-	# web's line-height: 1, so the vertical padding is a touch less
+	# padding 9px 18px 8px outside the border; Godot's label line is a little taller than a line-height of 1, so the vertical padding is a touch less
 	sb.content_margin_left = 18 + border
 	sb.content_margin_right = 18 + border
 	sb.content_margin_top = 8 + border

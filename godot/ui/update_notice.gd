@@ -1,7 +1,6 @@
 class_name UpdateNotice
 extends Control
-## The web's <UpdateNotice> (src/ui/UpdateNotice.tsx): a card at the top middle when a new version
-## is out, downloading, or ready to restart into. "Later" hides it until the next check.
+## A card at the top middle when a new version is out, downloading, or ready to restart into. "Later" hides it until the next check.
 
 var _card: PanelContainer
 var _icon: TextureRect
@@ -59,7 +58,7 @@ func _ready() -> void:
 	_sub = UI.label("", 13, 650, UI.MUTED)
 	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_sub)
-	# .update-bar: 8px tall, ink border, accent fill
+	# 8px tall, ink border, accent fill
 	_bar = Panel.new()
 	_bar.custom_minimum_size.y = 8
 	_bar.add_theme_stylebox_override("panel", UI.box(UI.PAPER, 99, 2, UI.INK))
@@ -145,7 +144,7 @@ func _render() -> void:
 			_buttons.add_child(later)
 	_place()
 	if was_hidden and not Prefs.get_value("reduceMotion"):
-		# update-in: drops in from 24px above
+		# drops in from 24px above
 		_card.modulate.a = 0.0
 		var tw := create_tween().set_parallel()
 		tw.tween_property(_card, "modulate:a", 1.0, 0.3)

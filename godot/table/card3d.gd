@@ -1,32 +1,23 @@
 class_name Card3D
 extends Node3D
-## One playing card on the table. It glides toward a target pose (set by the table each frame),
-## so moves between hand, pile and judging grid animate on their own.
-##
-## The face is +Z in local space, 1 wide and 1.4 tall (CARD_W x CARD_H), like the web version.
+## One playing card on the table. It glides toward a target pose set by the table each frame.
+## The face is +Z in local space, CARD_W x CARD_H (1 x 1.4).
 
 signal hovered(card: Card3D, on: bool)
 signal clicked(card: Card3D)
 
 const W := 1.0
 const H := 1.4
-## The card's words are ordinary glyph images (see Fonts3D.card_font), drawn this many times
-## bigger than the card's own pixels and scaled down, so they stay sharp up close.
+## Card words are glyph images drawn this many times bigger than the card's pixels and scaled down, so they stay sharp up close.
 const TEXT_SCALE := 2
 const THICK := 0.012
-## One web-version card pixel, in world units (cards are 500 px wide there).
+## One card pixel (cards are 500 px wide) in world units.
 const PX := W / 500.0
 const PAD := 44.0
 const TEXT_TOP := 48.0
 const FOOTER_SPACE := 190.0
 
-## The classic theme's colours (the current theme is Look.card_theme()).
-const THEME := {
-	"prompt": {"bg": Color("#e8472b"), "fg": Color("#fbf8f1"), "edge": Color("#b8361f"), "footer": Color(0.984, 0.973, 0.945, 0.85)},
-	"response": {"bg": Color("#fbf8f1"), "fg": Color("#16130f"), "edge": Color("#e4dccb"), "footer": Color(0.086, 0.075, 0.059, 0.55)},
-}
-const BACK := {"prompt": Color("#e8472b"), "response": Color("#16130f")}
-## The layout's "selected" red, which follows the card theme's glow colour (as on the web).
+## The layout's "selected" red, which follows the card theme's glow colour.
 const SELECT_RED := Color("#e8472b")
 
 var key := ""
@@ -45,8 +36,7 @@ var glow := Color(0, 0, 0, 0):
 		_update_glow()
 var dim := false
 
-## How the card moves toward its pose: a spring that settles with a little give
-## (damping under critical), checked often enough to stay steady at any frame rate.
+## How the card moves toward its pose: a spring with a little give (under critical damping), stepped often enough to stay steady at any frame rate.
 const STIFFNESS := 150.0
 const DAMPING := 20.0  ## critical would be 2 * sqrt(STIFFNESS), about 24.5
 const SPIN_STIFFNESS := 170.0
@@ -80,7 +70,7 @@ var _footer: Label3D
 var _badge: Label3D
 var _style := "classic"
 var _area: Area3D
-var _body: Node3D  ## everything that scales
+var _body: Node3D
 
 
 func _init(card_kind := "response") -> void:
@@ -92,12 +82,11 @@ func _ready() -> void:
 	Look.bus().changed.connect(_rebuild)
 
 
-## This card's face colours in the current theme.
 func _colors() -> Dictionary:
 	return Look.card_theme()[kind]
 
 
-## The look changed: rebuild the card in place (keeping its pose and size).
+## The look changed: rebuild in place, keeping pose and size.
 func _rebuild() -> void:
 	if _body:
 		remove_child(_body)
@@ -115,7 +104,6 @@ func _build() -> void:
 	var corner := Look.corner()
 	_style = Look.card_style()
 
-	# rounded rim (the card's thickness) and both faces
 	var slab := MeshInstance3D.new()
 	slab.mesh = CardMesh.rim(W, H, THICK, corner)
 	var edge_mat := StandardMaterial3D.new()
@@ -129,12 +117,12 @@ func _build() -> void:
 
 	_face_mat = StandardMaterial3D.new()
 	_face_mat.albedo_color = colors.bg.darkened(0.35 * _dim_t)
-	_face_mat.roughness = 0.55  # same as the web: a soft sheen where the lamp catches the card
+	_face_mat.roughness = 0.55  # a soft sheen where the lamp catches the card
 	var face := MeshInstance3D.new()
 	face.mesh = CardMesh.face(W, H, corner)
 	face.material_override = _face_mat
 	face.position.z = THICK / 2
-	face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # as on the web, only the rim casts
+	face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # only the rim casts
 	_body.add_child(face)
 
 	var back_mat := StandardMaterial3D.new()
@@ -160,9 +148,8 @@ func _build() -> void:
 	_body.add_child(_glow_mesh)
 	_update_glow()
 
-	# text is laid out in the web version's card pixels: the card is 500 x 700 px. The layout
-	# (Look.CARD_STYLES) moves the text: framed cards get a printed border and more padding,
-	# centred cards big middle text, minimal cards just the words.
+# text is laid out in card pixels (500 x 700); Look.CARD_STYLES moves it: framed cards get a printed border
+# and more padding, centred cards big middle text, minimal cards just the words.
 	var pad := PAD
 	var top := TEXT_TOP
 	var lift := 0.0
@@ -187,7 +174,6 @@ func _build() -> void:
 	_footer.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_footer.position = Vector3(-W / 2 + pad * PX, -H / 2 + (40 + lift) * PX, THICK / 2 + 0.002)
 	if _style == "minimal":
-		# no brand mark: just the pack, small
 		_footer.font = Fonts3D.font(700)
 		_footer.font_size = 19
 		_footer.modulate = Color(colors.footer, colors.footer.a * 0.8)
@@ -229,8 +215,7 @@ func _text3d(color: Color, weight: int, width: int, pixel: float) -> Label3D:
 	return l
 
 
-## The back's printing, as the web draws it: an inset frame, the stacked READ / THE / ROOM
-## wordmark (condensed, tipped a little) with THE on a stamp, and two corner pips.
+## The back's printing: an inset frame, the stacked READ / THE / ROOM wordmark (condensed, tipped a little) with THE on a stamp, and two corner pips.
 func _back_logo() -> Node3D:
 	var n := Node3D.new()
 	n.rotation.y = PI
@@ -253,7 +238,7 @@ func _back_logo() -> Node3D:
 		n.add_child(pip)
 
 	var mark := Node3D.new()
-	mark.rotation.z = 0.06  # canvas rotate(-0.06): a slight anticlockwise tip
+	mark.rotation.z = 0.06  # a slight anticlockwise tip
 	n.add_child(mark)
 	var font := Fonts3D.font(900, 75)
 	var read := _text3d(ink, 900, 75, PX)
@@ -266,7 +251,6 @@ func _back_logo() -> Node3D:
 	room.position = Vector3(0, -0.204, 0.003)
 	var the := _text3d(ink, 900, 75, PX)
 	the.text = "THE"
-	# THE on its stamp, with room to breathe between READ and ROOM
 	the.font_size = 50
 	the.position = Vector3(0, -0.014, 0.003)
 	var stamp_w: float = (font.get_string_size("THE", HORIZONTAL_ALIGNMENT_LEFT, -1, 50).x + 30) * PX
@@ -277,8 +261,7 @@ func _back_logo() -> Node3D:
 	return n
 
 
-## Whether the card throws a shadow on the table. The web turns it off for cards held up to the
-## camera (hand, judging row): lifted that high, their shadows land far from them as dark blocks.
+## Whether the card throws a shadow on the table. Off for cards held up to the camera: that high, their shadows land far away as dark blocks.
 var casts_shadow := true:
 	set(v):
 		if v == casts_shadow:
@@ -293,7 +276,6 @@ func _shadow_setting() -> GeometryInstance3D.ShadowCastingSetting:
 	return GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## A flat printed shape lying just above the card's surface.
 func _flat(mesh: Mesh, color: Color, lift: float) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	m.mesh = mesh
@@ -325,16 +307,14 @@ func _refresh_text(narrow := false) -> void:
 	var t := _text
 	if kind == "prompt":
 		t = t.replace("_", "\u2009__________")
-	# as on the web: one size for every card; the words wrap, and whatever runs past the space
-	# above the footer is cut off with "…". In a fanned hand only the left part of a card
-	# shows, so wrap narrower there.
+# one size for every card; the words wrap, and what runs past the space above the footer is cut off with "…".
+# In a fanned hand only the left part of a card shows, so wrap narrower there.
 	var pad := 62.0 if _style == "framed" else PAD
 	var centered := _style == "centered" and not narrow
 	var scale := float(Look.card_font().scale)
 	var max_w := 500 * 0.58 - pad if narrow else 500 - pad * 2
 	var max_h := 700 - (90.0 if _style == "minimal" else FOOTER_SPACE)
-	# hand cards (narrow) use a smaller size: only their left part shows, and at 36 hardly any
-	# word needs breaking there
+# hand cards use a smaller size: only their left part shows, and at 36 hardly any word needs breaking
 	var size := roundi((CardText.HAND_SIZE if narrow else (58 if centered else 50)) * scale)
 	var lh := 1.08 if scale > 1.1 else 1.18
 	var f: Font = _label.font
@@ -346,10 +326,9 @@ func _refresh_text(narrow := false) -> void:
 	_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_label.font_size = px
 	_label.width = max_w * TEXT_SCALE
-	# the web's line height (size x 1.18, or 1.08 for big fonts)
+# line height: size x 1.18, or 1.08 for big fonts
 	_label.line_spacing = px * lh - f.get_height(px)
 	if centered:
-		# in the middle of the space above the footer
 		_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_label.position.x = 0
@@ -357,7 +336,7 @@ func _refresh_text(narrow := false) -> void:
 	if _style == "minimal":
 		_footer.text = _pack_label(_pack).to_upper() if _pack and _text else ""
 	else:
-		# as on the web: the pack without the game's own prefix, or the game's name
+# the pack without the game's own prefix, or the game's name
 		var label := _pack_label(_pack) if _pack else ""
 		_footer.text = ("\u25a0 " + (label if label else "Read The Room").to_upper()) if _text else ""
 	_footer.width = max_w
@@ -371,8 +350,7 @@ static func _pack_label(pack: String) -> String:
 	return re.sub(pack, "").strip_edges()
 
 
-## The halo the card should have now: its glow, or a faint white one under the pointer
-## (as the web draws it).
+## The halo the card should have now: its glow, or a faint white one under the pointer.
 func _glow_goal() -> Color:
 	if glow.a > 0:
 		var c: Color = Look.card_theme().glow if glow == SELECT_RED else glow
@@ -457,7 +435,6 @@ void fragment() {
 static var _blob_shader: Shader
 
 
-## The contact-shadow shader (the decks use it too).
 static func blob_shader() -> Shader:
 	if not _blob_shader:
 		_blob_shader = Shader.new()
@@ -497,7 +474,6 @@ func _update_blob() -> void:
 		_blob.material_override = _blob_mat
 		add_child(_blob)
 	_blob.visible = true
-	# the card's outline as it falls on the table: its own axes, flattened
 	var b := global_transform.basis.orthonormalized()
 	var ax := Vector3(b.x.x, 0, b.x.z)
 	var ay := Vector3(b.y.x, 0, b.y.z)
@@ -521,11 +497,10 @@ static var deal_clock := 0
 
 ## Keep the card unseen where it was placed (in the deck) until then, ms on the ticks clock.
 func hold(until_ms: int) -> void:
-	_held_until = maxi(until_ms, 1)  # (0 means not held: the first deal of all starts at clock 0)
+	_held_until = maxi(until_ms, 1)  # 0 means not held: the first deal of all starts at clock 0
 	visible = false
 
 
-## Snap straight to a pose (new cards appear at their spawn point).
 func place(t: Transform3D, s: float) -> void:
 	global_transform = t
 	_scale = s
@@ -584,7 +559,6 @@ func _process(delta: float) -> void:
 		var dt := delta / steps
 		for i in steps:
 			_spring(dt, goal, goal_scale)
-		# tip with the speed, eased so it never snaps
 		var lean_goal := Vector3.ZERO
 		var flat := Vector3(_vel.x, 0, _vel.z)
 		if flat.length() > 0.05:
@@ -596,14 +570,12 @@ func _process(delta: float) -> void:
 	_keep_above_table()
 	_carry()
 	var k := 1.0 - exp(-delta * (60.0 if _calm() else 12.0))
-	# dimming and the halo fade rather than switch
 	var dim_goal := 1.0 if dim else 0.0
 	if not is_equal_approx(_dim_t, dim_goal):
 		_dim_t = dim_goal if absf(_dim_t - dim_goal) < 0.004 else lerpf(_dim_t, dim_goal, k)
 		_face_mat.albedo_color = _colors().bg.darkened(0.35 * _dim_t)
 	var glow_goal := _glow_goal()
 	if _glow_now != glow_goal:
-		# a halo that isn't showing yet fades in at its new colour
 		var from := _glow_now if _glow_now.a > 0.004 else Color(glow_goal, 0.0)
 		var g := from.lerp(glow_goal, k)
 		var near := absf(g.r - glow_goal.r) + absf(g.g - glow_goal.g) + absf(g.b - glow_goal.b) + absf(g.a - glow_goal.a) < 0.01
@@ -613,11 +585,8 @@ func _process(delta: float) -> void:
 	_update_blob()
 
 
-## Coming down onto a pile or a deck: how far to hold the card up so it can't cut through the
-## cards it lands on. A card lying flat dips no lower than its centre, but one still turning or
-## tipped reaches down by a corner: it keeps that much higher until it has turned flat, and so
-## drops onto the pile rather than slicing into it. Cards headed anywhere but flat on the table
-## (your hand, the seats, cards held up to you) need none.
+## Coming down onto a pile or a deck: how far to hold the card up so it can't cut through the cards it lands on.
+## A card still turning or tipped reaches down by a corner, so it stays higher until it is flat. Cards not headed flat onto the table need none.
 func _lands_flat(goal: Transform3D) -> bool:
 	return absf(goal.basis.z.normalized().y) >= 0.9 and goal.origin.y <= 1.5
 
@@ -632,9 +601,7 @@ func _clearance(goal: Transform3D) -> float:
 	return maxf(0.0, dip - rest)
 
 
-## Whatever the motion, no corner goes through the baize or the rail: a card turning near the
-## table (leaving a deck, landing on a pile, swinging up into a seat's fan) is held up by however
-## far its turn reaches below its centre.
+## No corner goes through the baize or the rail: a card turning near the table is held up by however far its turn reaches below its centre.
 func _keep_above_table() -> void:
 	var d := _below_table()
 	if d > 0.0:
@@ -665,10 +632,8 @@ func _below_table() -> float:
 	return maxf(0.0, top + 0.002 + reach - o.y)
 
 
-## A seat's hand is dealt as one packet: the first card flies and the others ride with it,
-## each where it will sit in the finished fan relative to the first, but closed up while far
-## off and opening out as the packet arrives. They're only ever turned within their own plane
-## and kept a card's thickness apart along it, so however the packet swings they never cross.
+## A seat's hand is dealt as one packet: the first card flies and the others ride with it, closed up while far off and opening out as it arrives.
+## They're only turned within their own plane and kept a card's thickness apart, so they never cross.
 var _lead: Card3D = null  ## riding in this card's packet
 var _followers: Array = []
 
@@ -711,7 +676,6 @@ func _carry() -> void:
 		c.visible = visible
 		lowest = maxf(lowest, c._below_table())
 		cards.append(c)
-	# the packet stays up off the table as a whole
 	if lowest > 0.0:
 		global_transform.origin.y += lowest
 		for c: Card3D in cards:
@@ -719,7 +683,6 @@ func _carry() -> void:
 		_vel.y = maxf(_vel.y, 0.0)
 	for c: Card3D in cards:
 		c._apply_body()
-	# landed: each settles the last hair on its own
 	if p >= 1.0 and dist < 0.02 and _vel.length() < 0.05:
 		for c: Card3D in cards:
 			c._lead = null
@@ -769,7 +732,6 @@ func _spring(dt: float, goal: Transform3D, goal_scale: float) -> void:
 		if pos.y < floor_y:
 			pos.y = floor_y
 			_vel.y = maxf(_vel.y, 0.0)
-	# turning: the same spring, on the angle still to go
 	var q := Quaternion(cur.basis.orthonormalized())
 	var err := Quaternion(goal.basis.orthonormalized()) * q.inverse()
 	if err.w < 0:

@@ -1,23 +1,19 @@
 class_name Table3D
 extends Node3D
-## The 3D card table: walnut table with navy baize, warm lamp light, the two decks, and every
-## card in play. Call show_state() whenever the game changes; cards then glide to their places.
-## The baize follows the table theme (Look.table_theme()) and so do the rail, woodwork and floor
-## (TableSet, which also dresses the table with a few props); the decks follow the card theme.
-## The camera (TableCamera) leans with the pointer, moves in for judging and nods at the reveal,
-## and the lamp swells when a winner is turned up; Reduce motion turns all three off.
+## The 3D card table: walnut table with baize, warm lamp light, the two decks and every card in play. Call show_state() whenever the game changes.
+## The baize, rail, woodwork and floor follow the table theme (TableSet dresses the rest); the decks follow the card theme.
+## TableCamera leans with the pointer, moves in for judging and nods at the reveal; Reduce motion turns that and the lamp swell off.
 
 signal card_clicked(spec: Dictionary)
 
-## Navy baize: a radial colour falloff, fine fibre grain from a mipmapped noise texture (so it
-## stays smooth at any distance), and the printed dashed play-area circle, anti-aliased.
+## Navy baize: radial colour falloff, fine fibre grain from a mipmapped noise texture, and the printed dashed play-area circle.
 const FELT_SHADER := """
 shader_type spatial;
-render_mode diffuse_lambert;  // keep the lamp's soft sheen: it lifts and greys the felt, as on the web
+render_mode diffuse_lambert;  // keep the lamp's soft sheen: it lifts and greys the felt
 uniform vec3 c0 : source_color = vec3(0.165, 0.235, 0.322);
 uniform vec3 c1 : source_color = vec3(0.114, 0.169, 0.235);
 uniform vec3 c2 : source_color = vec3(0.078, 0.118, 0.165);
-uniform vec4 line_color = vec4(0.953, 0.929, 0.886, 0.07);  // sRGB, alpha as the web's
+uniform vec4 line_color = vec4(0.953, 0.929, 0.886, 0.07);  // sRGB
 uniform float grain_scale = 6.0;
 uniform sampler2D grain : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D fibres : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -30,18 +26,17 @@ void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float r = length(p);
 	vec3 col = r < 0.65 ? mix(c0, c1, r / 0.65) : mix(c1, c2, clamp((r - 0.65) / 0.35, 0.0, 1.0));
-	col += (texture(grain, UV * grain_scale).r - 0.5) * 0.011;  // the web: ±5/255 of sRGB noise
-	// the pile lies this way and that in broad soft patches, as brushed baize does
+	col += (texture(grain, UV * grain_scale).r - 0.5) * 0.011;  // ±5/255 of sRGB noise
 	float lie = texture(grain, UV * grain_scale * 0.013 + vec2(0.37, 0.11)).r + texture(grain, UV * grain_scale * 0.031).r - 1.0;
 	col *= 1.0 + lie * 0.085 * nap;
 	col *= 1.0 + 0.22 * nap * (1.0 - smoothstep(0.0, 0.75, r));  // the lamp's pool, a little hotter in the middle
-	// the printed dashed circle (5px on the web's 1024px felt), widths in screen space so it stays crisp
+	// the printed dashed circle, widths in screen space so it stays crisp
 	float ring = abs(r - 0.645);
 	float aa = fwidth(r);
 	float line = 1.0 - smoothstep(0.0049 - aa, 0.0049 + aa, ring);
 	float t = atan(p.y, p.x) / 6.2831853 * 58.0;
 	float dash = smoothstep(0.42 - fwidth(t), 0.42 + fwidth(t), fract(t)) * (1.0 - smoothstep(0.98 - fwidth(t), 0.98, fract(t)));
-	// blended in sRGB, as the web's canvas does (a linear blend would be several times brighter)
+	// blended in sRGB (a linear blend would be several times brighter)
 	col = to_linear(mix(to_srgb(max(col, 0.0)), line_color.rgb, line_color.a * line * dash));
 	// occluded where it runs in under the rail (which starts at r = 1)
 	col *= 1.0 - rail_shade * 0.6 * smoothstep(0.93, 1.0, r);
@@ -52,13 +47,12 @@ void fragment() {
 }
 """
 
-## The navy theme as the felt shader's defaults have it (kept exactly, so navy looks as before).
+## The navy theme as the felt shader's defaults have it.
 const NAVY_FELT := [Color(0.165, 0.235, 0.322), Color(0.114, 0.169, 0.235), Color(0.078, 0.118, 0.165)]
 const NAVY_LINE := Color(0.953, 0.929, 0.886, 0.07)
 
 var camera: TableCamera
-## Where the pointer is taken to be, in viewport pixels, instead of the mouse (tests have no mouse
-## to move); negative = the real one.
+## Where the pointer is taken to be, in viewport pixels, instead of the mouse (tests have none); negative = the real one.
 var pointer_override := Vector2(-1, -1):
 	set(v):
 		pointer_override = v
@@ -70,7 +64,7 @@ var _lamp_energy := 1.0
 var _lamp_color := Color.WHITE
 var _swell := 0.0  ## the lamp's swell at a reveal, 1 fading to 0
 var _phase := ""
-var _halo: MeshInstance3D  ## the light behind the winning answer
+var _halo: MeshInstance3D
 var _halo_mat: StandardMaterial3D
 var _halo_now := 0.0
 var _felt_mat: ShaderMaterial
@@ -79,7 +73,7 @@ var _specs := {}  ## key -> spec, for clicks
 var _state := []  ## show_state's last arguments, to lay the hand out again as the pointer moves
 var _hovered_key := ""
 var _pointed := ""  ## the card the keyboard or controller cursor is on
-var _submit_order := []  ## the others who've played this round, in the order they did (their cards fly from their seat)
+var _submit_order := []
 var _submit_round := -1
 var _unhover_at := 0  ## when the pointer left a card (ms): the hand closes up a moment later
 var _prompt_deck: Node3D
@@ -156,7 +150,6 @@ func _build_world() -> void:
 	var low: bool = Prefs.get_value("quality") == "low"
 	TableSet.add_reflections(_env)
 
-	# the rail, the woodwork, the floor and the things on the table
 	_set = TableSet.new()
 	add_child(_set)
 
@@ -203,9 +196,8 @@ func _mat(color: Color, rough: float) -> StandardMaterial3D:
 	return m
 
 
-## A deck: one block for the stack and a back on top.
 func _deck(kind: String, pos: Vector3) -> Node3D:
-	# Like the web: one rounded block for the stack, sized to the cards left, and a back-up top card
+	# one rounded block for the stack, sized to the cards left, and a back-up top card
 	# skewed a touch so it reads as a pile rather than a brick.
 	var n := Node3D.new()
 	n.position = pos
@@ -222,7 +214,6 @@ func _deck(kind: String, pos: Vector3) -> Node3D:
 	top_face.position.z = 0.5
 	stack.add_child(top_face)
 	n.add_child(stack)
-	# the shade it stands in
 	var shade := MeshInstance3D.new()
 	var q := PlaneMesh.new()
 	q.size = Vector2(Card3D.W + 0.24, Card3D.H + 0.24)
@@ -269,7 +260,6 @@ void fragment() {
 """
 
 
-## A deck's block in the card theme: its edge colour and corner radius.
 func _style_deck(deck: Node3D) -> void:
 	var edge: Color = Look.card_theme()[deck.get_meta("kind")].edge
 	var meshes := CardMesh.block(Card3D.W, Card3D.H, 1.0, Look.corner())
@@ -290,7 +280,7 @@ func _stack_sides(color: Color) -> ShaderMaterial:
 	return m
 
 
-## Sets a deck's height from the number of cards left in it (as the web: a step per 8 cards).
+## Sets a deck's height from the number of cards left in it (a step per 8 cards).
 func _set_deck_count(deck: Node3D, count: int) -> void:
 	var height := clampi(ceili(count / 8.0), 1, 14) * 0.014
 	var stack: Node3D = deck.get_node("Stack")
@@ -302,7 +292,6 @@ func _set_deck_count(deck: Node3D, count: int) -> void:
 	deck.visible = count > 0
 
 
-## Lays the table out for this game state.
 func show_state(view: Dictionary, hand: Array, me_id: String, my_submitted: Array, selected: Array, judge_pick: int) -> void:
 	_state = [view, hand, me_id, my_submitted, selected, judge_pick]
 	_stage(str(view.get("phase", "")))
@@ -348,9 +337,8 @@ func show_state(view: Dictionary, hand: Array, me_id: String, my_submitted: Arra
 	_update_targets()
 
 
-## Cards leaving a deck together go one after another, as a dealer would: your hand first, then
-## the prompts to choose from, then round the seats a card each at a time. Each waits unseen in
-## the deck for its turn, so none of them pass through each other on the way out.
+## Cards leaving a deck together go one after another: your hand first, then the prompts, then round the seats.
+## Each waits unseen in the deck for its turn, so none pass through each other on the way out.
 func _deal(cards: Array) -> void:
 	if cards.size() < 2 or Card3D._calm():
 		return
@@ -359,7 +347,6 @@ func _deal(cards: Array) -> void:
 		for s in slots:
 			var c: Card3D = cards[s[0]]
 			c.hold(now + int(s[1]))
-	# each seat's hand flies as one packet behind its first card
 	var packets := {}
 	for c: Card3D in cards:
 		if c.key.begins_with("seat-"):
@@ -373,11 +360,8 @@ func _deal(cards: Array) -> void:
 			(p[0] as Card3D).lead_packet(p)
 
 
-## Cards dealt together leave their deck one after another, each far enough behind the last
-## that it's clear of the deck before the next turns out of it (sooner, and they'd turn through
-## each other). Each deck deals at once: the prompt deck its prompts, the answer deck your hand
-## card by card and then each seat's hand as one packet, fanning out as it lands. Returns, per
-## deck, [index into keys, delay in ms] pairs.
+## Cards dealt together leave their deck one after another, each far enough behind the last to be clear of the deck
+## before the next turns out of it. Each deck deals at once. Returns, per deck, [index into keys, delay in ms] pairs.
 static func deal_slots(keys: Array) -> Array:
 	var prompts := []  # [index]
 	var hand := []
@@ -401,7 +385,6 @@ static func deal_slots(keys: Array) -> Array:
 	for n in prompts.size():
 		p.append([prompts[n], n * 190.0])
 	out.append(p)
-	# the answer deck: your hand, card by card, then round the seats
 	var gap := clampf(900.0 / maxf(hand.size(), 1), 45.0, 90.0)
 	var a := []
 	var t := 0.0
@@ -424,8 +407,7 @@ static func deal_slots(keys: Array) -> Array:
 	return out
 
 
-## The room answers the round: the camera moves in while the answers are up, and when the winner
-## is turned up it nods and the lamp swells.
+## The camera moves in while the answers are up; when the winner is turned up it nods and the lamp swells.
 func _stage(phase: String) -> void:
 	if phase == _phase:
 		return
@@ -452,8 +434,7 @@ func _process(delta: float) -> void:
 	_update_targets()
 
 
-## A soft golden light behind the winning answer while it's turned up: it flares with the lamp
-## and then holds. (Blended on top, so it costs one small quad and works on every renderer.)
+## A soft golden light behind the winning answer: it flares with the lamp and then holds. One small quad, blended on top, so it works on every renderer.
 func _light_winner(delta: float) -> void:
 	var winners := []
 	if _phase == "reveal":
@@ -507,8 +488,7 @@ func _light_winner(delta: float) -> void:
 		_halo.global_transform = Transform3D(b.scaled(size), mid - b.z * 0.5)
 
 
-## The camera leans toward the pointer; the cards held up to it (your hand, the answers) go with
-## it as one, so they stay put in the window while the table shifts behind them.
+## The camera leans toward the pointer; cards held up to it (your hand, the answers) go with it, so they stay put in the window.
 func _move_camera(delta: float) -> void:
 	var aim := Vector2.ZERO
 	var vp := get_viewport()
@@ -539,7 +519,6 @@ func _track_submits(view: Dictionary, me_id: String) -> void:
 			_submit_order.append(p.id)
 
 
-## The hand spreads around the card under the pointer.
 func _on_hover(card: Card3D, on: bool) -> void:
 	if on:
 		_unhover_at = 0
@@ -572,7 +551,6 @@ func point_at(key: String) -> void:
 		c._set_hover(true)
 
 
-## The spec a card was laid out with (empty when it's gone).
 func spec_for(key: String) -> Dictionary:
 	return _specs.get(key, {})
 

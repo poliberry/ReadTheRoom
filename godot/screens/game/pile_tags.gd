@@ -1,6 +1,5 @@
 extends Control
-## The web's <PileTags> (src/screens/Game.tsx): every played card gets a tag on its bottom edge,
-## with reactions and a favourite button while judging, and who played it once the judge picks.
+## Every played card gets a tag on its bottom edge, with reactions and a favourite button while judging, and who played it once the judge picks.
 ## Positions come from the 3D table (Table3D.card_screen_point) and follow the cards as they move.
 
 signal react(index: int, emoji: Variant)
@@ -97,7 +96,7 @@ func update_view(v: Dictionary, me_id: String, my_submitted: Array) -> void:
 		for j in maxi(cards.size(), pick):
 			keys.append("pile-%d-%d-%d" % [int(v.get("round", 0)), i, j])
 		_keys[i] = keys
-		# tag-in: each tag pops up in turn
+		# each tag pops up in turn
 		if not Prefs.get_value("reduceMotion") and not _seen.has("%s-%d" % [v.get("round"), i]):
 			_seen["%s-%d" % [v.get("round"), i]] = true
 			col.modulate.a = 0
@@ -149,7 +148,7 @@ func _place() -> void:
 		col.position = (Vector2(at.x - sz.x / 2, at.y + dy)).round()
 
 
-## The web caps a name tag at the pile's width (at least 120px) and cuts long names short.
+## A name tag is capped at the pile's width (at least 120px); long names are cut short.
 func _fit_name(col: Control, i: int) -> void:
 	if not col.get_meta("tagged") or not table.has_method("card_screen_rect"):
 		return
@@ -202,9 +201,6 @@ func _input(event: InputEvent) -> void:
 		if col == null or not col.get_global_rect().has_point(event.position):
 			_picker = -1
 			update_view.call_deferred(_view, _me, _mine)
-
-
-# ---------------------------------------------------------------- pieces
 
 
 func _name_tag(p: Dictionary, won: bool) -> Control:
@@ -299,7 +295,7 @@ func _react_row(i: int, sub: Dictionary, mine: bool, faved: bool, phase: String)
 					break
 			flag.pressed.connect(func(): report.emit(text))
 			row.add_child(flag)
-	# the web caps the row at 260px and lets it wrap
+	# the row is capped at 260px and wraps
 	row.custom_minimum_size.x = minf(260, _row_width(row))
 	return row
 
@@ -347,7 +343,7 @@ func _picker_row(i: int, sub: Dictionary) -> Control:
 	return p
 
 
-## A reaction chip (.react-chip): dark pill, or card-coloured when it's mine.
+## A reaction chip: dark pill, or card-coloured when it's mine.
 func _chip(on: bool) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size.y = 28
@@ -390,7 +386,7 @@ func _fill_chip(b: Button, content: Control) -> void:
 	b.custom_minimum_size.x = content.get_combined_minimum_size().x + 22
 
 
-## The round 30px buttons (.react-btn): react, favourite and report.
+## The round 30px buttons: react, favourite and report.
 func _round_button(icon: String, on: bool, fav: bool) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(30, 30)
@@ -419,7 +415,7 @@ func _round_button(icon: String, on: bool, fav: bool) -> Button:
 	ic.position = Vector2(7, 7)
 	b.add_child(ic)
 	if on and fav:
-		# the web fills the heart in when it's your favourite
+		# the heart fills in when it's your favourite
 		var fill := Label.new()
 		fill.text = "♥"
 		fill.add_theme_font_size_override("font_size", 15)

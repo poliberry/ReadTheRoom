@@ -1,13 +1,11 @@
 class_name DockPop
 extends Control
-## A DockButton with a pop-out beside it (the web's .pop-wrap): the base of ChatDock, EmoteButton
-## and ExtrasButton. Subclasses build the pop-out in _build_pop(). In the game's side dock
-## ("hud", the bar along the top) it opens below the button; in the lobby it opens above.
-## The node itself is just the button's size, so it drops into a VBox slot.
+## A DockButton with a pop-out beside it: the base of ChatDock, EmoteButton and ExtrasButton. Subclasses build the pop-out in _build_pop().
+## In the game's top bar ("hud") it opens below the button; in the lobby, above. The node is just the button's size, so it drops into a VBox slot.
 
 var button: DockButton
 var placement := "hud"
-var close_outside := true  ## click anywhere else closes it (the web's useOutside)
+var close_outside := true  ## click anywhere else closes it
 var is_open := false
 var _pop: Control
 
@@ -69,7 +67,7 @@ func _place() -> void:
 	_pop.set_meta("home_y", _pop.position.y)
 
 
-## The web's `rise` keyframes: fade up from 14px lower.
+## Fade up from 14px lower.
 func _rise(c: Control, dur := 0.18) -> void:
 	if Prefs.get_value("reduceMotion"):
 		return
@@ -102,7 +100,7 @@ func _input(event: InputEvent) -> void:
 		set_open(false)
 
 
-## The text box of a .chat-input row: padding 8px 10px, 14px text, with the web's focus look.
+## The text box of a chat input row: padding 8px 10px, 14px text, with a focus ring.
 static func small_input(placeholder: String, max_length: int, value := "") -> LineEdit:
 	var e := UI.text_input(placeholder, value, max_length)
 	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -114,7 +112,7 @@ static func small_input(placeholder: String, max_length: int, value := "") -> Li
 	return e
 
 
-## The browser's :focus-visible outline (3px mustard, 2px out) around a focused text box.
+## A focus ring (3px mustard, 2px out) around a focused text box.
 static func focus_ring(c: Control, radius := 10) -> void:
 	var ring := StyleBoxFlat.new()
 	ring.draw_center = false
@@ -130,7 +128,7 @@ static func focus_ring(c: Control, radius := 10) -> void:
 	c.focus_exited.connect(c.queue_redraw)
 
 
-## A paper panel (.paper) with the given padding, for pop-outs.
+## A paper panel with the given padding, for pop-outs.
 static func paper_panel(padding: int, width: float) -> PanelContainer:
 	var p := PanelContainer.new()
 	var sb := UI.pad(UI.box(UI.CARD, 20, 2, UI.INK, 6), padding, padding)

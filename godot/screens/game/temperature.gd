@@ -1,13 +1,11 @@
 extends Control
-## Room Temperature at the table (the web's src/screens/Temperature.tsx). The spotlight builds a
-## line, everyone secretly predicts how the room will take it, then everyone taps their real
-## reaction. The 3-D table is the classic one: table_view() dresses each phase up as the classic
-## phase that lays the cards out the right way. The game screen (screens/game.gd) asks this for the
+## Room Temperature at the table. The spotlight builds a line, everyone secretly predicts how the room will take it, then everyone taps their real reaction.
+## table_view() dresses each phase up as the classic phase that lays the cards out the right way. The game screen (screens/game.gd) asks this for the
 ## table's view, its picks and its banner, and hands it clicks and keys while the room plays it.
 
 signal changed  ## a pick changed: the table needs drawing again
 
-const REACTIONS := ["laugh", "groan", "gasp", "silence"]  # shared/types.ts TEMP_REACTIONS
+const REACTIONS := ["laugh", "groan", "gasp", "silence"]
 const LABELS := {"laugh": "Laugh", "groan": "Groan", "gasp": "Gasp", "silence": "Silence"}
 const EMOJI := {"laugh": "😂", "groan": "😩", "gasp": "😮", "silence": "😶"}
 const VERBS := {"laugh": "laughed", "groan": "groaned", "gasp": "gasped", "silence": "went quiet"}
@@ -50,9 +48,6 @@ func _ready() -> void:
 	_dock.alignment = BoxContainer.ALIGNMENT_END
 	_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_dock)
-
-
-# ---------------------------------------------------------------- state
 
 
 func active() -> bool:
@@ -157,9 +152,6 @@ func hand_line() -> float:
 	if pitching() and step == "cards":
 		return 0.21
 	return 0.0825 if Room.phase() == "pitch" and not Room.hand.is_empty() else 0.0
-
-
-# ---------------------------------------------------------------- moves
 
 
 func _choose(i: int) -> void:
@@ -314,9 +306,6 @@ func hints() -> Array:
 			return [["move", "Pick"], ["rtr_confirm", "Use prompt"]]
 		return [["move", "Move"], ["rtr_select", "Pick"], ["rtr_confirm", "Pitch"], ["rtr_back", "Other prompt"]]
 	return []
-
-
-# ---------------------------------------------------------------- drawing
 
 
 func _render() -> void:
@@ -499,7 +488,7 @@ static func reaction_color(r: String) -> Color:
 	return SILENCE_GREY
 
 
-## .temp-btn: card white with an ink lift; picked, it fills with its reaction's colour.
+## A reaction button: card white with an ink lift; picked, it fills with its reaction's colour.
 static func style_reaction(b: Button, r: String, on: bool) -> void:
 	var key := "%s|%s" % [on, b.disabled]
 	if b.get_meta("look", "") == key:

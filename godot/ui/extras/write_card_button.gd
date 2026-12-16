@@ -1,8 +1,7 @@
 class_name WriteCardButton
 extends DockButton
-## The table dock's "Write a card" button (the web's <WriteCardButton>, src/ui/WriteCard.tsx):
-## a round pencil button with your Card Points on a mustard badge. It keeps the count up to
-## date from Room by itself; connect `pressed` to open the write-a-card dialog.
+## The table dock's "Write a card" button: a round pencil button with your Card Points on a mustard badge.
+## It keeps the count current from Room by itself; connect `pressed` to open the write-a-card dialog.
 
 
 func _init() -> void:

@@ -1,9 +1,6 @@
 extends Node
-## Checks the recordings of the web's sounds (res://audio, made by tools/audio_export): every
-## sound and loop loads, the loops loop, the full and tense round loops line up, and Sfx plays
-## each one. With no sound card it can't listen, so it records what the mixer outputs instead
-## (AudioEffectRecord on the Master bus) across a loop's wrap and a mood change, and saves the WAVs
-## to $RTR_SHOTS for a look with ffprobe or numpy.
+## Checks the recordings in res://audio (made by tools/audio_export): every sound and loop loads, the loops loop, the round loops line up, and Sfx plays each one.
+## With no sound card it records the mixer's output instead (AudioEffectRecord on Master) across a loop's wrap and a mood change, saving WAVs to $RTR_SHOTS.
 ## Run: RTR_SHOTS_DIR=/tmp/rtr-audio godot/tools/run_local.sh res://tools/audio_test.gd
 ## Exit code 0 when everything passed.
 
@@ -153,7 +150,7 @@ func _play_music() -> void:
 		_fail("set_music('') left music playing")
 
 
-## Shuffle, as in music.ts: a new style for each game, kept through the pause menu.
+## Shuffle: a new style for each game, kept through the pause menu.
 func _shuffle() -> void:
 	_pref("musicStyle", "shuffle")
 	var seen := []

@@ -1,10 +1,7 @@
 class_name CardPointsButton
 extends Button
-## The web's <CardPointsButton> (src/ui/WriteCard.tsx): a small "Write a card" button with your
-## Card Points in a mustard pill. It keeps the count up to date from Room by itself.
-##   var b := CardPointsButton.new()        # .btn.sm (on paper)
-##   var b := CardPointsButton.new(true)    # .btn.sm.dark (on the felt)
-##   b.pressed.connect(func(): Nav.show_modal(WriteCardModal.new()))
+## A small "Write a card" button with your Card Points in a mustard pill. It keeps the count current from Room by itself.
+## CardPointsButton.new() is for paper, CardPointsButton.new(true) for the felt; connect `pressed` to open the dialog.
 
 var dark := false
 var _count: Label
@@ -18,7 +15,7 @@ func _init(is_dark := false) -> void:
 	focus_mode = Control.FOCUS_ALL
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	# take UI.button's look (.btn.sm, the edit icon drawn before the label)
+	# take UI.button's look, with the edit icon drawn before the label
 	var b := UI.button("Write a card", "dark" if dark else "card", "sm", "edit")
 	text = b.text
 	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
@@ -30,7 +27,7 @@ func _init(is_dark := false) -> void:
 	add_theme_font_size_override("font_size", b.get_theme_font_size("font_size"))
 	b.free()
 
-	# .cp-count: a 22px mustard pill, 900 weight
+	# a 22px mustard pill, 900 weight
 	_pill = PanelContainer.new()
 	_pill.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.MUSTARD, 7), 6, 0))
 	_pill.custom_minimum_size = Vector2(22, 22)
@@ -61,7 +58,7 @@ func refresh() -> void:
 		_fit()
 
 
-## Room on the right for the pill: the 10px gap of .btn, then the pill.
+## Room on the right for the pill: the 10px button gap, then the pill.
 func _fit() -> void:
 	var want := _base_right + 10 + _pill.size.x
 	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:

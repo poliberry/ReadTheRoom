@@ -1,5 +1,5 @@
 shader_type canvas_item;
-// Softly blurs what's drawn behind it (the menus' moving 3D table), like the web's filter: blur().
+// Softly blurs what's drawn behind it (the menus' moving 3D table).
 // A spiral of taps from a lower mip of the screen: smooth, and cheap enough to run every frame.
 
 uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap;

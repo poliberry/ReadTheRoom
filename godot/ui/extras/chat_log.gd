@@ -1,10 +1,7 @@
 class_name ChatLog
 extends ScrollContainer
-## The web's <ChatLog> (src/ui/TableExtras.tsx): the room's chat lines, newest at the bottom.
-## Players' names are in their avatar colour ("You" for your own), bots get a small "bot" tag,
-## and the room's own lines (joins, leaves) are muted italics.
-##   var log := ChatLog.new()          # compact = true: up to 180px tall instead of 260
-##   log.show_chat(view.chat, view.players, Auth.my_id())
+## The room's chat lines, newest at the bottom. Names are in the player's avatar colour ("You" for your own), bots get a small "bot" tag,
+## and the room's own lines (joins, leaves) are muted italics. compact = true is up to 180px tall instead of 260.
 
 var compact := false
 var _col: VBoxContainer
@@ -57,7 +54,7 @@ func _to_bottom() -> void:
 		scroll_vertical = int(get_v_scroll_bar().max_value)
 
 
-## A player's line: bold name (in their colour, darkened as the web's filter does), then the text.
+## A player's line: bold name (in their colour, darkened), then the text.
 func _line(m: Dictionary, players: Array, me_id: String) -> RichTextLabel:
 	var avatar := 0
 	for p in players:
@@ -72,25 +69,25 @@ func _line(m: Dictionary, players: Array, me_id: String) -> RichTextLabel:
 	r.mouse_filter = Control.MOUSE_FILTER_PASS
 	r.add_theme_font_override("normal_font", UI.font(600))
 	r.add_theme_font_override("bold_font", UI.font(850))
-	r.add_theme_font_size_override("normal_font_size", 14)  # 13.5px on the web
+	r.add_theme_font_size_override("normal_font_size", 14)
 	r.add_theme_font_size_override("bold_font_size", 14)
 	r.add_theme_color_override("default_color", UI.INK)
 	var mine: bool = m.by == me_id
 	var name := "You" if mine else str(m.get("name", ""))
 	var bb := "[b][color=#%s]%s[/color][/b]" % [name_color(avatar).to_html(false), _esc(name)]
 	if m.get("bot", false):
-		# .chat-bot: a small grey caps tag
+		# a small grey caps tag for bots
 		bb += " [font_size=9][bgcolor=#16130f1a][color=#%s] BOT [/color][/bgcolor][/font_size] " % UI.MUTED.to_html(false)
 	bb += " " + _esc(str(m.get("text", "")))
 	r.text = bb
 	return r
 
 
-## .chat-msg b: the avatar colour through `filter: brightness(0.75) saturate(1.3)`.
+## The avatar colour darkened (brightness 0.75) and saturated (1.3).
 static func name_color(avatar: int) -> Color:
 	var c := UI.avatar_color(avatar)
 	c = Color(c.r * 0.75, c.g * 0.75, c.b * 0.75)
-	# CSS saturate() matrix
+	# saturation matrix
 	var s := 1.3
 	var r := (0.213 + 0.787 * s) * c.r + (0.715 - 0.715 * s) * c.g + (0.072 - 0.072 * s) * c.b
 	var g := (0.213 - 0.213 * s) * c.r + (0.715 + 0.285 * s) * c.g + (0.072 - 0.072 * s) * c.b
@@ -98,7 +95,7 @@ static func name_color(avatar: int) -> Color:
 	return Color(clampf(r, 0, 1), clampf(g, 0, 1), clampf(b, 0, 1))
 
 
-## .chat-sys / .chat-empty: 12px, 700, muted, italic.
+## System and empty-state lines: 12px, 700, muted, italic.
 static func _muted(text: String) -> Label:
 	var l := UI.label(text, 12, 700, UI.MUTED)
 	l.add_theme_font_override("font", italic())
@@ -107,7 +104,7 @@ static func _muted(text: String) -> Label:
 	return l
 
 
-## Archivo has no italic, so (like the browser) slant the upright face.
+## Archivo has no italic, so slant the upright face.
 static func italic() -> FontVariation:
 	if _italic == null:
 		_italic = FontVariation.new()

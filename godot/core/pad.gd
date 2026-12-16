@@ -1,26 +1,14 @@
 extends Node
 ## Controllers and button prompts (autoload `Pad`).
-##
-## Every control the game answers to is an action in ACTIONS, bound to a keyboard key and a pad
-## button, with the glyph to show for each (godot/ui/glyphs, drawn by assets/glyphs/make_glyphs.py).
-## Pad also:
-##   - tells which device was used last, and which prompts to show: "keyboard", "xbox" or
-##     "playstation" (the "buttonPrompts" setting can pin one), emitting `prompts_changed`;
-##   - keeps menus usable with a pad: with nothing focused (a screen or dialog just opened), it
-##     focuses the first control there; it scrolls the focused control into view, closes dialogs
-##     and goes back a page with B;
-##   - hides the mouse pointer while a pad is in use;
-##   - rumbles, if the "rumble" setting is on.
-##
-## Screens choose where pad focus goes by defining `pad_focus_root() -> Control`: return the part
-## of the screen to focus in, or null when the screen drives the pad itself (the game's table).
+## ACTIONS: each control's key, pad button and glyph. Also tracks the last device used (and so which prompts to show),
+## keeps menus usable with a pad (focus, scrolling, B to go back), hides the pointer while a pad is in use, and rumbles.
+## Screens choose where pad focus goes by defining `pad_focus_root() -> Control` (null when the screen drives the pad itself).
 
 signal prompts_changed(style: String)
 signal input_changed(kind: String)  ## "mouse", "keyboard" or "pad"
 
 ## Directions and the face buttons double as Godot's ui_* actions (menu navigation), added in _ready.
 const ACTIONS := {
-	# in the game
 	"rtr_left": {"label": "Previous card", "key": KEY_LEFT, "button": JOY_BUTTON_DPAD_LEFT, "axis": [JOY_AXIS_LEFT_X, -1], "glyph": ["left", "dpad_left", "dpad_left"]},
 	"rtr_right": {"label": "Next card", "key": KEY_RIGHT, "button": JOY_BUTTON_DPAD_RIGHT, "axis": [JOY_AXIS_LEFT_X, 1], "glyph": ["right", "dpad_right", "dpad_right"]},
 	"rtr_select": {"label": "Pick card", "key": KEY_SPACE, "button": JOY_BUTTON_A, "glyph": ["space", "a", "cross"]},
@@ -87,8 +75,7 @@ func _bind(name: String, a: Dictionary) -> void:
 		InputMap.action_add_event(name, m)
 
 
-## Menus: the d-pad and left stick move focus, A presses, B backs out (Godot's own ui_* actions
-## have most of these; make sure of all of them).
+## Menus: d-pad and left stick move focus, A presses, B backs out (adds what Godot's own ui_* actions lack).
 func _pad_ui() -> void:
 	var add_button := func(action: String, button: int):
 		for e in InputMap.action_get_events(action):
@@ -119,9 +106,6 @@ func _pad_ui() -> void:
 		InputMap.action_set_deadzone(a, DEADZONE)
 
 
-# ---------------------------------------------------------------- which device
-
-
 func _input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed:
 		_used_pad(event.device)
@@ -147,8 +131,7 @@ func _used_pad(device: int) -> void:
 	_set_input("pad")
 
 
-## "xbox" or "playstation", from the name the pad reports. Other pads use the Xbox layout
-## (that's how SDL maps them).
+## "xbox" or "playstation" from the name the pad reports; other pads use the Xbox layout (as SDL maps them).
 static func style_of(joy_name: String) -> String:
 	var n := joy_name.to_lower()
 	if n.contains("xbox") or n.contains("xinput"):
@@ -168,10 +151,6 @@ func _set_input(kind: String) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if kind == "pad" else Input.MOUSE_MODE_VISIBLE
 	_update_style()
 	input_changed.emit(kind)
-
-
-func using_pad() -> bool:
-	return last_input == "pad"
 
 
 ## The prompts to show: the setting, or the device in use ("keyboard" also covers the mouse).
@@ -196,9 +175,6 @@ func _on_joy(device: int, connected: bool) -> void:
 		UI.toast_main(host, "Controller connected" if connected else "Controller disconnected")
 
 
-# ---------------------------------------------------------------- glyphs
-
-
 ## The glyph for an action (or an EXTRA_GLYPHS name) in a style (default: the current one).
 func glyph(action: String, in_style := "") -> Texture2D:
 	var s := in_style if in_style != "" else _style
@@ -218,9 +194,6 @@ func texture(set_name: String, name: String) -> Texture2D:
 
 func label(action: String) -> String:
 	return str(ACTIONS[action].label) if ACTIONS.has(action) else action
-
-
-# ---------------------------------------------------------------- menus with a pad
 
 
 func _process(_delta: float) -> void:
@@ -309,9 +282,6 @@ func repeating(action: String, delta: float) -> bool:
 		_held[action] = 0.0
 		return true
 	return false
-
-
-# ---------------------------------------------------------------- rumble
 
 
 ## A short buzz on every connected pad (if the "rumble" setting is on and a pad is in use).

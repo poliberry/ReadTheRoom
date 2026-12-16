@@ -1,9 +1,6 @@
 class_name TauriImport
-## One-time hand-over from the old desktop app. Its last release (src-tauri/src/migrate.rs)
-## downloads this app in its place and leaves user://migrate.json behind:
-## {"session": "...", "settings": {...the web's rtr.settings...}}.
-## Both are taken in on the first launch and the file is removed. Anything this app already has
-## (a session from signing in here, saved settings) wins over the old app's.
+## One-time hand-over from the old desktop app: its last release leaves user://migrate.json ({"session", "settings"}).
+## Both are taken in on first launch and the file is removed; anything this app already has wins.
 
 const FILE := "user://migrate.json"
 

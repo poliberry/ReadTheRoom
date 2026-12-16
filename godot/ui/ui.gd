@@ -1,6 +1,5 @@
 class_name UI
 ## The game's look, shared by every screen: colours, fonts and ready-styled widgets.
-## Values match the web version's src/styles.css so the two look alike.
 
 const INK := Color("#16130f")
 const INK_2 := Color("#26211b")
@@ -20,7 +19,7 @@ const SLAB := Color(14 / 255.0, 19 / 255.0, 26 / 255.0, 0.78)
 
 const AVATAR_COLORS := ["#e8472b", "#e9b23a", "#2f8f83", "#5b86d6", "#9a6ad0", "#e07aa5", "#7aa846", "#d07a3a", "#4fb3cf", "#b84a55", "#8a96a6", "#f0d264"]
 
-## Icons drawn after a button's label (the web puts these on the right); all others go before it.
+## Icons drawn after a button's label; all others go before it.
 const ICONS_AFTER := ["play", "chevron", "next"]
 
 static var _base: FontFile
@@ -36,9 +35,8 @@ static func base_font() -> FontFile:
 	return _base
 
 
-## The interface font (the uiFont setting; Archivo by default) at a weight (100-900) and width
-## (62-125, % of normal). Display type (width 72 and narrower, the web's .display) stays Archivo.
-## The returned font follows the setting: changing it re-points every font handed out.
+## The interface font (the uiFont setting; Archivo by default) at a weight (100-900) and width (62-125, % of normal).
+## Display type (width 72 and narrower) stays Archivo. The returned font follows the setting: changing it re-points every font handed out.
 static func font(weight := 500, width := 100, spacing := 0) -> FontVariation:
 	var key := "%d/%d/%d" % [weight, width, spacing]
 	if not _fonts.has(key):
@@ -81,18 +79,14 @@ static func icon(name: String) -> Texture2D:
 	return _icons[name]
 
 
-# ---------------------------------------------------------------- styles
-
-
 static func box(bg: Color, radius := 14, border := 0, border_color := INK, lift := 0, shift := 0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.set_corner_radius_all(radius)
 	s.set_border_width_all(border)
 	s.border_color = border_color
-	# The web's hard "lift" (box-shadow: 0 4px 0 ink) sits OUTSIDE the box: drawn as a thick bottom
-	# border in the expand margin, so it takes no layout space and content centres on the face.
-	# shift moves the face down (hover -2, pressed +3, like the web's translateY).
+	# The hard "lift" shadow (0 4px 0 ink) sits OUTSIDE the box: drawn as a thick bottom border in the expand margin,
+	# so it takes no layout space and content centres on the face. shift moves the face down (hover -2, pressed +3).
 	if lift or shift:
 		s.border_width_bottom = border + lift
 		s.expand_margin_bottom = lift + shift
@@ -119,7 +113,7 @@ static func theme() -> Theme:
 	t.set_color("font_color", "Label", PAPER)
 	t.set_constant("line_spacing", "Label", 0)
 
-	# the web's inputs: paper fill, faint ink border; focus = ink border + a 3px ink lift
+	# inputs: paper fill, faint ink border; focus = ink border + a 3px ink lift
 	var field := pad(box(PAPER, 10, 2, Color(INK, 0.2)), 14, 11)
 	var field_focus := pad(box(PAPER, 10, 2, INK, 3), 14, 11)
 	for type in ["LineEdit", "TextEdit"]:
@@ -160,9 +154,6 @@ static func _focus_ring() -> StyleBoxFlat:
 	return s
 
 
-# ---------------------------------------------------------------- widgets
-
-
 static func label(text: String, size := 15, weight := 500, color := PAPER, width := 100) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -172,13 +163,13 @@ static func label(text: String, size := 15, weight := 500, color := PAPER, width
 	return l
 
 
-## Big condensed uppercase headline (.display / .h1 / .h2 on the web).
+## Big condensed uppercase headline.
 static func heading(text: String, size := 34, color := PAPER, width := 75) -> Label:
 	var l := label(text.to_upper(), size, 850, color, width)
 	return l
 
 
-## Small spaced-out caps label above a heading (.eyebrow).
+## Small spaced-out caps label above a heading.
 static func eyebrow(text: String, color := MUTED) -> Label:
 	var l := Label.new()
 	l.text = text.to_upper()
@@ -188,7 +179,7 @@ static func eyebrow(text: String, color := MUTED) -> Label:
 	return l
 
 
-## A chunky ink-bordered button (.btn). kind: card, primary, dark, mustard, ok. size: sm, md, lg, xl.
+## A chunky ink-bordered button. kind: card, primary, dark, mustard, ok. size: sm, md, lg, xl.
 static func button(text: String, kind := "card", size := "md", icon_name := "") -> Button:
 	var b := Button.new()
 	b.text = text.to_upper()
@@ -199,8 +190,7 @@ static func button(text: String, kind := "card", size := "md", icon_name := "") 
 	var sizes := {"sm": [12, 12, 7, 10], "md": [15, 20, 11, 12], "lg": [19, 26, 15, 14], "xl": [22, 30, 18, 16]}
 	var z: Array = sizes.get(size, sizes.md)
 	var radius: int = z[3]
-	# the web's .btn: a 4px lift; hover rises 2px onto a 6px lift, pressed sinks 3px onto 1px.
-	# Content margins move with the face so the label stays centred on it.
+	# a 4px lift; hover rises 2px onto a 6px lift, pressed sinks 3px onto 1px. Content margins move with the face so the label stays centred.
 	var face := func(bg: Color, lift: int, shift: int, edge := INK) -> StyleBox:
 		var sb := pad(box(bg, radius, 2, edge, lift, shift), z[1], z[2])
 		sb.content_margin_top = z[2] + shift
@@ -209,7 +199,7 @@ static func button(text: String, kind := "card", size := "md", icon_name := "") 
 	var normal: StyleBox = face.call(c[0], 4, 0)
 	var hover: StyleBox = face.call(c[0], 6, -2)
 	var pressed: StyleBox = face.call(c[0], 1, 3)
-	# disabled: the web's opacity 0.55 with the colour washed out (saturate 0.2)
+	# disabled: opacity 0.55 with the colour washed out (saturate 0.2)
 	var washed: Color = c[0].lerp(Color(c[0].get_luminance(), c[0].get_luminance(), c[0].get_luminance()), 0.8)
 	var disabled: StyleBox = face.call(Color(washed, 0.55), 4, 0, Color(INK, 0.55))
 	(disabled as StyleBoxFlat).bg_color = washed.lerp(PAPER, 0.45)
@@ -224,8 +214,7 @@ static func button(text: String, kind := "card", size := "md", icon_name := "") 
 		b.add_theme_color_override(state, c[1])
 	b.add_theme_color_override("font_disabled_color", Color(c[1], 0.55))
 	if icon_name:
-		# The icon sits beside the label and the pair stays centred, like the web's inline icons.
-		# Godot would pin a Button icon to the edge, so it is drawn here instead.
+		# The icon sits beside the label and the pair stays centred; Godot would pin a Button icon to the edge, so it is drawn here.
 		var tex := icon(icon_name)
 		var iw: int = z[0] + 4
 		var gap := 10
@@ -268,8 +257,7 @@ static func button(text: String, kind := "card", size := "md", icon_name := "") 
 	return b
 
 
-## A press you can feel: the button gives a little under the pointer and springs back when let
-## go (scaled about its middle, so its place in the layout never changes). Off with Reduce motion.
+## A press you can feel: the button gives a little under the pointer and springs back (scaled about its middle). Off with Reduce motion.
 static func squish(b: BaseButton) -> void:
 	var to := func(s: float, secs: float, springy: bool):
 		if Prefs.get_value("reduceMotion") or not b.is_inside_tree():
@@ -290,10 +278,8 @@ static func squish(b: BaseButton) -> void:
 	b.button_up.connect(func(): to.call(1.0, 0.28, true))
 
 
-## Chrome rounds a font's ascent and descent to whole pixels; Godot rounds both up, which leaves
-## small caps text sitting up to a pixel high in its pill or button. This wraps every Label's and
-## Button's font in a variation that trims the extra pixel, so text centres like the web's.
-## (Hooked to node_added by main; the wrapper follows UI-font changes through its base font.)
+## Godot rounds a font's ascent and descent both up, which leaves small caps text up to a pixel high in its pill or button.
+## This wraps every Label's and Button's font in a variation that trims the extra pixel (hooked to node_added by main).
 static var _metric_fixes := {}
 static var _metric_sources := {}  ## copy -> the variation it copies (to follow UI-font changes)
 static var _metric_watch := false
@@ -336,8 +322,7 @@ static func fix_text_metrics(n: Variant) -> void:
 		c.add_theme_font_override("font", _metric_fixes[key])
 
 
-## Moves a button's child (laid out by hand, not by content margins) with the face as it rises on
-## hover and sinks when pressed, like the web's translateY on .btn.
+## Moves a button's child (laid out by hand) with the face as it rises on hover and sinks when pressed.
 static func ride_face(b: BaseButton, child: Control) -> void:
 	var base := [child.offset_top, child.offset_bottom]
 	b.draw.connect(func():
@@ -353,7 +338,7 @@ static func ride_face(b: BaseButton, child: Control) -> void:
 			child.offset_bottom = base[1] + d)
 
 
-## A square icon button on the felt (.icon-btn). On paper, pass on_paper = true.
+## A square icon button on the felt. On paper, pass on_paper = true.
 static func icon_button(icon_name: String, tip := "", on_paper := false, size := 44) -> Button:
 	var b := Button.new()
 	b.icon = icon(icon_name)
@@ -375,21 +360,21 @@ static func icon_button(icon_name: String, tip := "", on_paper := false, size :=
 	return b
 
 
-## A sheet of paper with an ink border (.paper): the panels on every screen.
+## A sheet of paper with an ink border: the panels on every screen.
 static func paper(padding := 24, radius := 20) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", pad(box(CARD, radius, 2, INK, 6), padding, padding))
 	return p
 
 
-## A dark see-through panel on the felt (.slab).
+## A dark see-through panel on the felt.
 static func slab(padding := 12, radius := 14) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", pad(box(SLAB, radius, 2, Color(PAPER, 0.12)), padding, padding))
 	return p
 
 
-## A small rounded tag (.tag).
+## A small rounded tag.
 static func tag(text: String, bg := INK, fg := PAPER, border := Color(0, 0, 0, 0)) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", pad(box(bg, 6, 2 if border.a > 0 else 0, border), 7, 1))
@@ -416,14 +401,14 @@ static func avatar(p: Dictionary, size := 40) -> Control:
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ic.set_anchors_preset(Control.PRESET_FULL_RECT)
-		var m := size * 0.19  # the web's svg is 62% of the circle
+		var m := size * 0.19  # the glyph is 62% of the circle
 		ic.offset_left = m
 		ic.offset_top = m
 		ic.offset_right = -m
 		ic.offset_bottom = -m
 		c.add_child(ic)
 		return c
-	# the web's .avatar: ink initials, 900 weight, 80% width, 0.42 of the size
+	# ink initials, 900 weight, 80% width, 0.42 of the size
 	var l := label(initials(str(p.get("name", "?"))).to_upper(), int(size * 0.42), 900, INK, 80)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -492,19 +477,17 @@ static func margin(child: Control, l: int, t: int, r: int, b: int) -> MarginCont
 	return m
 
 
-## A short message that slides in at the bottom of the screen and fades out.
-## Where toasts drop in: along the bottom (30 up), or, during a game, where the bottom holds your
-## hand, the banner and the reveal and the played cards fill the middle, at the top centre
-## between the buttons (toast_top set to how far down).
+## A short message that slides in at the bottom of the screen and fades out. During a game it drops in at the top centre,
+## between the buttons, since the bottom holds the hand and the middle the banner and cards (toast_top: how far down).
 static var toast_top := -1.0
 static var toast_max_width := 560.0  ## narrower at the top of a game, between the buttons
 
 
 static func toast(host: Control, text: String, _error := false) -> void:
-	# the web's .toast: ink, 12px corners, an accent bar on the left, a dark drop, slides up and fades
+	# ink, 12px corners, an accent bar on the left, a dark drop, slides up and fades
 	for old in host.get_children():
 		if old.has_meta("toast"):
-			old.queue_free()  # one at a time, like the web
+			old.queue_free()  # one at a time
 	var p := PanelContainer.new()
 	p.set_meta("toast", true)
 	var sb := box(INK, 12, 2, INK)
@@ -551,12 +534,9 @@ static func toast(host: Control, text: String, _error := false) -> void:
 	tw.chain().tween_callback(p.queue_free)
 
 
-# ---------------------------------------------------------------- forms
-
-
-## A settings line (the web's <SettingRow>): bold label, optional muted hint, control on the right.
+## A settings line: bold label, optional muted hint, control on the right.
 static func setting_row(title: String, hint: String, control: Control) -> HBoxContainer:
-	# (10px above and below, as the web's padding: 10px 0)
+	# 10px above and below
 	var row := hbox(16)
 	var text := vbox(2)
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -572,7 +552,7 @@ static func setting_row(title: String, hint: String, control: Control) -> HBoxCo
 	return row
 
 
-## A labelled form field (.field): small caps label over the control.
+## A labelled form field: small caps label over the control.
 static func field(title: String, control: Control) -> VBoxContainer:
 	var f := vbox(6)
 	var l := eyebrow(title)
@@ -593,7 +573,7 @@ static func text_input(placeholder := "", value := "", max_length := 0) -> LineE
 	return e
 
 
-## A volume-style slider (the web's range input): red fill up to the knob, round paper knob.
+## A volume-style slider: red fill up to the knob, round paper knob.
 static func slider(value: float, lo := 0.0, hi := 1.0, step := 0.01) -> HSlider:
 	var s := HSlider.new()
 	s.min_value = lo
@@ -650,7 +630,7 @@ static func _knob_texture() -> Texture2D:
 	return _knob
 
 
-## A checkbox square (.check): ink fill with a tick when on.
+## A checkbox square: ink fill with a tick when on.
 static func check(on: bool) -> Panel:
 	var p := Panel.new()
 	p.custom_minimum_size = Vector2(22, 22)
@@ -669,18 +649,6 @@ static func check(on: bool) -> Panel:
 		ic.offset_bottom = -3
 		p.add_child(ic)
 	return p
-
-
-## A vertical scroll area that fills its parent; add content to the returned box.
-static func scroll_column(gap := 10) -> Array:
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var col := vbox(gap)
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.add_child(col)
-	return [sc, col]
 
 
 ## The main window (for toasts from anywhere).

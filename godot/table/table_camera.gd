@@ -1,10 +1,8 @@
 class_name TableCamera
 extends Camera3D
-## The camera over the table. It sits where it always has (TableLayout.CAM_POS), and gives a
-## little to what's going on: it leans a touch toward the pointer (so the table has depth as you
-## look around it), moves in while the answers are held up to be judged, and nods at the reveal.
-## Cards held up to the camera ride with it exactly (Table3D carries them by step()'s result).
-## With Reduce motion on it stays put.
+## The camera over the table, at TableLayout.CAM_POS. It leans a touch toward the pointer, moves in while the answers are held up
+## to be judged, and nods at the reveal. Cards held up to it ride with it exactly (Table3D carries them by step()'s result).
+## Reduce motion keeps it still.
 
 const HOME := Vector3(0, 7.4, 7.6)
 const LOOK := Vector3(0, -0.2, 0.2)

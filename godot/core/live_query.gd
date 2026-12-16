@@ -1,18 +1,10 @@
 class_name LiveQuery
 extends Node
-## A live query over Neon Realtime (the web's @neon/realtime/client): the server seals a query,
-## this subscribes to it over a WebSocket and hands over the result each time it changes.
-##
-## Only what this game's queries need: one row each (the room's view plus our hand). Every change
-## carries whole rows, and the row's "version" lets the caller ignore anything older than what it
-## shows, so ticks are applied as they commit rather than reconciled against MVCC snapshots. When
-## anything looks off (a hole in the ticks, an error, a dropped connection) it subscribes afresh;
-## the caller polls meanwhile.
-##
-## Add it to the tree, then start(). Signals:
-##   changed(row)   the result: the row as a Dictionary (column name -> value), or null when the
-##                  query returns nothing (not a member any more, or the room has gone)
-##   status(s)      "connecting", "live" or "error"
+## A live query over Neon Realtime: subscribes over a WebSocket to a query the server sealed and hands over the result each time it changes.
+## One row each (the room's view plus our hand); the row's "version" lets the caller drop anything older than what it shows.
+## On a hole in the ticks, an error or a dropped connection it subscribes afresh; the caller polls meanwhile.
+## changed(row): the row as a Dictionary, or null when the query returns nothing (not a member, room gone).
+## status(s): "connecting", "live" or "error".
 
 signal changed(row: Variant)
 signal status(s: String)
