@@ -1,10 +1,10 @@
 import type pg from "pg";
-import { getSound, searchSounds, soundboardEnabled } from "./freesound";
+import { getSound } from "./freesound";
 import { packClip, packMusic } from "./sounds";
 import { HTTPException } from "hono/http-exception";
 import { createRealtime, rawSql } from "@neon/realtime/server";
 import { waitUntil } from "@neon/functions";
-import type { BotPlan, BotWork } from "../../shared/bots";
+import type { BotWork } from "../../shared/bots";
 import { brainEnabled, think } from "./brain";
 import * as engine from "../../shared/engine";
 import * as temperature from "../../shared/temperature";
@@ -259,25 +259,11 @@ export async function mutate(
 /** Ask the model whether a bot answers the chat, and post the answer if so. */
 async function askChat(roomId: string, work: BotWork) {
   const plan = await think(work);
-  if (!plan || (!plan.says?.length && !plan.effect && !plan.sound && !plan.card)) return;
-  await findBotSound(plan, `bots:${roomId}`);
+  if (!plan || (!plan.says?.length && !plan.effect && !plan.card)) return;
   try {
     await mutate(roomId, null, (s) => void engine.applyBotChat(s, work.key, plan), { requireMember: false });
   } catch (e) {
     console.warn(`bot chat: couldn't post the reply: ${(e as Error).message}`);
-  }
-}
-
-/** Looks the soundboard words up on Freesound and picks one of the best matches (into `plan.soundClip`). */
-export async function findBotSound(plan: BotPlan, who: string) {
-  if (!plan.sound) return;
-  try {
-    if (!(await soundboardEnabled())) return;
-    const found = (await searchSounds(who, plan.sound)).filter((x) => x.duration <= 6);
-    const pick = found.slice(0, 4)[Math.floor(Math.random() * Math.min(4, found.length))];
-    if (pick) plan.soundClip = pick;
-  } catch (e) {
-    console.warn(`bot sound: couldn't find "${plan.sound}": ${(e as Error).message}`);
   }
 }
 
