@@ -131,7 +131,8 @@ static var _shared: TableSet
 
 
 ## The run's one table set. It is built the first time it's asked for, then handed between the menu backdrop and the game's
-## table, so starting or leaving a game moves it rather than building the room again. A change of quality builds it afresh.
+## table, so starting or leaving a game moves it rather than building the room again. A change of quality builds it afresh,
+## and so does a set that went with its holder (a table freed while it still had it, as when the window closes mid-game).
 static func take(new_parent: Node) -> TableSet:
 	var want_low: bool = Prefs.get_value("quality") == "low"
 	if is_instance_valid(_shared) and _shared.low != want_low:
@@ -147,12 +148,6 @@ static func take(new_parent: Node) -> TableSet:
 			p.remove_child(_shared)
 		new_parent.add_child(_shared)
 	return _shared
-
-
-## Lets go of the set without freeing it, for a holder that is about to be freed.
-static func release(holder: Node) -> void:
-	if is_instance_valid(_shared) and _shared.get_parent() == holder:
-		holder.remove_child(_shared)
 
 
 ## Reflections of the room for polished things (brass, glass, lacquer): a small sky never drawn as the background. Rendered once.
@@ -290,8 +285,9 @@ func _build_chips() -> void:
 		for i in int(s[2]):
 			var at: Vector3 = s[1] + Vector3(rng.randf_range(-0.012, 0.012), 0.012 + CHIP_THICK * (i + 0.5), rng.randf_range(-0.012, 0.012))
 			where[s[0]].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU), at))
-		add_child(_contact(0.33, 0.42 if int(s[2]) > 1 else 0.3).duplicate())
-		get_child(get_child_count() - 1).position = s[1] + Vector3(0, 0.014, 0)
+		var shade := _contact(0.33, 0.42 if int(s[2]) > 1 else 0.3)
+		shade.position = s[1] + Vector3(0, 0.014, 0)
+		add_child(shade)
 	for c in 3:
 		var mesh: ArrayMesh = chip.duplicate()
 		var mats := [colors[c][0], colors[c][1], colors[c][0].lerp(Color("#f4ead0"), 0.12)]

@@ -101,12 +101,6 @@ func _ready() -> void:
 	Look.bus().changed.connect(_on_look_changed)
 
 
-func _notification(what: int) -> void:
-	# the set is shared (TableSet.take): hand it back rather than free it with the table
-	if what == NOTIFICATION_PREDELETE:
-		TableSet.release(self)
-
-
 func _on_look_changed() -> void:
 	_apply_table_look()
 	for deck in [_prompt_deck, _response_deck]:
