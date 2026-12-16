@@ -1,6 +1,6 @@
 class_name Switch
 extends Button
-## An on/off switch: a pill that fills red with the knob sliding right.
+## An on/off switch: a pill that fills red as a brass-rimmed knob slides right.
 
 signal changed(on: bool)
 
@@ -43,10 +43,14 @@ func _animate() -> void:
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, Vector2(48, 28))
 	r.position.y = (size.y - 28) / 2
-	var bg := UI.PAPER.lerp(UI.ACCENT, clampf(_knob, 0, 1))
-	draw_style_box(UI.box(bg, 14, 2, UI.INK), r)
+	var k := clampf(_knob, 0, 1)
+	var bg := UI.PAPER.darkened(0.12).lerp(UI.ACCENT, k)
+	draw_style_box(UI.box(bg, 14, 2, UI.EDGE), r)
 	var c := r.position + Vector2(14 + 20 * _knob, 14)
-	draw_circle(c, 10, UI.INK.lerp(UI.CARD, clampf(_knob, 0, 1)), true, -1, true)
+	draw_circle(c + Vector2(0, 1.5), 10, Color(0, 0, 0, 0.25), true, -1, true)
+	draw_circle(c, 10, UI.EDGE, true, -1, true)
+	draw_circle(c, 8.5, UI.BRASS, true, -1, true)
+	draw_circle(c, 6.5, UI.INK_3.lerp(UI.CARD, k), true, -1, true)
 	if has_focus() and get_viewport().gui_get_focus_owner() == self:
 		draw_style_box(UI._focus_ring(), r)
 	modulate.a = 0.5 if disabled else 1.0

@@ -41,7 +41,7 @@ func _ready() -> void:
 	var col := UI.vbox(16)
 	form.add_child(col)
 	_eyebrow = UI.eyebrow("")
-	_title = UI.heading("", 34, UI.INK)
+	_title = UI.title("", 32, UI.INK)
 	col.add_child(UI.vbox(4, [_eyebrow, _title]))
 
 	_seg = Seg.new([["signIn", "Sign in"], ["signUp", "New account"]], "signIn", false, true)
@@ -83,7 +83,7 @@ func _set_mode(mode: String) -> void:
 	_mode = mode
 	var up := mode == "signUp"
 	_eyebrow.text = "Wildmouth Account".to_upper()
-	_title.text = ("Sign up" if up else "Sign in").to_upper()
+	_title.text = "New account" if up else "Sign in"
 	_name_row.visible = up
 	_submit.text = ("Create account" if up else "Sign in").to_upper()
 	_error.visible = false

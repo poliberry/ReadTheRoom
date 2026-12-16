@@ -10,6 +10,7 @@ const PauseMenu := preload("res://screens/game/pause_menu.gd")
 const Results := preload("res://screens/game/results.gd")
 const ReportModal := preload("res://screens/game/report_modal.gd")
 const Temperature := preload("res://screens/game/temperature.gd")
+const Chaos := preload("res://screens/game/chaos.gd")
 
 const DOUBLE_CLICK_MS := 400
 
@@ -45,6 +46,7 @@ var _soundboard_slot: Control
 
 var _results: Results
 var _temp: Temperature
+var _chaos: Chaos
 var _top_left: HBoxContainer
 
 var _cursor := -1  ## index into _targets() (-1: not on a card yet)
@@ -210,6 +212,9 @@ func _build_hud() -> void:
 	_temp.changed.connect(_render)
 	_hud.add_child(_temp)
 
+	_chaos = Chaos.new()
+	_hud.add_child(_chaos)
+
 	_effects = EffectsLayer.new()
 	_hud.add_child(_effects)
 
@@ -267,10 +272,25 @@ func _process(delta: float) -> void:
 		base = _reveal.position.y - 12
 	if _temp.active():
 		base = _temp.banner_bottom(base)
+	_chaos.layout(base, _plates.my_rect(), 16.0 + 58.0 + 10.0)
+	_perk_key()
+	_callout.covered = _chaos.banner_showing()
 	_callout.set_home_y(roundf(base - _callout.get_combined_minimum_size().y))
 	UI.toast_top = 14.0
 	UI.toast_max_width = 400.0
 	_pad_process(delta)
+
+
+## P or the left trigger opens your perks (and closes them again). Polled: a trigger is an axis, and sends a stream of events.
+func _perk_key() -> void:
+	if not Input.is_action_just_pressed("rtr_perk") or Room.paused or not _chaos.can_open_sheet():
+		return
+	var f := get_viewport().gui_get_focus_owner()
+	if f is LineEdit or f is TextEdit:
+		return
+	var modals := Nav.modals()
+	if modals.is_empty() or modals[-1] == _chaos._sheet:
+		_chaos.toggle_sheet()
 
 
 ## Top of your hand as a share of the window height.
@@ -281,7 +301,7 @@ func _hand_line() -> float:
 	var me := Room.me()
 	if (phase != "choosing" and phase != "submitting") or me.is_empty() or me.get("waiting", false) or Room.hand.is_empty():
 		return 0.0
-	if Room.is_judge() or me.get("submitted", false):
+	if Room.judge_sits() or Room.benched() or me.get("submitted", false):
 		return 0.0825
 	return 0.21
 
@@ -313,9 +333,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_hud_mode(true)
 			_hud_from_chat = true
 			chat.set_open(true)
+	elif _chaos.voting() and (event.is_action_pressed("rtr_select") or event.is_action_pressed("rtr_confirm")):
+		_chaos.vote_panel().vote()
+		_render()
 	elif event is InputEventKey and event.keycode >= KEY_1 and event.keycode <= KEY_9:
 		var n: int = event.keycode - KEY_1
-		if _can_play() and n < Room.hand.size():
+		if _chaos.voting():
+			_chaos.vote_panel().vote(n)
+			_render()
+		elif _can_play() and n < Room.hand.size():
 			_toggle(Room.hand[n].id)
 		elif _can_judge() and n < Room.view.get("submissions", []).size():
 			_choose(n)
@@ -407,7 +433,7 @@ func _targets() -> Array:
 		var choices: Array = v.get("promptChoices", []) if v.get("promptChoices") is Array else []
 		for i in choices.size():
 			out.append({"kind": "choice", "key": "choice-%s" % choices[i].get("id"), "index": i})
-	elif phase in ["judging", "reveal"]:
+	elif phase in ["judging", "vote", "reveal"] and not _chaos.voting():
 		var subs: Array = v.get("submissions", []) if v.get("submissions") is Array else []
 		for i in subs.size():
 			if subs[i].get("cards") != null:
@@ -470,6 +496,10 @@ func _pad_process(delta: float) -> void:
 		if _temp.active():
 			if left or right:
 				_temp.move_cursor(-1 if left else 1)
+		elif _chaos.voting():
+			if left or right:
+				_chaos.vote_panel().move(-1 if left else 1)
+				_render()
 		elif left:
 			_move_cursor(-1)
 		elif right:
@@ -483,6 +513,9 @@ func _pad_process(delta: float) -> void:
 	var showing := Pad.last_input != "mouse" and free and _cursor_target() != null
 	if _temp.active():
 		_table.point_at(_temp.pointed() if Pad.last_input != "mouse" and free else "")
+	elif _chaos.voting():
+		var pile := _chaos.vote_panel().pile_of(_chaos.vote_panel().cursor)
+		_table.point_at("pile-%d-%d-0" % [int(Room.view.get("round", 0)), pile] if Pad.last_input != "mouse" and free and pile >= 0 else "")
 	else:
 		_table.point_at(_cursor_target().key if showing else "")
 	_cursor_mark.visible = showing
@@ -529,6 +562,8 @@ func _render_controls(free: bool) -> void:
 			mode = "hud"
 		elif free and _temp.active():
 			mode = "temp"
+		elif free and _chaos.voting():
+			mode = "vote"
 		elif free:
 			mode = "play" if _can_play() else ("judge" if (_can_judge() or _can_choose()) else ("pile" if t != null or not _targets().is_empty() else "idle"))
 	var key := "%s|%s|%d|%s" % [mode, Pad.style(), _pick_count(), JSON.stringify(_temp.hints()) if mode == "temp" else ""]
@@ -544,14 +579,17 @@ func _render_controls(free: bool) -> void:
 				hints = [["move", "Pick"], ["rtr_confirm", "Crown" if _can_judge() else "Use prompt"]]
 			"pile":
 				hints = [["move", "Move"], ["rtr_favourite", "Favourite"], ["rtr_react", "React"]]
+			"vote":
+				hints = [["move", "Choose"], ["rtr_select", "Vote"]]
 			"hud":
 				hints = [["accept", "Press"], ["cancel", "Back to the cards"]]
 			"temp":
 				hints = _temp.hints()
 		if Room.watching and mode != "hud" and mode != "":
 			hints = [["rtr_chat", "Chat"], ["rtr_pause", "Menu"]]
-		elif mode in ["play", "judge", "pile", "idle", "temp"]:
-			hints += [["rtr_chat", "Chat"], ["rtr_hud", "Action bar"]]
+		elif mode in ["play", "judge", "pile", "idle", "temp", "vote"]:
+			# the vote panel takes the middle: keep the bar short beside it
+			hints += [["rtr_hud", "Action bar"]] if mode == "vote" else [["rtr_chat", "Chat"], ["rtr_hud", "Action bar"]]
 		for h in hints:
 			_controls.add_child(Glyph.hint(h[0], h[1], 22, Color(UI.PAPER, 0.85)))
 		_controls_panel.visible = not hints.is_empty()
@@ -573,7 +611,7 @@ func _can_play() -> bool:
 	if Room.watching:
 		return false
 	var me := Room.me()
-	return Room.phase() == "submitting" and not Room.is_judge() and not bool(me.get("submitted", false)) and not bool(me.get("waiting", false))
+	return Room.phase() == "submitting" and not Room.judge_sits() and not Room.benched() and not bool(me.get("submitted", false)) and not bool(me.get("waiting", false))
 
 
 func _can_judge() -> bool:
@@ -655,7 +693,10 @@ func _on_card(spec: Dictionary) -> void:
 	if _temp.active():
 		_temp.on_card(key, spec, double)
 		return
-	if key.begins_with("choice-") or key.begins_with("pile-"):
+	if key.begins_with("pile-") and _chaos.voting():
+		_chaos.vote_panel().vote(_chaos.vote_panel().option_for_pile(int(spec.get("index", -1))))
+		_render()
+	elif key.begins_with("choice-") or key.begins_with("pile-"):
 		var i := int(spec.get("index", -1))
 		if double and dbl_play and (_can_judge() or _can_choose()):
 			_crown(i)
@@ -786,10 +827,12 @@ func _render() -> void:
 		return
 	var me_id := Auth.my_id()
 	var phase := Room.phase()
+	_chaos.update_view(v, me_id, Room.watching, _selected)
 	if _temp.active():
 		_table.show_state(_temp.table_view(), Room.hand, me_id, Room.submitted, _temp.selected(), _temp.judge_pick())
 	else:
-		_table.show_state(v, Room.hand, me_id, Room.submitted, _selected, _judge_pick)
+		# in a vote the answer you're on (or voted for) lights like a judge's pick
+		_table.show_state(v, Room.hand, me_id, Room.submitted, _selected, _chaos.vote_panel().shown_pile() if phase == "vote" else _judge_pick)
 	_plates.update_view(v, me_id)
 	_timer.update_view(v)
 	if _temp.active():
@@ -953,6 +996,11 @@ func _sounds(v: Dictionary) -> void:
 			Pad.rumble(0.35, 0.0, 0.15)
 		if phase == "judging":
 			_later(0.15, "card")
+		if phase == "vote":
+			_later(0.15, "card")
+			if Room.chaos.get("canVote", false):
+				Sfx.play("yourTurn")
+				Pad.rumble(0.4, 0.2, 0.16)
 		if phase == "predict":
 			_later(0.12, "card")
 		if phase == "react":
@@ -1013,14 +1061,32 @@ func _update_music() -> void:
 		if dl != null:
 			var left := float(dl) - Api.server_now()
 			cue["urgent"] = left > 0.0 and left < 10000.0
-	cue.merge(_chaos_cue(v), true)
+	var chaos := _chaos_cue(v)
+	if scene == "pause":
+		chaos.erase("scene")
+	cue.merge(chaos, true)
 	Sfx.set_cue(cue)
 
 
 ## The one place the Chaos view fields become music cue keys: hot_potato, blackout, match_point and sudden_death (bools),
-## and "scene": "vote" for the vote suspense. Nothing is mapped until the view carries them.
-func _chaos_cue(_v: Dictionary) -> Dictionary:
-	return {}
+## and "scene": "vote" for the vote suspense. The same reading of the view as shared/chaos.ts musicCue, so the TV and the web agree.
+static func _chaos_cue(v: Dictionary) -> Dictionary:
+	var c = v.get("chaos")
+	var phase := str(v.get("phase", ""))
+	if not (c is Dictionary) or phase in ["", "lobby", "gameOver"]:
+		return {}
+	var cue := {}
+	if phase == "vote":
+		cue["scene"] = "vote"
+	if c.get("suddenDeath") is Array:
+		cue["sudden_death"] = true
+	elif phase == "submitting" and c.get("event") == "hotPotato":
+		cue["hot_potato"] = true
+	elif phase in ["choosing", "submitting"] and c.get("event") == "blackout":
+		cue["blackout"] = true
+	if c.get("matchPoint") is Array and not (c.matchPoint as Array).is_empty():
+		cue["match_point"] = true
+	return cue
 
 
 func _awards(v: Dictionary) -> void:

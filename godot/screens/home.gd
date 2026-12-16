@@ -189,7 +189,7 @@ func _tile(mode: String, title: String, about: String, tag: Array, action: Calla
 	face.get_node("Face/Mask").add_child(body)
 	# top right: a chevron chip
 	var corner := PanelContainer.new()
-	corner.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.CARD, 17, 2, UI.INK), 7, 7))
+	corner.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.CARD, 17, 2, UI.EDGE), 7, 7))
 	var chev := TextureRect.new()
 	chev.texture = UI.icon("chevron")
 	chev.custom_minimum_size = Vector2(16, 16)
@@ -225,14 +225,14 @@ func _tile_state(b: Button, rise: float, depth: int, zoom: float) -> void:
 	tw.tween_property(pic, "scale", Vector2(zoom, zoom), 0.4)
 
 
-## A tile's frame: an ink lift under a rounded face that crops the screenshot and draws an ink edge.
+## A tile's frame: a dark lift (and its shadow) under a rounded face that crops the screenshot and draws a brass edge.
 ## Nodes: Lift, Face/Mask/Shot, Face/Edge. Text goes in Face/Mask, corner chips in Face.
 func _frame(mode: String) -> Control:
 	var t := Control.new()
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var lift := Panel.new()
 	lift.name = "Lift"
-	lift.add_theme_stylebox_override("panel", UI.box(UI.INK, 18))
+	lift.add_theme_stylebox_override("panel", UI.shadow(UI.box(Color("#0d0a08"), 18), 14, 6, 0.5))
 	lift.set_anchors_preset(Control.PRESET_FULL_RECT)
 	lift.position.y = 6
 	t.add_child(lift)
@@ -255,7 +255,7 @@ func _frame(mode: String) -> Control:
 	mask.add_child(pic)
 	var edge := Panel.new()
 	edge.name = "Edge"
-	var line := UI.box(Color(0, 0, 0, 0), 18, 2, UI.INK)
+	var line := UI.box(Color(0, 0, 0, 0), 18, 2, Color(UI.BRASS, 0.75))
 	line.draw_center = false
 	edge.add_theme_stylebox_override("panel", line)
 	edge.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -268,9 +268,9 @@ func _frame(mode: String) -> Control:
 func _body(tag: Array, title: String, about: String, title_size: int, about_size: int) -> PanelContainer:
 	var p := PanelContainer.new()
 	var fade := Gradient.new()
-	fade.set_color(0, Color(0.047, 0.059, 0.078, 0.0))
-	fade.set_color(1, Color(0.047, 0.059, 0.078, 0.94))
-	fade.add_point(0.38, Color(0.047, 0.059, 0.078, 0.82))
+	fade.set_color(0, Color(0.05, 0.04, 0.035, 0.0))
+	fade.set_color(1, Color(0.05, 0.04, 0.035, 0.95))
+	fade.add_point(0.38, Color(0.05, 0.04, 0.035, 0.84))
 	var tex := GradientTexture2D.new()
 	tex.gradient = fade
 	tex.fill_from = Vector2(0, 0)

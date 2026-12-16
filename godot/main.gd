@@ -65,11 +65,11 @@ func _ready() -> void:
 
 
 func _build_background() -> void:
-	# radial vignette (90% x 80% at 50% 45%, transparent to 40%, rgba(5,8,12,.65) at the edge)
+	# a radial vignette: the room falls off into a warm dark round the lamp's pool, and the whole backdrop sits back a little behind the menus
 	var g := Gradient.new()
-	g.set_color(0, Color(0.02, 0.03, 0.05, 0.0))
-	g.set_color(1, Color(0.02, 0.03, 0.05, 0.65))
-	g.set_offset(0, 0.4)
+	g.set_color(0, Color(0.035, 0.028, 0.022, 0.14))
+	g.set_color(1, Color(0.035, 0.028, 0.022, 0.8))
+	g.set_offset(0, 0.3)
 	var tex := GradientTexture2D.new()
 	tex.gradient = g
 	tex.fill = GradientTexture2D.FILL_RADIAL

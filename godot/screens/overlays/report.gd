@@ -63,7 +63,7 @@ func _init(what: String, send: Callable) -> void:
 func _style() -> void:
 	for r in _options:
 		var b: Button = _options[r]
-		var sb := UI.box(Color("#fff3da"), 14, 2, UI.INK, 4) if r == _reason else UI.box(UI.CARD, 14, 2, Color(UI.INK, 0.14))
+		var sb := UI.box(Color("#fff3da"), 14, 2, UI.BRASS_LO, 4) if r == _reason else UI.box(UI.CARD, 14, 2, Color(UI.INK, 0.14))
 		for st in ["normal", "hover", "pressed", "hover_pressed"]:
 			b.add_theme_stylebox_override(st, sb)
 		b.add_theme_stylebox_override("focus", UI._focus_ring())

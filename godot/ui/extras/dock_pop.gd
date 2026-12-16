@@ -105,9 +105,9 @@ static func small_input(placeholder: String, max_length: int, value := "") -> Li
 	var e := UI.text_input(placeholder, value, max_length)
 	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	e.add_theme_font_size_override("font_size", 14)
-	e.add_theme_stylebox_override("normal", UI.pad(UI.box(UI.PAPER, 10, 2, Color(UI.INK, 0.2)), 10, 8))
-	e.add_theme_stylebox_override("read_only", UI.pad(UI.box(UI.PAPER, 10, 2, Color(UI.INK, 0.2)), 10, 8))
-	e.add_theme_stylebox_override("focus", UI.pad(UI.box(UI.PAPER, 10, 2, UI.INK, 3), 10, 8))
+	e.add_theme_stylebox_override("normal", UI.pad(UI.field_box(), 10, 8))
+	e.add_theme_stylebox_override("read_only", UI.pad(UI.field_box(), 10, 8))
+	e.add_theme_stylebox_override("focus", UI.pad(UI.field_box(true), 10, 8))
 	focus_ring(e)
 	return e
 
@@ -131,10 +131,9 @@ static func focus_ring(c: Control, radius := 10) -> void:
 ## A paper panel with the given padding, for pop-outs.
 static func paper_panel(padding: int, width: float) -> PanelContainer:
 	var p := PanelContainer.new()
-	var sb := UI.pad(UI.box(UI.CARD, 20, 2, UI.INK, 6), padding, padding)
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 20
-	sb.shadow_offset = Vector2(0, 14)
+	var sb := UI.pad(UI.paper_box(20), padding, padding)
+	UI.shadow(sb, 20, 12, 0.4)
 	p.add_theme_stylebox_override("panel", sb)
+	UI.grain(p, 6)
 	p.custom_minimum_size.x = width
 	return p

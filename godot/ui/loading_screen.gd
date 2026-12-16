@@ -1,6 +1,6 @@
 class_name LoadingScreen
 extends Control
-## The loading screen: the felt (a radial gradient), the wordmark and a spinner.
+## The loading screen: the felt under the lamp (a radial gradient falling off into the dark room), the wordmark and a spinner.
 ## tools/make_splash.gd draws the boot splash from this, without the spinner.
 
 const GAP := 40  ## between the wordmark and the spinner
@@ -36,11 +36,11 @@ func _init(spinner := true) -> void:
 	center.add_child(col)
 
 
-## Radial gradient: 120% x 90% at 50% 40%, felt to felt-2 at 70%, then #0b1017.
+## Radial gradient: 120% x 90% at 50% 40%, felt to felt-2 at 70%, then the room's warm dark.
 static func _felt() -> GradientTexture2D:
 	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.7, 1.0])
-	g.colors = PackedColorArray([UI.FELT, UI.FELT_2, Color("#0b1017")])
+	g.offsets = PackedFloat32Array([0.0, 0.42, 0.85])
+	g.colors = PackedColorArray([UI.FELT, UI.FELT_2, Color("#0a0a0b")])
 	var tex := GradientTexture2D.new()
 	tex.gradient = g
 	tex.fill = GradientTexture2D.FILL_RADIAL

@@ -7,6 +7,12 @@ var _small: Label
 var _small_box: PanelContainer
 var _shown := ""
 var _tw: Tween
+## Something else stands in the banner's place for a moment (a Chaos event's title).
+var covered := false:
+	set(v):
+		covered = v
+		_big.modulate.a = 0.0 if v else 1.0
+		_small_box.modulate.a = 0.0 if v else 1.0
 
 
 func _ready() -> void:
@@ -47,13 +53,22 @@ func update_view(v: Dictionary, me_id: String, pick: int, hints: bool, mine_coun
 	var players: Array = v.get("players", [])
 	var judge := _find(players, v.get("czarId"))
 	var me := _find(players, me_id)
-	var is_judge: bool = v.get("czarId") == me_id
+	var chaos: Dictionary = v.get("chaos") if v.get("chaos") is Dictionary else {}
+	var mutiny: bool = chaos.get("event") == "mutiny"
+	var sd = chaos.get("suddenDeath")
+	var sits := func(id: Variant) -> bool: return (id == v.get("czarId") and not mutiny) or (sd is Array and not (sd as Array).has(id))
+	var is_judge: bool = v.get("czarId") == me_id and not (mutiny and v.get("phase") != "choosing")
 	var phase := str(v.get("phase"))
 	var judge_name := str(judge.get("name", "The judge"))
 	var big := ""
 	var tone := ""
 	var small := ""
-	if phase == "choosing":
+	if phase == "vote":
+		pass  # the vote panel stands here
+	elif phase == "submitting" and sd is Array and not (sd as Array).has(me_id) and v.get("czarId") != me_id and not watching:
+		big = "Sudden Death"
+		small = "Only the players on match point play. Winner takes the game."
+	elif phase == "choosing":
 		if is_judge:
 			big = "Pick this round's prompt"
 			tone = "mustard"
@@ -65,7 +80,7 @@ func update_view(v: Dictionary, me_id: String, pick: int, hints: bool, mine_coun
 		small = "Watch this one: you'll be dealt a hand when the next round starts."
 	elif phase == "submitting":
 		var played := players.filter(func(p): return p.get("submitted", false)).size()
-		var total := players.filter(func(p): return not p.get("waiting", false)).size() - 1
+		var total := players.filter(func(p): return not p.get("waiting", false) and not sits.call(p.id)).size()
 		var second: bool = (v.get("doubles", []) as Array).has(me_id) and not me.get("submitted", false)
 		if watching:
 			big = "All in" if played >= total and total > 0 else "Everyone's answering"
@@ -84,6 +99,8 @@ func update_view(v: Dictionary, me_id: String, pick: int, hints: bool, mine_coun
 			big = "Pick %d cards" % pick if pick > 1 else "Play a card"
 			tone = "accent"
 			small = "Pick them in order. Your first card goes in the first blank." if pick > 1 else ""
+			if chaos.get("event") == "blackout":
+				small = "Blackout: your hand is face down. Pick by where it sits."
 	elif phase == "judging":
 		if is_judge:
 			big = "Pick a winner"

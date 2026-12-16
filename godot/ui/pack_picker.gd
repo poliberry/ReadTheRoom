@@ -18,9 +18,10 @@ var _sig := ""
 
 
 func _init() -> void:
-	var st := UI.pad(UI.box(UI.CARD, 20, 2, UI.INK, 6), 24, 20)
+	var st := UI.pad(UI.paper_box(20), 24, 20)
 	st.content_margin_bottom = 26
 	add_theme_stylebox_override("panel", st)
+	UI.grain(self, 6)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var col := UI.vbox(12)
 	add_child(col)
@@ -218,11 +219,11 @@ func _tile(content: Control, on: bool, clickable: bool, action: Callable) -> Con
 
 
 func _box(sel: bool, lifted: bool) -> StyleBoxFlat:
-	var s := UI.box(PackUI.SEL_BG if sel else UI.CARD, 14, 2, UI.INK if lifted else Color(UI.INK, 0.14))
+	var s := UI.box(PackUI.SEL_BG if sel else UI.CARD, 14, 2, UI.BRASS_LO if lifted else Color(UI.EDGE, 0.2))
 	UI.pad(s, 14, 12)
 	if lifted:
 		# the lift as a hard shadow under the box, so hovering doesn't move the rows below
-		s.shadow_color = UI.INK
+		s.shadow_color = UI.BRASS_LO
 		s.shadow_size = 1
 		s.shadow_offset = Vector2(0, 3.5)
 	return s

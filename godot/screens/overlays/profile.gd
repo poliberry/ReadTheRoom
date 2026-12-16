@@ -248,7 +248,7 @@ func _achievement(a: Array, have: int) -> Control:
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	p.tooltip_text = a[2]
 	if done:
-		p.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(UI.MUSTARD, 0.18), 10, 2, UI.INK), 9, 7))
+		p.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(UI.MUSTARD, 0.18), 10, 2, UI.EDGE), 9, 7))
 	else:
 		p.add_theme_stylebox_override("panel", UI.pad(StyleBoxEmpty.new(), 9, 7))
 		p.modulate.a = 0.6

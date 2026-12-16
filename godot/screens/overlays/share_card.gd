@@ -126,7 +126,7 @@ func _draw() -> void:
 	var ch := SIZE - PAD * 2 - 40
 	draw_set_transform(Vector2(PAD, PAD - 10), -0.012)
 	draw_style_box(UI.box(Color(0, 0, 0, 0.35), 36), Rect2(10, 18, cw, ch))
-	var card := UI.box(Color("#16130f"), 36, 3, Color(0.953, 0.929, 0.886, 0.18))
+	var card := UI.box(Color("#16130f"), 36, 3, Color(UI.BRASS, 0.7))
 	draw_style_box(card, Rect2(0, 0, cw, ch))
 
 	# the text, shrinking until it fits

@@ -114,7 +114,7 @@ func _tile(r: Dictionary) -> Control:
 	for i in seats:
 		var pip := Panel.new()
 		pip.custom_minimum_size = Vector2(14, 18)
-		pip.add_theme_stylebox_override("panel", UI.box(UI.INK if i < players else Color(0, 0, 0, 0), 3, 2, UI.INK))
+		pip.add_theme_stylebox_override("panel", UI.box(UI.INK if i < players else Color(0, 0, 0, 0), 3, 2, UI.EDGE))
 		pips.add_child(pip)
 	pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bottom.add_child(pips)

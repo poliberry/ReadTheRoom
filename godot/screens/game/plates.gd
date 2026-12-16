@@ -10,6 +10,7 @@ var _seat_ids := []
 const EMOTE_SHOW_MS := 3500
 const EMOTE_LABELS := {"👋": "Hi!", "⏰": "Hurry up!", "😂": "Haha", "🔥": "Nice one", "🤔": "Hmm…", "😤": "Rigged!", "🫡": "Respect", "GG": "Good game"}
 const DONE := Color("#7fd39a")
+const Chaos := preload("res://screens/game/chaos.gd")
 
 var _plates := {}  ## player id -> plate (Control)
 const TEMP_LABELS := {"laugh": "Laughed", "groan": "Groaned", "gasp": "Gasped", "silence": "Silent"}
@@ -65,6 +66,12 @@ func update_view(v: Dictionary, me_id: String) -> void:
 	_update_emotes(v)
 
 
+## Your own plate on screen (the perk button sits beside it).
+func my_rect() -> Rect2:
+	var wrap: Control = _plates.get(_me)
+	return Rect2(wrap.position, wrap.size) if wrap else Rect2()
+
+
 func _process(_d: float) -> void:
 	# emote bubbles expire on the clock, not on a new view
 	if not _emote_shown.is_empty():
@@ -111,6 +118,10 @@ func _place_overlays(wrap: Control) -> void:
 	var dbl := over.get_node_or_null("Double") as Control
 	if dbl:
 		dbl.position = r.position + Vector2(-6, -9)
+	var perks := over.get_node_or_null("Perks") as Control
+	if perks:
+		perks.size = perks.get_combined_minimum_size()
+		perks.position = Vector2(r.end.x - perks.size.x + 8, r.end.y - 9 - (6 if tab else 0))
 	var em := over.get_node_or_null("Emote") as Control
 	if em:
 		em.position = Vector2(r.position.x + (r.size.x - em.size.x) / 2, r.end.y + 8)
@@ -177,7 +188,10 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 	var panel: PanelContainer = wrap.get_node("Panel")
 	var row: HBoxContainer = panel.get_node("Row")
 	var over: Control = panel.get_node("Over")
-	var judge: bool = p.id == v.get("czarId") and phase != "gameOver"
+	var chaos: Dictionary = v.get("chaos") if v.get("chaos") is Dictionary else {}
+	# a Mutiny has no judge once the prompt is down
+	var judge: bool = p.id == v.get("czarId") and phase != "gameOver" and not (chaos.get("event") == "mutiny" and phase != "choosing")
+	var benched: bool = chaos.get("suddenDeath") is Array and not (chaos.suddenDeath as Array).has(p.id) and phase != "gameOver"
 	var won: bool = phase in ["reveal", "gameOver"] and v.get("roundWinnerId") == p.id
 	var me: bool = p.id == me_id
 	var away := not bool(p.get("connected", true))
@@ -218,6 +232,8 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 	var kind := ""
 	if judge:
 		status = "Picking" if phase in ["judging", "choosing"] else "Judge"
+	elif phase == "submitting" and benched:
+		status = "Sitting out"
 	elif phase == "submitting":
 		if p.get("submitted", false):
 			status = "Played"
@@ -226,8 +242,22 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 		else:
 			status = "Choosing"
 			kind = "thinking"
+	elif phase == "vote" and chaos.get("vote") is Dictionary and (chaos.vote.get("voters", []) as Array).has(p.id):
+		if (chaos.vote.get("voted", []) as Array).has(p.id):
+			status = "Voted"
+			kind = "done"
+			status_color = DONE
+		else:
+			status = "Voting"
+			kind = "thinking"
 	elif won:
-		status = "+1 point"
+		# what the round paid: doubled, staked, or with the pot
+		var n := 1
+		var wi = v.get("winningIndex")
+		var subs: Array = v.get("submissions", []) if v.get("submissions") is Array else []
+		if wi != null and int(wi) < subs.size() and subs[int(wi)].get("chaos") is Dictionary and subs[int(wi)].chaos.get("points") != null:
+			n = int(subs[int(wi)].chaos.points)
+		status = "+%d point%s" % [n, "" if n == 1 else "s"]
 	elif away:
 		status = "Away"
 	var tv = v.get("temperature")
@@ -303,6 +333,24 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 		var t := UI.tag("×2", UI.MUSTARD, UI.INK)
 		t.tooltip_text = "Playing two answers this round"
 		t.mouse_filter = Control.MOUSE_FILTER_PASS
+		return t)
+	# Chaos: Plot Armour, perks held, sitting out Sudden Death
+	var badges := Chaos.plate_badges(v, p.id)
+	var badge_key := JSON.stringify(badges)
+	var old_badges := over.get_node_or_null("Perks")
+	if old_badges and old_badges.get_meta("key", "") != badge_key:
+		old_badges.name = "PerksOld"
+		old_badges.queue_free()
+	_set_overlay(over, "Perks", not badges.is_empty(), func() -> Control:
+		var t := PanelContainer.new()
+		t.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.INK, 999, 2, UI.MUSTARD), 7, 0))
+		t.set_meta("key", badge_key)
+		t.mouse_filter = Control.MOUSE_FILTER_PASS
+		t.tooltip_text = ". ".join(badges.map(func(b): return b.tip))
+		var r := UI.hbox(4)
+		for b in badges:
+			r.add_child(UI.label(b.text, 12, 850, UI.MUSTARD))
+		t.add_child(r)
 		return t)
 	# winner: a mustard ring pulses out twice
 	if won and not wrap.get_meta("pulsed", false):

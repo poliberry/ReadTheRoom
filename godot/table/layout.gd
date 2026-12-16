@@ -91,11 +91,20 @@ static func _pack(view: Dictionary, pack_id: Variant) -> String:
 
 static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: Array, selected: Array, judge_pick: int, aspect: float, hovered := "", submit_order: Array = []) -> Array:
 	var specs := []
-	var is_czar: bool = view.get("czarId") == me_id
+	var chaos: Dictionary = view.get("chaos") if view.get("chaos") is Dictionary else {}
+	var mutiny: bool = chaos.get("event") == "mutiny"
+	# a Mutiny's judge plays like everyone else
+	var is_czar: bool = view.get("czarId") == me_id and not mutiny
+	var benched: bool = chaos.get("suddenDeath") is Array and not (chaos.suddenDeath as Array).has(me_id)
 	var prompt: Variant = view.get("prompt")
 	var pick := int(prompt.get("pick", 1)) if prompt is Dictionary else 1
 	var round_n := int(view.get("round", 0))
 	var phase := str(view.get("phase", ""))
+	var voting := false  # in a vote you have a say in: the answers are yours to pick from
+	if phase == "vote":
+		phase = "judging"  # a vote keeps the answers held up as they were for the judge
+		var vote = chaos.get("vote")
+		voting = vote is Dictionary and (vote.get("voters", []) as Array).has(me_id)
 	var i_submitted := false
 	for p in view.get("players", []):
 		if p.id == me_id:
@@ -111,7 +120,7 @@ static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: 
 			if p.id == me_id:
 				continue
 			var n := hand_size
-			if phase in ["submitting", "judging", "reveal"] and bool(p.get("submitted", false)) and p.id != view.get("czarId"):
+			if phase in ["submitting", "judging", "reveal"] and bool(p.get("submitted", false)) and (mutiny or p.id != view.get("czarId")):
 				n -= pick * (2 if (view.get("doubles", []) as Array).has(p.id) else 1)
 			n = clampi(n, 0, 12)
 			held[p.id] = n
@@ -236,7 +245,7 @@ static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: 
 					"text": c.text if c else "", "pack": _pack(view, c.get("packId")) if c else "",
 					"pose": cam(Vector3(x, cy + (0.1 if won else 0.0), -d + j * 0.02 + (0.25 if won or picked else 0.0)), Vector3.ZERO, c != null, sc),
 					"spawn": world_flat(PILE_CENTER), "spawn_from": "pile-%d-m0-%d" % [round_n, j],
-					"interactive": phase == "judging" and is_czar, "index": i,
+					"interactive": voting or (phase == "judging" and is_czar and view.get("phase") != "vote"), "index": i,
 					"glow": GOLD if won else (RED if picked else NONE), "dim": lose,
 				})
 
@@ -245,7 +254,7 @@ static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: 
 		var hh: float = hh_at.call(d)
 		var hw: float = hw_at.call(d)
 		var away := phase == "judging" or phase == "reveal"
-		var lowered := is_czar or i_submitted or away
+		var lowered := is_czar or benched or i_submitted or away
 		var n := hand.size()
 		var scale := minf(0.85, (hh * 2 * 0.29) / CARD_H)
 		var spacing := minf(CARD_W * scale * 0.8, (hw * 2 * 0.8) / maxi(n, 1))
@@ -268,7 +277,7 @@ static func compute(view: Dictionary, hand: Array, me_id: String, my_submitted: 
 				base_y = -hh - CARD_H * scale * 0.75  # the judge sits this round out: hand slides off-screen
 			specs.append({
 				"key": c.id, "kind": "response", "text": c.text, "pack": _pack(view, c.get("packId")),
-				"pose": cam(Vector3(t * spacing + push, base_y - t * t * 0.012 + (0.36 if sel else 0.0), -d + i * 0.004 + (0.1 if sel else 0.0)), Vector3(0, 0, -t * 0.035), true, scale),
+				"pose": cam(Vector3(t * spacing + push, base_y - t * t * 0.012 + (0.36 if sel else 0.0), -d + i * 0.004 + (0.1 if sel else 0.0)), Vector3(0, 0, -t * 0.035), not str(c.id).begins_with("blind:"), scale),  # Blackout: played blind
 				"spawn": world_flat(RESPONSE_DECK), "interactive": not lowered, "hover_lift": true,
 				"narrow": n > 4, "order": sel_idx + 1 if sel and pick > 1 else 0,
 				"glow": RED if sel else NONE, "dim": false,

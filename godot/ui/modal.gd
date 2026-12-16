@@ -1,6 +1,6 @@
 class_name Modal
 extends Control
-## A dialog on paper over a dimmed screen: optional eyebrow + title, a close button, Esc / click-outside to close.
+## A dialog on card stock over the dimmed, blurred room: optional eyebrow + title, a close button, Esc / click-outside to close.
 ## Fill `body`, then Nav.show_modal(modal).
 
 signal closed
@@ -57,9 +57,9 @@ func _init(title := "", eyebrow := "", wide := false, can_close := true) -> void
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
-	# rgba(8, 11, 16, 0.62) over the page, blurred 3px
+	# the room's own dark (the table theme's) over the page, blurred 3px
 	dim.color = Color.WHITE
-	dim.material = backdrop_material(Color(8 / 255.0, 11 / 255.0, 16 / 255.0, 0.62), 3.0)
+	dim.material = backdrop_material(Color(Look.table_theme().bg.lerp(UI.LEATHER, 0.5).darkened(0.35), 0.66), 3.0)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.gui_input.connect(func(e: InputEvent):
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
@@ -89,7 +89,7 @@ func _init(title := "", eyebrow := "", wide := false, can_close := true) -> void
 		if eyebrow != "":
 			titles.add_child(UI.eyebrow(eyebrow))
 		if title != "":
-			var h := UI.heading(title, 34, UI.INK)
+			var h := UI.title(title, 32, UI.INK)
 			h.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			titles.add_child(h)
 		head.add_child(titles)
@@ -100,7 +100,10 @@ func _init(title := "", eyebrow := "", wide := false, can_close := true) -> void
 			x.pressed.connect(close)
 			head.add_child(x)
 		col.add_child(head)
-		col.add_child(_gap(18))
+		if title != "":
+			col.add_child(_gap(12))
+			col.add_child(UI.rule())
+		col.add_child(_gap(16 if title != "" else 18))
 	body = UI.vbox(14)
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_child(body)

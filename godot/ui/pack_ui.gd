@@ -15,10 +15,10 @@ static func header(eyebrow: String, title: String, extras: Array = [], on_back :
 	bar.add_child(back)
 	var titles := UI.vbox(1)
 	titles.alignment = BoxContainer.ALIGNMENT_CENTER
-	var eb := UI.eyebrow(eyebrow, UI.MUTED_2)
+	var eb := UI.eyebrow(eyebrow, UI.BRASS)
 	eb.add_theme_font_override("font", UI.font(800, 100, 2))
 	titles.add_child(eb)
-	titles.add_child(UI.heading(title, 34, UI.CARD, 75))
+	titles.add_child(UI.title(title, 30, UI.CARD))
 	bar.add_child(titles)
 	for e in extras:
 		bar.add_child(e)
@@ -95,11 +95,13 @@ static func live_tag(text: String) -> PanelContainer:
 static func dark_search(placeholder: String, width := 260) -> LineEdit:
 	var e := UI.text_input(placeholder)
 	e.custom_minimum_size = Vector2(width, 42)
-	var normal := UI.box(Color(14 / 255.0, 19 / 255.0, 26 / 255.0, 0.7), 10, 2, Color(UI.PAPER, 0.14))
+	var normal := UI.box(Color(UI.SLAB, 0.72), 10, 2, Color(UI.BRASS, 0.42))
 	UI.pad(normal, 14, 9)
 	normal.content_margin_left = 38
 	var focus: StyleBoxFlat = normal.duplicate()
-	focus.border_color = Color(UI.PAPER, 0.5)
+	focus.border_color = UI.BRASS_HI
+	focus.shadow_color = Color(UI.MUSTARD, 0.8)
+	focus.shadow_size = 3
 	e.add_theme_stylebox_override("normal", normal)
 	e.add_theme_stylebox_override("focus", focus)
 	e.add_theme_color_override("font_color", UI.CARD)
@@ -110,7 +112,7 @@ static func dark_search(placeholder: String, width := 260) -> LineEdit:
 	return e
 
 
-## A text box on paper: paper fill, faint ink edge, ink edge and a little lift when focused.
+## A text box on paper: paper fill, faint edge; an ink edge and a mustard halo when focused.
 static func paper_input(placeholder := "", value := "", max_length := 0) -> LineEdit:
 	var e := UI.text_input(placeholder, value, max_length)
 	e.custom_minimum_size.y = 42
@@ -119,8 +121,8 @@ static func paper_input(placeholder := "", value := "", max_length := 0) -> Line
 
 
 static func paper_style(e: Control) -> void:
-	var normal := UI.pad(UI.box(UI.PAPER, 10, 2, Color(UI.INK, 0.2)), 14, 9)
-	var focus := UI.pad(UI.box(UI.PAPER, 10, 2, UI.INK, 3), 14, 9)
+	var normal := UI.pad(UI.field_box(), 14, 9)
+	var focus := UI.pad(UI.field_box(true), 14, 9)
 	e.add_theme_stylebox_override("normal", normal)
 	e.add_theme_stylebox_override("focus", focus)
 	e.add_theme_stylebox_override("read_only", normal)
@@ -156,10 +158,7 @@ static func _search_icon(e: LineEdit, color: Color) -> void:
 ## The dark empty-state card: icon, title, text and optional extra (a button).
 static func empty(icon_name: String, title: String, text: String, extra: Control = null) -> Control:
 	var p := PanelContainer.new()
-	var st := UI.box(UI.INK, 18, 2, UI.INK_3)
-	st.shadow_color = Color(0, 0, 0, 0.45)
-	st.shadow_size = 20
-	st.shadow_offset = Vector2(0, 18)
+	var st := UI.shadow(UI.leather_box(18), 20, 14, 0.45)
 	st.content_margin_left = 32
 	st.content_margin_right = 32
 	st.content_margin_top = 40
@@ -172,14 +171,14 @@ static func empty(icon_name: String, title: String, text: String, extra: Control
 	if icon_name:
 		var ic := TextureRect.new()
 		ic.texture = UI.icon(icon_name)
-		ic.modulate = UI.MUTED_2
+		ic.modulate = UI.BRASS
 		ic.custom_minimum_size = Vector2(48, 48)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		col.add_child(ic)
 	if title:
-		var h := UI.heading(title, 22, UI.CARD, 80)
+		var h := UI.title(title, 24, UI.CARD)
 		h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		col.add_child(h)
 	if text:
@@ -202,7 +201,7 @@ static func loading() -> Control:
 	return c
 
 
-## A tile: card-coloured, ink border, a 4px "lift" under it. With on_click it rises on hover and clicks; `padding` is [left/right, top, bottom].
+## A tile: card-coloured, brass-edged, on a 4px brass "lift" with a soft shadow. With on_click it rises on hover and clicks; `padding` is [left/right, top, bottom].
 static func tile(content: Control, on_click: Callable = Callable(), padding := [16, 16, 16], bg := UI.CARD) -> Control:
 	var wrap := MarginContainer.new()
 	for side in ["left", "right", "bottom"]:
@@ -236,7 +235,7 @@ static func tile(content: Control, on_click: Callable = Callable(), padding := [
 
 
 static func _tile_box(bg: Color, lift: int, padding: Array) -> StyleBoxFlat:
-	var s := UI.box(bg, 14, 2, UI.INK, lift)
+	var s := UI.shadow(UI.box(bg, 14, 2, UI.BRASS_LO, lift), 6 + lift, 2 + lift / 2, 0.3)
 	s.content_margin_left = padding[0] + 2
 	s.content_margin_right = padding[0] + 2
 	s.content_margin_top = padding[1] + 2
@@ -266,7 +265,7 @@ class Deck extends Control:
 			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			c.size = Vector2(84, 112)
 			c.pivot_offset = c.size / 2
-			c.add_theme_stylebox_override("panel", UI.box(UI.ACCENT if i == 2 else UI.CARD, 8, 2, UI.INK))
+			c.add_theme_stylebox_override("panel", UI.box(UI.ACCENT if i == 2 else UI.CARD, 8, 2, UI.EDGE))
 			if i == 2:
 				var l := UI.label(name_text.to_upper(), 12, 900, UI.CARD, 75)
 				l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -18,6 +18,8 @@ var submitted: Array = []
 ## Room Temperature: your own picks this round ({predicted, reacted}, plus the spotlight's `choices`).
 ## They come with snapshots, not the live feed, so they are carried across live updates.
 var temp: Dictionary = {}
+## Chaos rooms: your own perks, draft, peek and ballot (the server's ChaosMine). Like `temp`, it comes with snapshots only.
+var chaos: Dictionary = {}
 var connection := "polling"  # "live" | "polling" | "reconnecting"
 ## The pause menu is open. Only this player pauses.
 var paused := false
@@ -33,6 +35,7 @@ var _live: LiveQuery
 var _pending_base := -1
 var _pending_predict := Callable()
 var _choices_for := -1
+var _chaos_key := ""  ## what the table looked like when `chaos` was last fetched
 
 
 func watch_view(v: Dictionary, room_code: String, conn: String) -> void:
@@ -43,6 +46,7 @@ func watch_view(v: Dictionary, room_code: String, conn: String) -> void:
 	hand = []
 	submitted = []
 	temp = {}
+	chaos = {}
 	connection = conn
 	if changed:
 		updated.emit()
@@ -57,6 +61,8 @@ func stop_watching() -> void:
 	hand = []
 	submitted = []
 	temp = {}
+	chaos = {}
+	_chaos_key = ""
 	connection = "polling"
 	paused = false
 
@@ -97,6 +103,23 @@ func is_temperature() -> bool:
 
 func temp_view() -> Dictionary:
 	return view.get("temperature") if view.get("temperature") is Dictionary else {}
+
+
+func chaos_view() -> Dictionary:
+	return view.get("chaos") if view.get("chaos") is Dictionary else {}
+
+
+## A Mutiny has no judge: the judge plays and votes like everyone else.
+func judge_sits(id: Variant = null) -> bool:
+	var who: Variant = Auth.my_id() if id == null else id
+	return view.get("czarId") == who and chaos_view().get("event") != "mutiny"
+
+
+## Sudden Death: only the players on match point play.
+func benched(id: Variant = null) -> bool:
+	var who: Variant = Auth.my_id() if id == null else id
+	var sd = chaos_view().get("suddenDeath")
+	return sd is Array and not (sd as Array).has(who)
 
 
 func create(public: bool, settings := {}) -> String:
@@ -159,6 +182,8 @@ func _reset() -> void:
 	hand = []
 	submitted = []
 	temp = {}
+	chaos = {}
+	_chaos_key = ""
 	connection = "polling"
 	paused = false
 
@@ -381,6 +406,17 @@ func effect(e: String) -> void:
 	await run("effect", {"effect": e})
 
 
+## Chaos: {draft: perk}, {use: perk, card?, target?, amount?}, {puppet: cardId} or {buy: true}.
+## Not shown ahead of the server: a perk can land as the phase turns.
+func perk(req: Dictionary) -> bool:
+	return await run("perk", req)
+
+
+## Chaos: your ballot in a vote window (an index into the vote's options).
+func ballot(option: int) -> bool:
+	return await run("ballot", {"option": option})
+
+
 ## A Card Points purchase: "swap", "double" or "blank" (text = the blank card's words).
 func buy(item: String, text := "") -> void:
 	await run("buy", {"item": item, "text": text})
@@ -536,8 +572,10 @@ func _apply(snap: Dictionary) -> void:
 	if _pending_base >= 0 and version <= _pending_base:
 		return  # from before our move, which is already showing
 	var t: Dictionary = (snap.temp if snap.temp is Dictionary else {}) if snap.has("temp") else _carry_temp(next)
+	# your perks come with snapshots only: the live feed keeps the last ones
+	var c: Dictionary = (snap.chaos if snap.chaos is Dictionary else {}) if snap.has("chaos") else (chaos if next.get("chaos") is Dictionary else {})
 	# heartbeats and polls usually bring what we already have: nothing to redraw
-	if version == cur_version and _pending_base < 0 and (not snap.has("temp") or t == temp):
+	if version == cur_version and _pending_base < 0 and (not snap.has("temp") or t == temp) and (not snap.has("chaos") or c == chaos):
 		return
 	var st := {"view": next, "hand": snap.get("hand", []), "submitted": snap.get("submitted", []), "temp": t}
 	if _pending_predict.is_valid():
@@ -549,11 +587,31 @@ func _apply(snap: Dictionary) -> void:
 	hand = st.hand
 	submitted = st.submitted
 	temp = st.temp
+	chaos = c
+	_refetch_chaos(snap.has("chaos"))
 	updated.emit()
 	# in the spotlight: your three prompts are private, so they come with a snapshot
 	if is_temperature() and phase() == "pitch" and is_judge() and not (temp.get("choices") is Array and not (temp.choices as Array).is_empty()) and _choices_for != int(view.get("round", 0)):
 		_choices_for = int(view.get("round", 0))
 		_poll_now()
+
+
+## The live feed can't say that your own perks changed (a draft opened, a peek, a vote you're in):
+## when the table shows something they depend on has moved, ask for a snapshot.
+func _refetch_chaos(fresh: bool) -> void:
+	var cv := chaos_view()
+	if cv.is_empty() or watching:
+		_chaos_key = ""
+		return
+	var me_id := Auth.my_id()
+	var feed: Array = cv.get("feed", []) if cv.get("feed") is Array else []
+	var key := "%s|%s|%s|%s|%s|%s" % [view.get("round"), view.get("phase"), feed[-1].get("seq") if feed.size() else 0,
+		(cv.get("held", {}) as Dictionary).get(me_id, 0), (cv.get("drafting", []) as Array).has(me_id), cv.get("vote") is Dictionary]
+	if fresh or key == _chaos_key:
+		_chaos_key = key
+		return
+	_chaos_key = key
+	_poll_now()
 
 
 func _online() -> void:

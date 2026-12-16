@@ -163,7 +163,7 @@ func _extra_tile(x: Dictionary, small: String, cost: int, off: bool) -> Button:
 	b.focus_mode = Control.FOCUS_ALL
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if not off else Control.CURSOR_ARROW
 	var flat := UI.pad(UI.box(UI.CARD, 14, 2, Color(UI.INK, 0.14)), 10, 9)
-	var lifted := UI.pad(UI.box(UI.CARD, 14, 2, UI.INK, 4, -2), 10, 9)
+	var lifted := UI.pad(UI.box(UI.CARD, 14, 2, UI.BRASS_LO, 4, -2), 10, 9)
 	b.add_theme_stylebox_override("normal", flat)
 	b.add_theme_stylebox_override("disabled", flat)
 	b.add_theme_stylebox_override("hover", lifted)

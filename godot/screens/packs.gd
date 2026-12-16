@@ -270,7 +270,7 @@ func _mini_card(text: String, prompt: bool, pick: int) -> Control:
 	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	holder.custom_minimum_size = Vector2(0, 200)
 	var card := PanelContainer.new()
-	var st := UI.box(UI.ACCENT if prompt else UI.CARD, 10, 2, UI.INK)
+	var st := UI.box(UI.ACCENT if prompt else UI.CARD, 10, 2, UI.EDGE)
 	st.shadow_color = Color(0, 0, 0, 0.18)
 	st.shadow_size = 9
 	st.shadow_offset = Vector2(0, 8)
@@ -338,8 +338,8 @@ func _report(p: Dictionary) -> void:
 func _flat_tile(content: Control, on: bool, action: Callable) -> Control:
 	var b := Button.new()
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var normal := UI.pad(UI.box(PackUI.SEL_BG if on else UI.CARD, 14, 2, UI.INK if on else Color(UI.INK, 0.14), 4 if on else 0), 12, 9)
-	var hover := UI.pad(UI.box(PackUI.SEL_BG if on else UI.CARD, 14, 2, UI.INK, 4), 12, 9)
+	var normal := UI.pad(UI.box(PackUI.SEL_BG if on else UI.CARD, 14, 2, UI.BRASS_LO if on else Color(UI.EDGE, 0.2), 4 if on else 0), 12, 9)
+	var hover := UI.pad(UI.box(PackUI.SEL_BG if on else UI.CARD, 14, 2, UI.BRASS_LO, 4), 12, 9)
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", hover)
 	b.add_theme_stylebox_override("pressed", hover)

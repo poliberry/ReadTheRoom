@@ -223,10 +223,7 @@ func _build_bar() -> void:
 	_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bar = PanelContainer.new()
-	var st := UI.box(UI.INK, 14, 2, UI.INK)
-	st.shadow_color = Color(0, 0, 0, 0.35)
-	st.shadow_size = 15
-	st.shadow_offset = Vector2(0, 10)
+	var st := UI.shadow(UI.leather_box(14), 15, 10, 0.35)
 	_bar.add_theme_stylebox_override("panel", UI.pad(st, 0, 0))
 	_bar.custom_minimum_size.x = W
 	_bar.mouse_default_cursor_shape = Control.CURSOR_MOVE

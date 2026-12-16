@@ -151,7 +151,7 @@ func _show_peek(m: Dictionary) -> void:
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.tooltip_text = "Open chat"
 	b.focus_mode = Control.FOCUS_NONE
-	var sb := UI.pad(UI.box(UI.CARD, 14, 2, UI.INK), 12, 7)
+	var sb := UI.pad(UI.box(UI.CARD, 14, 2, UI.BRASS_LO), 12, 7)
 	sb.content_margin_bottom = 8
 	if placement == "lobby":
 		sb.corner_radius_bottom_right = 4

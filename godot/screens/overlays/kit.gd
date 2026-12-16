@@ -102,14 +102,14 @@ static func select(items: Array, selected := 0) -> OptionButton:
 	for it in items:
 		o.add_item(str(it))
 	o.select(selected)
-	var normal := UI.pad(UI.box(UI.PAPER, 10, 2, Color(UI.INK, 0.2)), 14, 11)
-	var focus := UI.pad(UI.box(UI.PAPER, 10, 2, UI.INK, 3), 14, 11)
+	var normal := UI.pad(UI.field_box(), 14, 11)
+	var focus := UI.pad(UI.field_box(true), 14, 11)
 	focus.content_margin_bottom = 11
 	o.add_theme_stylebox_override("normal", normal)
 	o.add_theme_stylebox_override("hover", normal)
 	o.add_theme_stylebox_override("pressed", focus)
 	o.add_theme_stylebox_override("hover_pressed", focus)
-	o.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	o.add_theme_stylebox_override("focus", UI._focus_ring())
 	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		o.add_theme_color_override(st, UI.INK)
 	o.add_theme_font_override("font", UI.font(600))
@@ -117,7 +117,7 @@ static func select(items: Array, selected := 0) -> OptionButton:
 	o.add_theme_icon_override("arrow", _arrow())
 	o.add_theme_constant_override("arrow_margin", 12)
 	var pop := o.get_popup()
-	pop.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.CARD, 10, 2, UI.INK), 4, 4))
+	pop.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.CARD, 10, 2, UI.EDGE), 4, 4))
 	pop.add_theme_stylebox_override("hover", UI.box(Color(UI.INK, 0.08), 6))
 	pop.add_theme_color_override("font_color", UI.INK)
 	pop.add_theme_color_override("font_hover_color", UI.INK)

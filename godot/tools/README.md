@@ -64,6 +64,17 @@ RTR_AUTOTEST=res://tools/room3d_test.gd RTR_SHOTS=/tmp/rtr-room RTR_TAG=after \
 xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --fixed-fps 30
 ```
 
+`chaos_test.gd` stages Chaos, again with no server: a fake API stands behind `Room` and feeds it the
+views and snapshots the server would send. It checks what each perk and ballot sends and the music
+cues, and saves a screenshot of every Chaos moment (lobby control, draft, perk sheet, each event,
+Hot Potato, Blackout, Sudden Death, the votes, stamps and chips). `RTR_CALM=1` and `RTR_QUALITY=low`
+check Reduce motion and low quality; `RTR_ONLY=votes,reveal` runs just those scenes:
+
+```bash
+RTR_AUTOTEST=res://tools/chaos_test.gd RTR_SHOTS=/tmp/rtr-chaos \
+xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --fixed-fps 30
+```
+
 The table's models and textures come from `tools/blender/make_table_props.py` (Blender as a
 Python module) and `make_textures.py`; see `table/models/LICENSES.md`.
 
@@ -130,5 +141,16 @@ tools/run_local.sh res://tools/font_size_test.gd /tmp/rtr-fonts 300
 | `RTR_SHOTS` | Where `autotest.gd` saves its screenshots |
 | `RTR_CALM` | `motion_test.gd`: `1` turns on Reduce motion |
 | `RTR_BOTS` | `seats_test.gd`, `walkthrough.gd`: how many bots to seat (default 7, 3) |
-| `RTR_ONLY` | `walkthrough.gd`: `screens` or `game` |
+| `RTR_ONLY` | `walkthrough.gd`: `screens` or `game`; `chaos_test.gd`: scene names, comma-separated |
 | `RTR_LIVE_RENEW_MS` | Renew live-query seals this often (default 40000; tests use less) |
+
+`ui_look_test.gd` stages the menus for screenshots, also with no server: the sign-in screen, home
+(a made-up signed-in player), each settings tab, the dialogs, the menu pages, the loading screen and
+the bare menu backdrop. `RTR_TAG`, `RTR_THEME`, `RTR_QUALITY` and `RTR_CALM` work as above;
+`RTR_ONLY` takes a comma list of `auth`, `home`, `settings`, `dialogs`, `pages`, `backdrop`.
+The style it should show is described in `ui/STYLE.md`.
+
+```bash
+RTR_API_URL=http://127.0.0.1:9 RTR_AUTOTEST=res://tools/ui_look_test.gd RTR_SHOTS=/tmp/rtr-ui RTR_TAG=after \
+xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --fixed-fps 30
+```

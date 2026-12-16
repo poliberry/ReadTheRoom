@@ -107,7 +107,7 @@ func _swatch(name: String, on: bool, draw_icon: Callable, icon_w: int) -> Button
 	b.custom_minimum_size.y = 50
 	b.tooltip_text = name
 	b.set_meta("sfx", "tab")
-	var normal := UI.box(Color(0, 0, 0, 0), 12, 2, UI.INK if on else Color(UI.INK, 0.15))
+	var normal := UI.box(Color(UI.BRASS, 0.16) if on else Color(0, 0, 0, 0), 12, 2, UI.BRASS_LO if on else Color(UI.EDGE, 0.18))
 	var hover := normal.duplicate() as StyleBoxFlat
 	if not on:
 		hover.border_color = Color(UI.INK, 0.4)
@@ -151,12 +151,12 @@ func _card_icon(c: Control, t: Dictionary) -> void:
 		var origin := Vector2(0 if i == 0 else 14, y0 + (2 if i == 1 else 0))
 		var xf := Transform2D(deg_to_rad(6) if i == 1 else 0.0, origin + Vector2(11, 15)) * Transform2D(0, Vector2(-11, -15))
 		c.draw_set_transform_matrix(xf)
-		var sb := UI.box(colors.bg, 4, 2, UI.INK)
+		var sb := UI.box(colors.bg, 4, 2, UI.EDGE)
 		sb.set_border_width_all(1)
 		sb.anti_aliasing = true
 		var box := Rect2(Vector2.ZERO, Vector2(22, 30))
 		c.draw_style_box(sb, box)
-		var edge := UI.box(Color(0, 0, 0, 0), 4, 2, UI.INK)
+		var edge := UI.box(Color(0, 0, 0, 0), 4, 2, UI.EDGE)
 		edge.draw_center = false
 		edge.border_width_left = 1
 		edge.border_width_right = 1
@@ -232,7 +232,7 @@ func _mini_card(colors: Dictionary, text: String, tilt: float) -> Control:
 	p.custom_minimum_size = Vector2(92, 129)
 	p.size = Vector2(92, 129)
 	p.pivot_offset = Vector2(46, 64.5)
-	var sb := UI.pad(UI.box(colors.bg, 8, 2, UI.INK), 11, 11) as StyleBoxFlat
+	var sb := UI.pad(UI.box(colors.bg, 8, 2, UI.EDGE), 11, 11) as StyleBoxFlat
 	sb.shadow_color = Color(0, 0, 0, 0.18)
 	sb.shadow_size = 9
 	sb.shadow_offset = Vector2(0, 8)

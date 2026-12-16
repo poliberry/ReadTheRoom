@@ -21,6 +21,7 @@ var _shown := ""  # what the players grid shows, so it only rebuilds on change
 var _room_eyebrow: Label
 var _temp_rules: Control  ## Room Temperature's four steps, over its settings
 var _classic_rows: Array = []  ## settings Room Temperature doesn't use
+var _chaos: Seg
 
 
 func _ready() -> void:
@@ -319,6 +320,10 @@ func _side_column() -> Control:
 		_add_switch("smartBots", "Smarter bots", "Bots ask an AI which cards are funniest, and chat. Off: they play at random", true),
 		_add_stepper("judgeSeconds", "Time to judge", "", 0, 180, 15, secs),
 	]
+	_chaos = Seg.new([["off", "Off"], ["some", "Some"], ["lots", "Lots"]], "off")
+	# "off" clears it on the server (a missing key wouldn't survive the JSON)
+	_chaos.changed.connect(func(v: String): Room.set_settings({"chaos": v}))
+	_classic_rows.append(_row("Chaos", "Perks to draft and table events. Some: an event every few rounds. Lots: more events, and more ways to earn perks", _chaos))
 	_add_stepper("maxPlayers", "Seats", "", 3, 12, 1)
 	_nsfw_row = _add_switch("allowNsfw", "18+ packs", "Public rooms leave 18+ packs out unless this is on", false)
 	_visibility = Seg.new([["private", "Private"], ["public", "Public"]], "public" if Room.is_public else "private")
@@ -397,6 +402,11 @@ func _refresh() -> void:
 	_temp_rules.visible = temp
 	for row in _classic_rows:
 		row.visible = not temp
+	var level := str(s.get("chaos", "off"))
+	_chaos.select(level if level in ["some", "lots"] else "off")
+	for b in _chaos.find_children("*", "Button", true, false):
+		(b as Button).disabled = not host
+	_chaos.modulate.a = 1.0 if host else 0.5
 	_visibility_row.visible = host
 	_visibility.select("public" if Room.is_public else "private")
 

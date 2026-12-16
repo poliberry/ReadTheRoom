@@ -24,21 +24,20 @@ func _ready() -> void:
 	_dim.visible = false
 	add_child(_dim)
 	_card = PanelContainer.new()
-	var s := UI.box(UI.CARD, 14, 2, UI.INK, 6)
+	var s := UI.paper_box(14)
 	s.content_margin_left = 14
 	s.content_margin_top = 14
 	s.content_margin_right = 16
 	s.content_margin_bottom = 16
-	s.shadow_color = Color(0, 0, 0, 0.35)
-	s.shadow_size = 18
-	s.shadow_offset = Vector2(0, 10)
+	UI.shadow(s, 18, 10, 0.4)
 	_card.add_theme_stylebox_override("panel", s)
+	UI.grain(_card, 5)
 	_card.custom_minimum_size.x = 340
 	add_child(_card)
 
 	var row := UI.hbox(14)
 	var badge := PanelContainer.new()
-	badge.add_theme_stylebox_override("panel", UI.box(UI.ACCENT, 10, 2, UI.INK))
+	badge.add_theme_stylebox_override("panel", UI.box(UI.ACCENT, 10, 2, UI.EDGE))
 	badge.custom_minimum_size = Vector2(42, 42)
 	badge.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_icon = TextureRect.new()
@@ -58,10 +57,10 @@ func _ready() -> void:
 	_sub = UI.label("", 13, 650, UI.MUTED)
 	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_sub)
-	# 8px tall, ink border, accent fill
+	# 8px tall, accent fill
 	_bar = Panel.new()
 	_bar.custom_minimum_size.y = 8
-	_bar.add_theme_stylebox_override("panel", UI.box(UI.PAPER, 99, 2, UI.INK))
+	_bar.add_theme_stylebox_override("panel", UI.box(UI.PAPER.darkened(0.1), 99, 2, UI.EDGE))
 	_bar_fill = Panel.new()
 	_bar_fill.add_theme_stylebox_override("panel", UI.box(UI.ACCENT, 99))
 	_bar.add_child(_bar_fill)

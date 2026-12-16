@@ -17,6 +17,7 @@ const ACTIONS := {
 	"rtr_favourite": {"label": "Favourite", "key": KEY_F, "button": JOY_BUTTON_X, "glyph": ["f", "x", "square"]},
 	"rtr_react": {"label": "React", "key": KEY_R, "button": JOY_BUTTON_LEFT_SHOULDER, "glyph": ["r", "lb", "l1"]},
 	"rtr_chat": {"label": "Chat", "key": KEY_C, "button": JOY_BUTTON_RIGHT_SHOULDER, "glyph": ["c", "rb", "r1"]},
+	"rtr_perk": {"label": "Perks", "key": KEY_P, "axis": [JOY_AXIS_TRIGGER_LEFT, 1], "glyph": ["p", "lt", "l2"]},
 	"rtr_hud": {"label": "Action bar", "key": KEY_TAB, "button": JOY_BUTTON_BACK, "glyph": ["tab", "view", "create"]},
 	"rtr_pause": {"label": "Menu", "key": KEY_ESCAPE, "button": JOY_BUTTON_START, "glyph": ["esc", "menu", "options"]},
 }
@@ -65,9 +66,10 @@ func _bind(name: String, a: Dictionary) -> void:
 		var kp := InputEventKey.new()
 		kp.keycode = KEY_KP_ENTER
 		InputMap.action_add_event(name, kp)
-	var b := InputEventJoypadButton.new()
-	b.button_index = a.button
-	InputMap.action_add_event(name, b)
+	if a.has("button"):
+		var b := InputEventJoypadButton.new()
+		b.button_index = a.button
+		InputMap.action_add_event(name, b)
 	if a.has("axis"):
 		var m := InputEventJoypadMotion.new()
 		m.axis = a.axis[0]

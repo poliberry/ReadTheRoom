@@ -201,8 +201,8 @@ func _idea(word: String) -> Button:
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.add_theme_font_override("font", UI.font(850, 100, 1))
 	b.add_theme_font_size_override("font_size", 11)
-	var sb := UI.pad(UI.box(Color(0, 0, 0, 0), 6, 2, UI.INK), 7, 2)
-	var hover := UI.pad(UI.box(Color(UI.INK, 0.06), 6, 2, UI.INK), 7, 2)
+	var sb := UI.pad(UI.box(Color(0, 0, 0, 0), 6, 2, UI.EDGE), 7, 2)
+	var hover := UI.pad(UI.box(Color(UI.INK, 0.06), 6, 2, UI.EDGE), 7, 2)
 	b.add_theme_stylebox_override("normal", sb)
 	b.add_theme_stylebox_override("hover", hover)
 	b.add_theme_stylebox_override("pressed", hover)

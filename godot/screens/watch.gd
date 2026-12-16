@@ -299,7 +299,7 @@ func _build() -> void:
 
 	# leave, "Audience · room CODE", the headline, Syncing
 	var top := PanelContainer.new()
-	top.add_theme_stylebox_override("panel", _style(Color(14 / 255.0, 20 / 255.0, 28 / 255.0, 0.92), 0, 16, 14, 16, 8))
+	top.add_theme_stylebox_override("panel", _style(Color(UI.SLAB, 0.92), 0, 16, 14, 16, 8))
 	var row := UI.hbox(12)
 	var close := UI.icon_button("close", "Leave")
 	close.pressed.connect(_exit)
@@ -396,7 +396,7 @@ func _render() -> void:
 		else:
 			text = RegEx.create_from_string("_+").sub(text, "_____", true)
 		_body.add_child(_prompt_box(text, "Pick %d" % int(prompt.get("pick", 1)), false))
-	if phase == "judging" or phase == "reveal":
+	if phase in ["judging", "vote", "reveal"]:  # (a Chaos vote keeps the answers up)
 		if phase == "judging":
 			var hint := UI.label("Tap the answer you like best. The audience's favourite earns its player a bonus Card Point.", 13, 700, Color(UI.PAPER, 0.75))
 			hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -429,7 +429,7 @@ func _render() -> void:
 	var chat: Array = v.get("chat", []) if v.get("chat") is Array else []
 	if not chat.is_empty():
 		var box := UI.paper(0)
-		box.add_theme_stylebox_override("panel", _style(UI.CARD, 20, 14, 12, 14, 12, 2, UI.INK, 6))
+		box.add_theme_stylebox_override("panel", _style(UI.CARD, 20, 14, 12, 14, 12, 2, UI.BRASS_LO, 6))
 		var c := UI.vbox(6)
 		c.add_child(UI.eyebrow("Table chat"))
 		var log := ChatLog.new(true)
@@ -487,7 +487,7 @@ func _temperature(v: Dictionary, tv: Dictionary, players: Array) -> void:
 		for r in Temperature.REACTIONS:
 			var row := PanelContainer.new()
 			var mine: bool = _my_tap() == r
-			row.add_theme_stylebox_override("panel", _style(UI.CARD, 14, 14, 8, 14, 8, 3 if mine else 2, Temperature.reaction_color(r) if mine else UI.INK, 4))
+			row.add_theme_stylebox_override("panel", _style(UI.CARD, 14, 14, 8, 14, 8, 3 if mine else 2, Temperature.reaction_color(r) if mine else UI.BRASS_LO, 4))
 			var h := UI.hbox(10)
 			h.add_child(UI.label(Temperature.EMOJI[r], 22, 500, UI.INK))
 			var lb := UI.label(str(Temperature.LABELS[r]), 15, 800, UI.INK)
@@ -543,7 +543,7 @@ func _headline(v: Dictionary, players: Array) -> String:
 
 func _score_pill(p: Dictionary, judge: bool) -> Control:
 	var pill := PanelContainer.new()
-	var border := UI.MUSTARD if judge else Color(UI.PAPER, 0.12)
+	var border := UI.MUSTARD if judge else Color(UI.BRASS, 0.3)
 	var s := _style(Color(UI.PAPER, 0.08), 18, 5, 5, 10, 5, 2, border)
 	pill.add_theme_stylebox_override("panel", s)
 	var row := UI.hbox(7)
@@ -566,7 +566,7 @@ func _text_w(l: Label) -> float:
 ## The black prompt card, with "Pick n" (or the round's winner) small underneath.
 func _prompt_box(text: String, small: String, compact: bool) -> Control:
 	var p := PanelContainer.new()
-	var s := _style(UI.INK, 18, 16 if compact else 20, 14 if compact else 20, 16 if compact else 20, 10, 2, Color(UI.PAPER, 0.2))
+	var s := _style(UI.leather_color(), 18, 16 if compact else 20, 14 if compact else 20, 16 if compact else 20, 10, 2, Color(UI.BRASS, 0.6))
 	s.shadow_color = Color(0, 0, 0, 0.35)
 	s.shadow_size = 18
 	s.shadow_offset = Vector2(0, 8)
@@ -607,7 +607,7 @@ func _answer(sub: Dictionary, i: int, won: bool, dim: bool, voted: bool, open: b
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(w, 110)
 	var shift := -2 if voted else 0
-	var s := _style(UI.MUSTARD if won else UI.CARD, 14, 14, 14 + shift, 14, 14 - shift, 2, UI.INK)
+	var s := _style(UI.MUSTARD if won else UI.CARD, 14, 14, 14 + shift, 14, 14 - shift, 2, UI.BRASS_LO)
 	s.border_width_bottom = 2 + 4
 	s.expand_margin_bottom = 4 + shift
 	s.expand_margin_top = -shift

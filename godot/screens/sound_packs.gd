@@ -121,7 +121,7 @@ func _tile(p: Dictionary) -> Control:
 	face.pivot_offset = Vector2(36, 36)
 	face.rotation_degrees = -4
 	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	face.add_theme_stylebox_override("panel", UI.box(UI.TEAL if music else UI.MUSTARD, 16, 2, UI.INK, 4))
+	face.add_theme_stylebox_override("panel", UI.box(UI.TEAL if music else UI.MUSTARD, 16, 2, UI.BRASS_LO, 4))
 	var ic := Kit.icon("music" if music else "volume", 30, UI.CARD if music else UI.INK)
 	ic.position = Vector2(21, 21)
 	ic.size = Vector2(30, 30)

@@ -163,7 +163,7 @@ func _update() -> void:
 		+ " You earn Card Points when your card wins a round (1-3), when you win a game (2-5), when someone favourites your card (+1), when the card you favourited wins (+1), and for every hour you play (+10)."
 	var prompt := _kind == "prompt"
 	# red with paper text for prompts
-	var sb := UI.pad(UI.box(Color("#e8472b") if prompt else Color("#fbf8f1"), 10, 2, UI.INK), 12, 12)
+	var sb := UI.pad(UI.box(Color("#e8472b") if prompt else Color("#fbf8f1"), 10, 2, UI.EDGE), 12, 12)
 	sb.shadow_color = Color(0, 0, 0, 0.18)
 	sb.shadow_size = 9
 	sb.shadow_offset = Vector2(0, 8)

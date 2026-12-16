@@ -63,6 +63,11 @@ var _lamp: SpotLight3D
 var _lamp_energy := 1.0
 var _lamp_color := Color.WHITE
 var _swell := 0.0  ## the lamp's swell at a reveal, 1 fading to 0
+var _chaos: TableChaos
+var _mood := {"gain": 1.0, "tint": Color.WHITE, "amount": 0.0, "ambient": 1.0, "ambient_tint": Color.WHITE}  ## the lamp's Chaos mood, eased
+var _ambient_energy := 1.0
+var _ambient_color := Color.WHITE
+var _base_push := 0.0
 var _phase := ""
 var _halo: MeshInstance3D
 var _halo_mat: StandardMaterial3D
@@ -87,6 +92,11 @@ func _ready() -> void:
 	_build_lights()
 	_prompt_deck = _deck("prompt", TableLayout.PROMPT_DECK)
 	_response_deck = _deck("response", TableLayout.RESPONSE_DECK)
+	_chaos = TableChaos.new()
+	_chaos.table = self
+	add_child(_chaos)
+	_ambient_energy = _env.ambient_light_energy
+	_ambient_color = _env.ambient_light_color
 	_apply_table_look()
 	Look.bus().changed.connect(_on_look_changed)
 
@@ -329,6 +339,7 @@ func show_state(view: Dictionary, hand: Array, me_id: String, my_submitted: Arra
 		card.glow = spec.get("glow", TableLayout.NONE)
 		card.dim = bool(spec.get("dim", false))
 	_deal(dealt)
+	_chaos.show_view(view)
 	for key in _cards.keys():
 		if not seen.has(key):
 			_cards[key].queue_free()
@@ -413,7 +424,7 @@ func _stage(phase: String) -> void:
 		return
 	var was := _phase
 	_phase = phase
-	camera.push = 1.0 if phase in ["judging", "reveal"] else 0.0
+	_base_push = 1.0 if phase in ["judging", "vote", "reveal"] else 0.0
 	if phase == "reveal" and was != "" and not Card3D._calm():
 		camera.kick()
 		_swell = 1.0
@@ -422,16 +433,29 @@ func _stage(phase: String) -> void:
 func _process(delta: float) -> void:
 	Card3D.deal_clock += int(minf(delta, 0.1) * 1000.0)  # as far as the cards move in a frame
 	_move_camera(delta)
-	if _swell > 0.0:
-		_swell = maxf(0.0, _swell - delta / 1.4)
-		var k := _swell * _swell * (0.6 + 0.4 * sin(_swell * 9.0) * _swell)  # a swell with a flutter in it
-		_lamp.light_energy = _lamp_energy * (1.0 + 0.55 * k)
-		_lamp.light_color = _lamp_color.lerp(Color("#ffd27a"), 0.5 * k)
+	camera.push = _base_push + (0.8 if _chaos.holding() else 0.0)
+	_light(delta)
 	_light_winner(delta)
 	if _unhover_at and Time.get_ticks_msec() - _unhover_at > 90:
 		_unhover_at = 0
 		_set_hovered("")
 	_update_targets()
+
+
+## The lamp: its swell at a reveal, over the Chaos mood (red for Sudden Death, nearly out for a Blackout).
+func _light(delta: float) -> void:
+	var want := _chaos.lamp()
+	var e := 1.0 if Card3D._calm() else 1.0 - exp(-delta * 2.5)
+	for key in want:
+		_mood[key] = lerp(_mood[key], want[key], e)
+	var k := 0.0
+	if _swell > 0.0:
+		_swell = maxf(0.0, _swell - delta / 1.4)
+		k = _swell * _swell * (0.6 + 0.4 * sin(_swell * 9.0) * _swell)  # a swell with a flutter in it
+	_lamp.light_energy = _lamp_energy * float(_mood.gain) * (1.0 + 0.55 * k)
+	_lamp.light_color = _lamp_color.lerp(_mood.tint, float(_mood.amount)).lerp(Color("#ffd27a"), 0.5 * k)
+	_env.ambient_light_energy = _ambient_energy * float(_mood.ambient)
+	_env.ambient_light_color = _ambient_color * (_mood.ambient_tint as Color)
 
 
 ## A soft golden light behind the winning answer: it flares with the lamp and then holds. One small quad, blended on top, so it works on every renderer.

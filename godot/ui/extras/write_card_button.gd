@@ -7,7 +7,7 @@ extends DockButton
 func _init() -> void:
 	super("edit", "Write a card with Card Points")
 	# the badge in Card Point mustard, not the unread red
-	_badge.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.MUSTARD, 999, 2, UI.INK), 5, 0))
+	_badge.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.MUSTARD, 999, 2, UI.EDGE), 5, 0))
 	_badge_label.add_theme_color_override("font_color", UI.INK)
 
 

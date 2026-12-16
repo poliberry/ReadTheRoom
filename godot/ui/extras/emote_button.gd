@@ -25,7 +25,7 @@ func _refresh() -> void:
 ## A dark rounded grid of emotes, four across.
 func _build_pop() -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(14 / 255.0, 19 / 255.0, 26 / 255.0, 0.92), 16, 2, Color(UI.PAPER, 0.16)), 8, 8))
+	p.add_theme_stylebox_override("panel", UI.pad(UI.shadow(UI.box(Color(UI.SLAB, 0.94), 16, 1, Color(UI.BRASS, 0.55)), 12, 6), 8, 8))
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 6)
