@@ -61,6 +61,7 @@ var _pause: PauseMenu
 var _confirm: Modal
 
 var _selected: Array = []
+var _banner_lift := 0.0  ## how far the banner has ridden up over a lifted card
 var _judge_pick := -1
 var _busy := false
 var _round_key := ""
@@ -277,7 +278,17 @@ func _process(delta: float) -> void:
 	_perk_key()
 	_callout.covered = _chaos.banner_showing()
 	var callout_h := _callout.get_combined_minimum_size().y
-	_callout.set_home_y(roundf(_reveal.position.y + Reveal.TAB - callout_h if _reveal.visible and not _temp.active() else base - callout_h))
+	var home := _reveal.position.y + Reveal.TAB - callout_h if _reveal.visible and not _temp.active() else base - callout_h
+	# a lifted card of yours may reach up to the banner: it rides up to stay clear
+	var clear := home
+	if _table and _callout.visible and not _reveal.visible and not _temp.active():
+		var span := Rect2(_callout.global_position, _callout.size)
+		for id in _selected:
+			var r = _table.card_screen_rect(str(id))
+			if r != null and r.end.x > span.position.x - 10 and r.position.x < span.end.x + 10:
+				clear = minf(clear, r.position.y - 10 - callout_h)
+	_banner_lift = move_toward(_banner_lift, home - clear, 600.0 * delta)
+	_callout.set_home_y(roundf(home - _banner_lift))
 	UI.toast_top = 14.0
 	UI.toast_max_width = 400.0
 	_pad_process(delta)

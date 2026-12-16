@@ -160,6 +160,7 @@ func _layout() -> void:
 		_panel.custom_minimum_size.x = w
 		_panel.reset_size()
 		_panel.size.x = w
+	_panel.size.y = 0  # shrink back to the content: the header settles a frame after the first layout
 	_panel.pivot_offset = _panel.size / 2
 	_panel.position = ((vp - _panel.size) / 2).round() + Vector2(0, _rise)
 

@@ -1,7 +1,6 @@
 extends PanelContainer
-## After the judge picks, a sheet of paper at the bottom of the table with the winning sentence, the answers dropped into the prompt's blanks.
+## After the judge picks, a sheet of paper at the bottom of the table with the winning sentence (the banner above it names the winner), the answers dropped into the prompt's blanks.
 
-var _who: HBoxContainer
 var _line: RichTextLabel
 var _shown := ""
 
@@ -14,9 +13,6 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var col := UI.vbox(8)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_who = UI.hbox(8)
-	_who.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_child(_who)
 	_line = RichTextLabel.new()
 	_line.bbcode_enabled = true
 	_line.fit_content = true
@@ -54,7 +50,7 @@ func set_width(w: float) -> void:
 
 
 ## Shows the round's winning answer, or hides when there isn't one.
-func update_view(v: Dictionary, me_id: String) -> void:
+func update_view(v: Dictionary, _me_id: String) -> void:
 	var idx = v.get("winningIndex")
 	var subs: Array = v.get("submissions", [])
 	var prompt = v.get("prompt")
@@ -64,22 +60,11 @@ func update_view(v: Dictionary, me_id: String) -> void:
 		_shown = ""
 		return
 	var cards: Array = subs[int(idx)].get("cards", []) if subs[int(idx)].get("cards") != null else []
-	var winner := {}
-	for p in v.get("players", []):
-		if p.id == v.get("roundWinnerId"):
-			winner = p
-	var key := "%s|%s|%s" % [v.get("round"), idx, winner.get("id")]
+	var key := "%s|%s|%s" % [v.get("round"), idx, v.get("roundWinnerId")]
 	visible = true
 	if key == _shown:
 		return
 	_shown = key
-	for c in _who.get_children():
-		c.queue_free()
-	if not winner.is_empty():
-		_who.add_child(UI.avatar(winner, 24))
-	var eb := UI.eyebrow("Your answer" if winner.get("id") == me_id else "%s's answer" % winner.get("name", "Winner"), UI.INK)
-	eb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_who.add_child(eb)
 	_line.text = "[center]%s[/center]" % sentence(str(prompt.text), cards.map(func(c): return str(c.text)))
 	# deal-in: rises, untilts and fades up
 	if not Prefs.get_value("reduceMotion"):
