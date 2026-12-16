@@ -9,6 +9,7 @@ const DEFAULTS := {
 	"musicVolume": 0.6,  # 0..1, relative to volume
 	"musicStyle": "score",  # score | chill | pop | edm | shuffle
 	"roomMusic": true,
+	"soundboard": true,  # hear soundboard clips others play
 	"sfxVolume": 0.8,  # 0..1, relative to volume
 	"uiSounds": true,
 	"autoUpdate": true,

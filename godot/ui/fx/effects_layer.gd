@@ -64,13 +64,16 @@ func _play(e: Dictionary, players: Array) -> void:
 			who = str(p.get("name", who))
 	if e.get("effect") == "soundboard":
 		var s: Dictionary = e.sound
-		_play_clip(str(s.get("preview", "")))
+		# Settings > Audio > Soundboard off: the banner still says who played what, but nothing is heard
+		var heard: bool = Prefs.get_value("soundboard")
+		if heard:
+			_play_clip(str(s.get("preview", "")))
 		var credit := ""
 		if s.get("pack"):
 			credit = "from %s" % s.pack + (" by %s" % s.user if s.get("user") else "")
 		else:
 			credit = " · ".join([s.get("user") and "by %s" % s.user, s.get("license", ""), "Freesound"].filter(func(x): return x is String and x != ""))
-		_banner("🔊", who, "“%s”" % s.get("name", ""), credit)
+		_banner("🔊" if heard else "🔇", who, "“%s”" % s.get("name", ""), credit)
 		return
 	var fx: Dictionary = EFFECTS[e.effect]
 	Sfx.play(str(e.effect))
