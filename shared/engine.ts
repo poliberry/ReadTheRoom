@@ -308,16 +308,12 @@ const rates = (s: S): BotRates => BOT_RATES[botLevel(s)];
 /** Does a bot speak up this time? */
 const talks = (s: S) => Math.random() < rates(s).talk;
 
-/** Bots set off effects for free, but only one at a time per room. */
-function botFx(s: S, botId: string, effect: string, now: number, sound?: BoardSound): boolean {
+/** Bots set off table effects for free, but only one at a time per room. They never play soundboard clips. */
+function botFx(s: S, botId: string, effect: string, now: number): boolean {
   const p = getPlayer(s, botId);
   if (!p?.isBot || now - (s.botFxAt ?? 0) < rates(s).fxGapMs) return false;
-  let clip: BoardSound | null | undefined;
-  if (effect === "soundboard") {
-    clip = sound && cleanSound(sound);
-    if (!clip) return false;
-  } else if (!Object.hasOwn(EFFECTS, effect)) return false;
-  addEffect(s, botId, effect, now, clip ?? undefined);
+  if (!Object.hasOwn(EFFECTS, effect)) return false;
+  addEffect(s, botId, effect, now);
   s.botFxAt = now;
   return true;
 }
@@ -1355,7 +1351,6 @@ export function claimBotChat(s: S, now = Date.now()): BotWork | null {
   const writes = s.botWrites ?? { blank: 0, deck: 0 };
   const can = {
     effect: reacting && fxFree && Math.random() < r.effect,
-    sound: reacting && fxFree && Math.random() < r.sound,
     card: speak && event !== "reply" && writes.deck < r.deckCards && (s.customCards?.length ?? 0) < MAX_CUSTOM_CARDS && Math.random() < r.deckCard,
   };
   s.botChat = { ...talk, asked: last?.seq ?? talk.asked, at: now };
@@ -1364,7 +1359,7 @@ export function claimBotChat(s: S, now = Date.now()): BotWork | null {
   if (event === "gameOver") s.botChat.over = s.round;
   if (pending) s.botChat.chaosSeq = pending.last;
   bump(s);
-  if (!speak && !can.effect && !can.sound) return null;
+  if (!speak && !can.effect) return null;
   const n = (talk.n ?? 0) + 1;
   s.botChat.n = n;
   s.botChat.mute = !speak;
@@ -1387,7 +1382,7 @@ export function claimBotChat(s: S, now = Date.now()): BotWork | null {
     event,
     players: seatsFor(s),
   };
-  if (can.effect || can.sound || can.card) work.can = can;
+  if (can.effect || can.card) work.can = can;
   const context = r.chaosLines > 0 ? chaosContext(s, pending?.moments ?? []) : undefined;
   if (context) work.chaos = context;
   if (!speak) work.mute = true;
@@ -1396,7 +1391,7 @@ export function claimBotChat(s: S, now = Date.now()): BotWork | null {
 }
 
 /** The model's answer to the table talk: the first line now, the rest a few seconds apart, plus
- *  any effect, soundboard clip or card a bot wanted. Ignored if a newer claim went out since. */
+ *  any effect or card a bot wanted. Ignored if a newer claim went out since. */
 export function applyBotChat(s: S, key: string, plan: BotPlan | null, now = Date.now()): boolean {
   const talk = s.botChat;
   if (!plan || !talk || key !== `chat:${talk.n ?? 0}` || talk.done === talk.n) return false;
@@ -1417,8 +1412,7 @@ export function applyBotChat(s: S, key: string, plan: BotPlan | null, now = Date
   }
   const bots = s.players.filter((p) => p.isBot);
   const fxBy = says[0]?.by ?? bots[Math.floor(Math.random() * bots.length)]?.id;
-  if (fxBy && plan.soundClip && botFx(s, fxBy, "soundboard", now, plan.soundClip)) changed = true;
-  else if (fxBy && plan.effect && botFx(s, fxBy, plan.effect, now)) changed = true;
+  if (fxBy && plan.effect && botFx(s, fxBy, plan.effect, now)) changed = true;
   if (!talk.mute && plan.card && botWriteCard(s, plan.card.by, plan.card.kind, plan.card.text, now + 1)) changed = true;
   if (changed) bump(s);
   return changed;
