@@ -150,6 +150,12 @@ the bare menu backdrop. `RTR_TAG`, `RTR_THEME`, `RTR_QUALITY` and `RTR_CALM` wor
 `RTR_ONLY` takes a comma list of `auth`, `home`, `settings`, `dialogs`, `pages`, `backdrop`.
 The style it should show is described in `ui/STYLE.md`.
 
+`hud_look_test.gd` does the same for the table: a lobby, a Classic round (to play, picked, played),
+judging, the reveal (also with the button hints showing), results, Room Temperature and a Bot Arena
+table. `RTR_ONLY` takes `lobby`, `round`, `judging`, `reveal`, `results`, `temperature`, `arena`.
+`RTR_MODES=<dir>` also saves the home screen's mode pictures (`classic`, `bots`, `arena`,
+`temperature`, 960x600 webp); point it at `godot/ui/modes` and re-import to replace them.
+
 ```bash
 RTR_API_URL=http://127.0.0.1:9 RTR_AUTOTEST=res://tools/ui_look_test.gd RTR_SHOTS=/tmp/rtr-ui RTR_TAG=after \
 xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --fixed-fps 30

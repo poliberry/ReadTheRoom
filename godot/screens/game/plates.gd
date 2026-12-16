@@ -196,8 +196,9 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 	var me: bool = p.id == me_id
 	var away := not bool(p.get("connected", true))
 
-	var bg := UI.CARD if judge else Color(14 / 255.0, 19 / 255.0, 26 / 255.0, 0.82)
-	var edge := UI.INK if judge else (UI.MUSTARD if won else Color(UI.PAPER, 0.45 if me else 0.12))
+	var bg := UI.CARD if judge else Color(UI.SLAB, 0.82)
+	# smoked glass with a brass rim (brighter round your own); the judge's is a card on a brass lift
+	var edge := UI.BRASS_LO if judge else (UI.MUSTARD if won else (Color(UI.BRASS_HI, 0.85) if me else Color(UI.BRASS, 0.4)))
 	var sb := UI.box(bg, 14, 2, edge, 4 if judge else 0)
 	if judge and won:
 		sb.border_color = UI.MUSTARD
@@ -205,7 +206,7 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 	UI.pad(sb, 7, 7)
 	sb.content_margin_right = 9
 	if judge:
-		sb.content_margin_bottom = 13  # the ink lift under the judge's plate sits below the content
+		sb.content_margin_bottom = 13  # the lift under the judge's plate sits below the content
 	panel.add_theme_stylebox_override("panel", sb)
 	wrap.add_theme_constant_override("margin_top", 4 if judge else 0)
 	wrap.add_theme_constant_override("margin_bottom", 0 if judge else 4)
@@ -322,7 +323,7 @@ func _fill(wrap: Control, p: Dictionary, v: Dictionary, me_id: String) -> void:
 
 	# score
 	var pts: PanelContainer = row.get_node("Pts")
-	pts.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.PAPER if judge else UI.CARD, 8, 2, UI.INK), 6, 0))
+	pts.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.PAPER if judge else UI.CARD, 8, 2, UI.EDGE), 6, 0))
 	(pts.get_child(0) as Label).text = str(int(p.get("score", 0)))
 
 	# judge tab
@@ -508,7 +509,7 @@ func _bubble(emote: String) -> Control:
 	var wrap := Control.new()
 	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var b := PanelContainer.new()
-	var sb := UI.pad(UI.box(UI.CARD, 999, 2, UI.INK), 11, 5)
+	var sb := UI.pad(UI.box(UI.CARD, 999, 2, UI.EDGE), 11, 5)
 	sb.shadow_color = Color(0, 0, 0, 0.3)
 	sb.shadow_size = 8
 	sb.shadow_offset = Vector2(0, 4)

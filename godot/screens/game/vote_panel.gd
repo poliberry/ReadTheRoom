@@ -28,7 +28,7 @@ func _ready() -> void:
 	custom_minimum_size.x = 560
 	var col := UI.vbox(8)
 	var head := UI.hbox(12)
-	_title = UI.heading("", 26, UI.CARD, 75)
+	_title = UI.title("", 24, UI.CARD)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_title)
 	_clock = UI.heading("", 26, UI.MUSTARD, 75)

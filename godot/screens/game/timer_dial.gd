@@ -70,7 +70,7 @@ func _draw() -> void:
 	var c := Vector2(29, 29)
 	var low := _secs <= 10
 	draw_circle(c, 27, UI.CARD)
-	draw_arc(c, 26, 0, TAU, 64, UI.INK, 2, true)
+	draw_arc(c, 26, 0, TAU, 64, UI.BRASS_LO, 2, true)
 	draw_arc(c, R, 0, TAU, 64, Color(UI.INK, 0.1), 5, true)
 	if _shown_frac > 0.001:
 		draw_arc(c, R, -PI / 2, -PI / 2 + TAU * _shown_frac, 64, UI.ACCENT if low else UI.INK, 5, true)

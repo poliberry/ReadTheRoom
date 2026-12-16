@@ -83,16 +83,26 @@ camera that swings slowly round one end; `main.gd` lays a warm vignette over it.
 should leave it visible: put text on a surface (or give it a shadow, as the wordmark has), not
 straight on the picture, when it is smaller than a heading.
 
-## For the HUD and lobby pass
+## The table HUD and the lobby
 
-`game.gd`, `screens/game/*` and `lobby.gd` already pick up the new buttons, paper, slabs, tags,
-toasts, switches, tabs, sliders, dock buttons and pop-outs. What is left there:
+`game.gd`, `screens/game/*` and `lobby.gd` follow the same recipes:
 
-1. Replace `UI.box(..., 2, UI.INK[, lift])` with the recipes above (`UI.paper_box`, `UI.slab_box`,
-   `UI.leather_box`, or `BRASS_LO` / `EDGE` as the border colour).
-2. Replace hand-written `Color(14 / 255.0, 19 / 255.0, 26 / 255.0, a)` with `Color(UI.SLAB, a)`, and
-   `Color(UI.PAPER, 0.12..0.2)` borders on dark with `Color(UI.BRASS, 0.4..0.5)`.
-3. Dialog-like headings (results, perk sheet, vote panel, lobby title) can move to `UI.title`;
-   scores, timers and callouts stay in `UI.heading`.
-4. The home screen's mode pictures (`ui/modes/*.webp`) are screenshots of the old flat table and
-   need re-shooting once the HUD is done.
+- Seat plates, pile tags, the room code tag and the small pills are smoked glass (`UI.SLAB`) with a
+  thin brass rim, brighter round your own plate. The judge's plate and the lobby's code button are
+  card white on a `BRASS_LO` lift.
+- The banner over your hand is a plaque: ink with a brass rim, or the accent or mustard on a darker
+  edge of its own colour (`#7c2413`, `#86621f`), with a soft shadow. It stays in `UI.heading`, as do
+  scores, the timer and the Chaos banner.
+- The answer sheet, results and perk cards are `UI.paper_box` with grain. Lobby title, vote panel
+  title and perk names are `UI.title`.
+- Reaction buttons sit on a `BRASS_LO` lift; picked, the edge is a darkened shade of the fill.
+
+Layout rules that keep things from covering each other:
+
+- At the reveal the winner's banner hangs over the answer sheet's top edge (`Reveal.TAB`), clear of
+  the name tags above it.
+- The button hints bar wraps onto more rows to stay right of the banner and the answer sheet
+  (`_controls_room` in `game.gd`).
+
+`tools/hud_look_test.gd` stages all of it without a server and re-shoots the home screen's mode
+pictures (`ui/modes/*.webp`, 960x600) with `RTR_MODES=ui/modes`.

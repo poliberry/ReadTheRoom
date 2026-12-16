@@ -184,7 +184,7 @@ func _perk_card(id: String, action: Control) -> Control:
 	var icon := UI.label(p[0], 54, 500, Color.WHITE)
 	icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(icon)
-	var nm := UI.heading(p[1], 24, UI.INK, 75)
+	var nm := UI.title(p[1], 23, UI.INK)
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(nm)

@@ -260,7 +260,7 @@ func _input(event: InputEvent) -> void:
 
 func _name_tag(p: Dictionary, won: bool) -> Control:
 	var t := PanelContainer.new()
-	var sb := UI.box(UI.MUSTARD if won else UI.INK, 999, 2, UI.INK if won else Color(UI.PAPER, 0.16))
+	var sb := UI.box(UI.MUSTARD if won else UI.INK, 999, 2, Color("#86621f") if won else Color(UI.BRASS, 0.5))
 	sb.content_margin_left = 4
 	sb.content_margin_right = 11
 	sb.content_margin_top = 4
@@ -364,7 +364,7 @@ func _row_width(row: Control) -> float:
 
 func _picker_row(i: int, sub: Dictionary) -> Control:
 	var p := PanelContainer.new()
-	var sb := UI.pad(UI.box(UI.INK, 999, 2, Color(UI.PAPER, 0.2)), 4, 4)
+	var sb := UI.pad(UI.box(UI.INK, 999, 2, Color(UI.BRASS, 0.45)), 4, 4)
 	sb.shadow_color = Color(0, 0, 0, 0.4)
 	sb.shadow_size = 14
 	sb.shadow_offset = Vector2(0, 8)
@@ -403,8 +403,8 @@ func _chip(on: bool) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size.y = 28
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var bg := UI.CARD if on else Color(UI.INK, 0.82)
-	var edge := UI.INK if on else Color(UI.PAPER, 0.18)
+	var bg := UI.CARD if on else Color(UI.SLAB, 0.88)
+	var edge := UI.BRASS_LO if on else Color(UI.BRASS, 0.45)
 	var sb := UI.pad(UI.box(bg, 999, 2, edge), 9, 0)
 	sb.shadow_color = Color(0, 0, 0, 0.3)
 	sb.shadow_size = 8
@@ -446,8 +446,8 @@ func _round_button(icon: String, on: bool, fav: bool) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(30, 30)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var bg := Color(UI.INK, 0.82)
-	var edge := Color(UI.PAPER, 0.18)
+	var bg := Color(UI.SLAB, 0.88)
+	var edge := Color(UI.BRASS, 0.45)
 	var fg := UI.CARD
 	if on and fav:
 		bg = FAV_ON

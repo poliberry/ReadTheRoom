@@ -54,7 +54,7 @@ var _cursor_kind := ""
 var _hud_mode := false
 var _hud_from_chat := false  ## chat was opened from the cards, so closing it goes back
 var _cursor_mark: Control
-var _controls: HBoxContainer
+var _controls: VBoxContainer
 var _controls_panel: PanelContainer
 var _controls_key := ""
 var _pause: PauseMenu
@@ -121,15 +121,15 @@ func _build_hud() -> void:
 	menu.pressed.connect(_set_paused.bind(true))
 	tl.add_child(menu)
 	if Room.watching:
-		_code_tag = _tag("Bot arena", Color(UI.PAPER, 0.12), UI.PAPER, 10, 2, "eye")
+		_code_tag = _tag("Bot arena", Color(UI.SLAB, 0.72), UI.PAPER, 10, 2, "eye")
 		_code_tag.tooltip_text = "You're watching: the bots play on their own"
 		_code_tag.mouse_filter = Control.MOUSE_FILTER_PASS
 	else:
-		_code_tag = _tag(Room.code, Color(UI.PAPER, 0.12), UI.PAPER, 12, 2)
+		_code_tag = _tag(Room.code, Color(UI.SLAB, 0.72), UI.PAPER, 12, 2)
 	tl.add_child(_code_tag)
 	_conn_dot = ConnDot.new()
 	tl.add_child(_conn_dot)
-	_audience_tag = _tag("0", Color(UI.PAPER, 0.12), UI.PAPER, 10, 1, "eye")
+	_audience_tag = _tag("0", Color(UI.SLAB, 0.72), UI.PAPER, 10, 1, "eye")
 	_audience_tag.tooltip_text = "People watching by link"
 	_audience_tag.mouse_filter = Control.MOUSE_FILTER_PASS
 	_audience_label = _audience_tag.get_child(0).get_child(-1)
@@ -161,6 +161,7 @@ func _build_hud() -> void:
 	_reveal.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_reveal.visible = false
 	_hud.add_child(_reveal)
+	_hud.move_child(_reveal, _callout.get_index())  # the winner's banner hangs over the sheet's top edge
 
 	_side_dock = UI.hbox(8)
 	_side_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -186,7 +187,7 @@ func _build_hud() -> void:
 		_write_slot.add_child(write)
 
 	var info := PanelContainer.new()
-	info.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(10 / 255.0, 14 / 255.0, 20 / 255.0, 0.82), 8), 10, 5))
+	info.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(UI.SLAB, 0.82), 8, 1, Color(UI.BRASS, 0.3)), 10, 5))
 	_deck_info = UI.label("", 11, 750, Color(UI.PAPER, 0.7))
 	info.add_child(_deck_info)
 	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -199,10 +200,10 @@ func _build_hud() -> void:
 	_hud.add_child(_cursor_mark)
 
 	_controls_panel = PanelContainer.new()
-	_controls_panel.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(10 / 255.0, 14 / 255.0, 20 / 255.0, 0.82), 10), 10, 6))
+	_controls_panel.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(UI.SLAB, 0.86), 10, 1, Color(UI.BRASS, 0.3)), 10, 6))
 	_controls_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_controls_panel.visible = false
-	_controls = UI.hbox(14)
+	_controls = UI.vbox(4)
 	_controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_controls_panel.add_child(_controls)
 	_hud.add_child(_controls_panel)
@@ -229,7 +230,7 @@ func _dock_slot(name: String) -> Control:
 
 func _tag(text: String, bg: Color, fg: Color, size := 10, spacing := 1, icon := "") -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", UI.pad(UI.box(bg, 6), 9, 6))
+	p.add_theme_stylebox_override("panel", UI.pad(UI.box(bg, 6, 1, Color(UI.BRASS, 0.4)), 9, 6))
 	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var row := UI.hbox(5)
@@ -275,7 +276,8 @@ func _process(delta: float) -> void:
 	_chaos.layout(base, _plates.my_rect(), 16.0 + 58.0 + 10.0)
 	_perk_key()
 	_callout.covered = _chaos.banner_showing()
-	_callout.set_home_y(roundf(base - _callout.get_combined_minimum_size().y))
+	var callout_h := _callout.get_combined_minimum_size().y
+	_callout.set_home_y(roundf(_reveal.position.y + Reveal.TAB - callout_h if _reveal.visible and not _temp.active() else base - callout_h))
 	UI.toast_top = 14.0
 	UI.toast_max_width = 400.0
 	_pad_process(delta)
@@ -566,10 +568,16 @@ func _render_controls(free: bool) -> void:
 			mode = "vote"
 		elif free:
 			mode = "play" if _can_play() else ("judge" if (_can_judge() or _can_choose()) else ("pile" if t != null or not _targets().is_empty() else "idle"))
-	var key := "%s|%s|%d|%s" % [mode, Pad.style(), _pick_count(), JSON.stringify(_temp.hints()) if mode == "temp" else ""]
+	var vp := get_viewport_rect().size
+	var bottom := (_dock.position.y if _dock.get_child_count() > 0 else vp.y * (1.0 - _hand_line()) - 14) - 10
+	if _temp.active():
+		bottom = _temp.hints_bottom(bottom + 10) - 10
+	var room := _controls_room(bottom)
+	var key := "%s|%s|%d|%s|%d" % [mode, Pad.style(), _pick_count(), JSON.stringify(_temp.hints()) if mode == "temp" else "", int(room)]
 	if key != _controls_key:
 		_controls_key = key
 		for c in _controls.get_children():
+			_controls.remove_child(c)
 			c.queue_free()
 		var hints := []
 		match mode:
@@ -590,16 +598,39 @@ func _render_controls(free: bool) -> void:
 		elif mode in ["play", "judge", "pile", "idle", "temp", "vote"]:
 			# the vote panel takes the middle: keep the bar short beside it
 			hints += [["rtr_hud", "Action bar"]] if mode == "vote" else [["rtr_chat", "Chat"], ["rtr_hud", "Action bar"]]
+		# the bar wraps onto more rows rather than run under the banner or the answer sheet
+		var row: HBoxContainer
 		for h in hints:
-			_controls.add_child(Glyph.hint(h[0], h[1], 22, Color(UI.PAPER, 0.85)))
+			var hint := Glyph.hint(h[0], h[1], 22, Color(UI.PAPER, 0.85))
+			if row:
+				row.add_child(hint)
+				if row.get_combined_minimum_size().x <= room - 22:
+					continue
+				row.remove_child(hint)
+			row = UI.hbox(14)
+			row.alignment = BoxContainer.ALIGNMENT_END
+			row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(hint)
+			_controls.add_child(row)
 		_controls_panel.visible = not hints.is_empty()
 	if _controls_panel.visible:
-		var vp := get_viewport_rect().size
 		_controls_panel.size = _controls_panel.get_combined_minimum_size()
-		var top := _dock.position.y if _dock.get_child_count() > 0 else vp.y * (1.0 - _hand_line()) - 14
-		if _temp.active():
-			top = _temp.hints_bottom(top)
-		_controls_panel.position = Vector2(vp.x - 26 - _controls_panel.size.x, top - 10 - _controls_panel.size.y).round()
+		_controls_panel.position = Vector2(vp.x - 26 - _controls_panel.size.x, bottom - _controls_panel.size.y).round()
+
+
+## How wide the hints bar may be, ending at `bottom`: it keeps to the right of the banner and
+## the answer sheet when it would share their rows.
+func _controls_room(bottom: float) -> float:
+	var right := get_viewport_rect().size.x - 26
+	var left := 26.0
+	var band := Rect2(0, bottom - 96, right, 96)  # room for three rows
+	for c: Control in [_callout, _reveal]:
+		if not c.visible or (c == _callout and _callout.covered):
+			continue
+		var r := Rect2(c.position, c.size)
+		if r.position.y < band.end.y and r.end.y > band.position.y:
+			left = maxf(left, r.end.x + 12)
+	return maxf(right - left, 200.0)
 
 
 func _pick_count() -> int:
@@ -921,7 +952,7 @@ func _render_dock() -> void:
 		_dock_button.add_theme_color_override("icon_disabled_color", _dock_button.get_theme_color("font_color"))
 		if Prefs.get_value("tableHints") and Pad.last_input == "mouse":
 			var hint := PanelContainer.new()
-			hint.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(10 / 255.0, 14 / 255.0, 20 / 255.0, 0.82), 8), 9, 4))
+			hint.add_theme_stylebox_override("panel", UI.pad(UI.box(Color(UI.SLAB, 0.82), 8, 1, Color(UI.BRASS, 0.3)), 9, 4))
 			var hr := UI.hbox(5)
 			hr.add_child(Glyph.new("rtr_confirm", 20))
 			var to := UI.label("to confirm", 12, 700, Color(UI.PAPER, 0.85))
@@ -955,7 +986,7 @@ func _render_dock() -> void:
 
 func _hint_label(text: String) -> Label:
 	var l := UI.label(text, 12, 700, Color(UI.PAPER, 0.85))
-	var sb := UI.pad(UI.box(Color(10 / 255.0, 14 / 255.0, 20 / 255.0, 0.82), 8), 9, 4)
+	var sb := UI.pad(UI.box(Color(UI.SLAB, 0.82), 8, 1, Color(UI.BRASS, 0.3)), 9, 4)
 	l.add_theme_stylebox_override("normal", sb)
 	return l
 

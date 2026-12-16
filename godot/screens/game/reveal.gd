@@ -5,9 +5,12 @@ var _who: HBoxContainer
 var _line: RichTextLabel
 var _shown := ""
 
+const TAB := 30  ## how far the winner's banner hangs over the sheet's top edge
+
 
 func _ready() -> void:
 	add_theme_stylebox_override("panel", _style())
+	UI.grain(self, 6)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var col := UI.vbox(8)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -31,15 +34,13 @@ func _ready() -> void:
 
 
 static func _style() -> StyleBox:
-	var sb := UI.box(UI.CARD, 20, 2, UI.INK, 6)
-	# padding 16px 22px 18px inside the 2px border, plus the 6px lift under it
+	var sb := UI.paper_box(20)
+	# padding 16px 22px 18px inside the 2px border; the top leaves room for the winner's banner, which sits across the sheet's edge
 	sb.content_margin_left = 24
 	sb.content_margin_right = 24
-	sb.content_margin_top = 18
-	sb.content_margin_bottom = 26
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 30
-	sb.shadow_offset = Vector2(0, 18)
+	sb.content_margin_top = TAB + 6
+	sb.content_margin_bottom = 16
+	UI.shadow(sb, 30, 18, 0.4)
 	return sb
 
 

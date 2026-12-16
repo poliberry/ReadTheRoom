@@ -16,7 +16,7 @@ var covered := false:
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 8)
+	add_theme_constant_override("separation", 12)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	alignment = BoxContainer.ALIGNMENT_BEGIN
 	_big = PanelContainer.new()
@@ -37,11 +37,11 @@ func _ready() -> void:
 	_small_box = PanelContainer.new()
 	_small_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_small_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var pill := UI.box(Color(UI.INK, 0.86), 8)
-	pill.content_margin_left = 10
-	pill.content_margin_right = 10
-	pill.content_margin_top = 3
-	pill.content_margin_bottom = 4
+	var pill := UI.box(Color(UI.SLAB, 0.9), 8, 1, Color(UI.BRASS, 0.35))
+	pill.content_margin_left = 12
+	pill.content_margin_right = 12
+	pill.content_margin_top = 4
+	pill.content_margin_bottom = 5
 	_small_box.add_theme_stylebox_override("panel", pill)
 	_small_box.add_child(_small)
 	add_child(_small_box)
@@ -125,20 +125,19 @@ func show_banner(big: String, tone: String, small: String, hints: bool) -> void:
 		return
 	_shown = big
 	_big_label.text = big.to_upper()
+	# a plaque: ink with a brass rim, or the accent or mustard on a darker edge of its own colour
 	var bg := UI.INK
 	var fg := UI.CARD
-	var border := 0
+	var border := 2
+	var edge := UI.BRASS
 	if tone == "accent":
-		bg = UI.ACCENT
-		border = 2
+		bg = UI.ACCENT.lerp(UI.ACCENT_2, 0.45)
+		edge = Color("#7c2413")
 	elif tone == "mustard":
 		bg = UI.MUSTARD
 		fg = UI.INK
-		border = 2
-	var sb := UI.box(bg, 10, border, UI.INK)
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 1
-	sb.shadow_offset = Vector2(0, 4)
+		edge = Color("#86621f")
+	var sb := UI.shadow(UI.box(bg, 10, border, edge), 10, 5, 0.4)
 	# padding 9px 18px 8px outside the border; Godot's label line is a little taller than a line-height of 1, so the vertical padding is a touch less
 	sb.content_margin_left = 18 + border
 	sb.content_margin_right = 18 + border

@@ -57,8 +57,8 @@ func _top_bar() -> Control:
 	bar.add_child(back)
 	var title := UI.vbox(0)
 	title.alignment = BoxContainer.ALIGNMENT_CENTER
-	title.add_child(UI.eyebrow("Public room" if Room.is_public else "Private room", UI.MUTED_2))
-	title.add_child(UI.heading("Lobby", 34, UI.CARD))
+	title.add_child(UI.eyebrow("Public room" if Room.is_public else "Private room", UI.BRASS))
+	title.add_child(UI.title("Lobby", 30, UI.CARD))
 	bar.add_child(title)
 
 	# the room code: a big button that copies it, with a "Copy" tag at its right end
@@ -70,7 +70,7 @@ func _top_bar() -> Control:
 	code.add_theme_font_size_override("font_size", 30)
 	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		code.add_theme_color_override(st, UI.INK)
-	var styles := {"normal": UI.box(UI.CARD, 12, 2, UI.INK, 4), "hover": UI.box(UI.CARD.lightened(0.04), 12, 2, UI.INK, 6, -2), "pressed": UI.box(UI.CARD.darkened(0.05), 12, 2, UI.INK, 1, 3)}
+	var styles := {"normal": UI.box(UI.CARD, 12, 2, UI.BRASS_LO, 4), "hover": UI.box(UI.CARD.lightened(0.04), 12, 2, UI.BRASS_LO, 6, -2), "pressed": UI.box(UI.CARD.darkened(0.05), 12, 2, UI.BRASS_LO, 1, 3)}
 	var shifts := {"normal": 0, "hover": -2, "pressed": 3}
 	for st in styles:
 		var sb: StyleBoxFlat = styles[st]
@@ -206,7 +206,7 @@ func _refresh_players(v: Dictionary, host: bool) -> void:
 		_start_slot.add_child(start)
 	else:
 		var wait := PanelContainer.new()
-		wait.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.CARD, 14, 2, Color(UI.INK, 0.14)), 16, 14))
+		wait.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.CARD, 14, 2, Color(UI.EDGE, 0.2)), 16, 14))
 		var row := UI.hbox(12)
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_child(_thinking())
@@ -219,7 +219,7 @@ func _seat(p: Dictionary, host: bool, host_id: String) -> Control:
 	var me := str(p.get("id")) == Auth.my_id()
 	var tile := PanelContainer.new()
 	var sel := me
-	tile.add_theme_stylebox_override("panel", UI.pad(UI.box(Color("#fff3da") if sel else UI.CARD, 14, 2, UI.INK if sel else Color(UI.INK, 0.14), 4 if sel else 0), 12, 0))
+	tile.add_theme_stylebox_override("panel", UI.pad(UI.box(Color("#fff3da") if sel else UI.CARD, 14, 2, UI.BRASS_LO if sel else Color(UI.EDGE, 0.2), 4 if sel else 0), 12, 0))
 	tile.custom_minimum_size = Vector2(150, 154)
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tile.modulate.a = 1.0 if p.get("connected", true) else 0.5
@@ -250,7 +250,7 @@ func _seat(p: Dictionary, host: bool, host_id: String) -> Control:
 	tile.add_child(col)
 	if host and not me:
 		var x := UI.icon_button("close", "Remove bot" if is_bot else "Kick", true, 30)
-		x.add_theme_stylebox_override("normal", UI.pad(UI.box(Color(0, 0, 0, 0), 8, 2, Color(UI.INK, 0.18)), 8, 8))
+		x.add_theme_stylebox_override("normal", UI.pad(UI.box(Color(0, 0, 0, 0), 8, 2, Color(UI.EDGE, 0.22)), 8, 8))
 		x.pressed.connect(Room.kick.bind(str(p.get("id"))))
 		var holder := Control.new()
 		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -293,7 +293,7 @@ func _side_column() -> Control:
 	sc.add_child(col)
 
 	var rules := UI.paper(24)
-	rules.add_theme_stylebox_override("panel", UI.pad(UI.box(UI.CARD, 20, 2, UI.INK, 6), 24, 20))
+	rules.add_theme_stylebox_override("panel", UI.pad(UI.paper_box(20), 24, 20))
 	(rules.get_theme_stylebox("panel") as StyleBoxFlat).content_margin_bottom = 14
 	_rules = UI.vbox(0)
 	rules.add_child(_rules)
