@@ -160,8 +160,8 @@ func _build_world() -> void:
 	var low: bool = Prefs.get_value("quality") == "low"
 	TableSet.add_reflections(_env)
 
-	_set = TableSet.new()
-	add_child(_set)
+	_set = TableSet.take(self)
+	_set.room.show_haze(false)
 
 	var felt := MeshInstance3D.new()
 	felt.mesh = _disc(6.15, 256)
@@ -282,10 +282,7 @@ func _style_deck(deck: Node3D) -> void:
 
 
 func _stack_sides(color: Color) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = STACK_SHADER
-	m.shader = sh
+	var m := Shaders.material(STACK_SHADER)
 	m.set_shader_parameter("edge", color)
 	return m
 

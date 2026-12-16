@@ -12,6 +12,7 @@ static func font(weight := 780, width := 100) -> FontVariation:
 		return _cache[key]
 	if _base == null:
 		_base = (load("res://fonts/archivo.woff2") as FontFile).duplicate()
+		_base.fallbacks = [load("res://fonts/archivo-ext.woff2"), UI.emoji_font()]  # emoji stay pictures, not distance fields
 		_base.multichannel_signed_distance_field = true
 		_base.msdf_pixel_range = 14
 		_base.msdf_size = 64
@@ -31,7 +32,7 @@ static func card_font(id: String) -> Font:
 		return _cache[key]
 	var info := Look.font_for(id)
 	var file := Look.font_file(id)
-	var plain := _plain(load("res://fonts/archivo.woff2") as FontFile)
+	var plain := _plain(UI.base_font())
 	var raster: Font
 	if file == UI.base_font():
 		raster = plain
@@ -63,7 +64,8 @@ static func _plain(file: FontFile) -> FontFile:
 	ff.generate_mipmaps = true
 	var fallbacks := []
 	for fb in file.fallbacks:
-		fallbacks.append(_plain(fb) if fb is FontFile else fb)
+		# the emoji font is pictures already, and big: shared as it is rather than copied
+		fallbacks.append(_plain(fb) if fb is FontFile and fb != UI.emoji_font() else fb)
 	ff.fallbacks = fallbacks
 	_cache[key] = ff
 	return ff

@@ -234,10 +234,7 @@ func _build_bomb() -> void:
 	add_child(_bomb)
 	var parts := _meshes("bomb.glb")
 	_bomb.add_child(_painted(parts.Bomb, [_mat(Color("#15161a"), 0.32, 0.3), _mat(Color("#d9a74a"), 0.3, 1.0)]))
-	_fuse_mat = ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = FUSE_SHADER
-	_fuse_mat.shader = sh
+	_fuse_mat = Shaders.material(FUSE_SHADER)
 	var fuse := MeshInstance3D.new()
 	fuse.mesh = parts.Fuse
 	fuse.material_override = _fuse_mat

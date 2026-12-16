@@ -1,15 +1,18 @@
 class_name Modal
 extends Control
 ## A dialog on card stock over the dimmed, blurred room: optional eyebrow + title, a close button, Esc / click-outside to close.
-## Fill `body`, then Nav.show_modal(modal).
+## Fill `body` (and `footer`, for buttons that stay in view while the body scrolls), then Nav.show_modal(modal).
 
 signal closed
 
 var body: VBoxContainer
+## Under the body, outside its scroll area: always in view. Hidden while empty.
+var footer: VBoxContainer
 var closable := true
 var _panel: PanelContainer
 var _scroll: ScrollContainer
 var _inner: MarginContainer
+var _foot_wrap: MarginContainer
 var _wide := false
 
 
@@ -70,9 +73,19 @@ func _init(title := "", eyebrow := "", wide := false, can_close := true) -> void
 	# and a button's lift, a ring round a picked swatch or a focus outline reach past their box.
 	_panel = UI.paper(PAD - INSET)
 	add_child(_panel)
+	var stack := UI.vbox(0)
+	_panel.add_child(stack)
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_panel.add_child(_scroll)
+	stack.add_child(_scroll)
+	_foot_wrap = MarginContainer.new()
+	for side in ["left", "right", "bottom"]:
+		_foot_wrap.add_theme_constant_override("margin_" + side, INSET)
+	_foot_wrap.add_theme_constant_override("margin_top", 14)
+	footer = UI.vbox(10)
+	_foot_wrap.add_child(footer)
+	_foot_wrap.visible = false
+	stack.add_child(_foot_wrap)
 	_inner = MarginContainer.new()
 	for side in ["left", "top", "right", "bottom"]:
 		_inner.add_theme_constant_override("margin_" + side, INSET)
@@ -132,9 +145,10 @@ func _layout() -> void:
 	var max_h := minf(vp.y * 0.88, vp.y - 24)
 	_panel.custom_minimum_size.x = w
 	_panel.size.x = w
-	# the scroll area takes the content's height, capped so the dialog fits on screen
+	# the scroll area takes the content's height, capped so the dialog (footer and all) fits on screen
 	var content_h: float = _scroll.get_child(0).get_combined_minimum_size().y
-	_scroll.custom_minimum_size.y = minf(content_h, max_h - 2 * (PAD - INSET))
+	_foot_wrap.visible = footer.get_child_count() > 0
+	_scroll.custom_minimum_size.y = minf(content_h, max_h - 2 * (PAD - INSET) - _foot_h())
 	_panel.reset_size()
 	_panel.size.x = w
 	_centre()
@@ -158,14 +172,20 @@ func _process(_d: float) -> void:
 	# keep fitting as the contents change (tabs, async loads)
 	var content_h: float = _scroll.get_child(0).get_combined_minimum_size().y
 	var vp := get_viewport_rect().size
-	var want := minf(content_h, minf(vp.y * 0.88, vp.y - 24) - 2 * (PAD - INSET))
+	_foot_wrap.visible = footer.get_child_count() > 0
+	var want := minf(content_h, minf(vp.y * 0.88, vp.y - 24) - 2 * (PAD - INSET) - _foot_h())
 	# a gap between the contents and the scroll bar when there is one
 	var gutter := INSET + (10 if _scroll.get_v_scroll_bar().visible else 0)
 	if _inner.get_theme_constant("margin_right") != gutter:
 		_inner.add_theme_constant_override("margin_right", gutter)
+		_foot_wrap.add_theme_constant_override("margin_right", gutter)
 	if absf(_scroll.custom_minimum_size.y - want) > 0.5:
 		_layout()
 	_centre()
+
+
+func _foot_h() -> float:
+	return _foot_wrap.get_combined_minimum_size().y if footer.get_child_count() > 0 else 0.0
 
 
 func _unhandled_input(event: InputEvent) -> void:

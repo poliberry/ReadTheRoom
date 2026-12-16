@@ -87,6 +87,35 @@ func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
 
 
+var _closing := false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_silence()
+
+
+func _exit_tree() -> void:
+	_silence()
+
+
+## On the way out: every player stopped and let go of its stream, so nothing is still being mixed while the engine shuts
+## down (the score's synchronized stems especially), and screens closing behind it can't start anything new.
+func _silence() -> void:
+	if _closing:
+		return
+	_closing = true
+	set_process(false)
+	if _duck_tween:
+		_duck_tween.kill()
+	for c in get_children():
+		if c is AudioStreamPlayer:
+			(c as AudioStreamPlayer).stop()
+			(c as AudioStreamPlayer).stream = null
+	_sync = null
+	_streams.clear()
+
+
 func _music_player() -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.bus = "Music"
@@ -111,6 +140,8 @@ func _stream(path: String) -> AudioStream:
 
 ## Plays a sound effect by name (see SFX). pitch shifts it (and shortens it), volume_db trims it.
 func play(name: String, pitch := 1.0, volume_db := 0.0) -> void:
+	if _closing:
+		return
 	if (name in UI_SOUNDS or name.begins_with("slide_")) and not Prefs.get_value("uiSounds"):
 		return
 	var s := _stream("res://audio/sfx/%s.ogg" % name)
@@ -195,7 +226,7 @@ func set_mood(mood: String) -> void:
 ##   hot_potato, blackout, match_point, sudden_death: Chaos states
 ## chill, pop and edm have no layers: they play intermission, round (tense while judging or voting) or pause.
 func set_cue(cue: Dictionary) -> void:
-	if cue == _cue:
+	if cue == _cue or _closing:
 		return
 	_cue = cue.duplicate()
 	_apply_cue()
@@ -399,6 +430,8 @@ func _fade_time(layer: String, rising: bool) -> float:
 
 ## A one-shot from the score (see STINGS), in every style. The win stings duck the layers while they play.
 func sting(name: String) -> void:
+	if _closing:
+		return
 	var s := _stream(SCORE_DIR + "sting_%s.ogg" % name)
 	if s == null:
 		return

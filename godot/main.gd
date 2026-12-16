@@ -121,6 +121,9 @@ func _route() -> void:
 		return
 	_page_args = Nav.args
 	if _screen:
+		if _screen_kind == "game":
+			# the backdrop's table comes straight back in the same spot; the game's would sit in it while it fades
+			(_screen as GameScreen).hide_table()
 		_fade_out(_screen, 0.3 if _screen_kind == "loading" else 0.16)
 	_screen_kind = want
 	match want:
@@ -158,6 +161,7 @@ func _show_backdrop(on: bool) -> void:
 	elif on and not _backdrop.is_inside_tree():
 		add_child(_backdrop)
 		move_child(_backdrop, 0)
+		_backdrop.take_set()
 	_bg.visible = on
 	if on:
 		_backdrop.camera.make_current()

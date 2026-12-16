@@ -204,6 +204,35 @@ class Part:
             loop[self.uv].uv = uv
         return f
 
+    def shape(self, slot, verts, faces, at, rot_y=0.0, subdiv=0, color=(1, 1, 1), uv_scale=1.0):
+        """A closed mesh from Godot points (relative to `at`, turned rot_y about it) and faces of indices, smooth
+        shaded. With subdiv the points are a cage that Catmull-Clark rounds off that many times: a soft shape (a
+        cushion) from a few dozen points. Normals are worked out here, so the faces may be wound either way."""
+        start = self.mark()
+        mesh = bpy.data.meshes.new("tmp")
+        mesh.from_pydata([G(*v) for v in verts], [], faces)
+        if subdiv:
+            obj = bpy.data.objects.new("tmp", mesh)
+            bpy.context.scene.collection.objects.link(obj)
+            mod = obj.modifiers.new("subdiv", "SUBSURF")
+            mod.levels = mod.render_levels = subdiv
+            smooth = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+            bpy.data.objects.remove(obj)
+            bpy.data.meshes.remove(mesh)
+            mesh = smooth
+        self.bm.from_mesh(mesh)
+        bpy.data.meshes.remove(mesh)
+        new = self._since()
+        bmesh.ops.recalc_face_normals(self.bm, faces=new)
+        # (recalc only makes them agree: a thin shape like a scatter cushion can come out inside out, which the
+        # signed volume shows)
+        mid = sum((f.calc_center_median() for f in new), Vector()) / len(new)
+        if sum(f.normal.dot(f.calc_center_median() - mid) * f.calc_area() for f in new) < 0:
+            bmesh.ops.reverse_faces(self.bm, faces=new)
+        verts = list({v for f in new for v in f.verts})
+        bmesh.ops.transform(self.bm, matrix=Matrix.Translation(G(*at)) @ Matrix.Rotation(rot_y, 4, "Z"), verts=verts)
+        return self.finish(start, slot, color, uv_scale, smooth=True)
+
     def cull(self):
         """Drops faces nobody can see (backs against a wall, bottoms on the floor, anything outside the room), so the
         lightmap's texels go where they show. The window's reveal, sashes and the view outside are kept."""
@@ -490,100 +519,305 @@ def bookcase(p, detail):
                    color=rng.choice(covers), bevel=0.04)
 
 
-def tufted(p, slot, center, w, h, thick, cols, rows, depth=0.25, rot_y=0.0, pivot=None, color=(1, 1, 1)):
-    """A buttoned leather panel (a chesterfield's back): a grid dimpled at each button. Faces -> +z before turning."""
-    back = p.box(slot, (center[0] - w / 2, center[1] - h / 2, center[2] - thick / 2), (center[0] + w / 2, center[1] + h / 2, center[2] + thick / 2))
-    nx, ny = cols * 4, rows * 4
-    verts = []
-    for j in range(ny + 1):
-        row = []
-        for i in range(nx + 1):
-            u, v = i / nx, j / ny
-            # diamond buttons: every other row offset by half a column
-            bu = u * cols
-            bv = v * rows
-            dist = 9.0
-            for rj in range(rows + 1):
-                off = 0.5 if rj % 2 else 0.0
-                for ri in range(cols + 1):
-                    dist = min(dist, math.hypot(bu - ri - off, (bv - rj) * 1.15))
-            edge = min(u, 1 - u, v, 1 - v)
-            dz = -depth * math.exp(-(dist / 0.18) ** 2) * min(1.0, edge * 10) + thick * 0.15 * math.sin(min(edge * 6, 1.0) * math.pi / 2)
-            row.append(p.bm.verts.new(G(center[0] + (u - 0.5) * w, center[1] + (v - 0.5) * h, center[2] + thick / 2 + dz)))
-        verts.append(row)
-    for j in range(ny):
-        for i in range(nx):
-            p.bm.faces.new([verts[j][i], verts[j][i + 1], verts[j + 1][i + 1], verts[j + 1][i]])
-    front = p.finish(0, slot, color, smooth=True)
-    if rot_y:
-        piv = G(*(pivot or center))
-        mat = Matrix.Translation(piv) @ Matrix.Rotation(rot_y, 4, "Z") @ Matrix.Translation(-piv)
-        bmesh.ops.transform(p.bm, matrix=mat, verts=list({v for f in front + back for v in f.verts}))
+# ---------------------------------------------------------------------------------------------------------------
+# the leather furniture: the frame's upholstery is a section swept round the seat (one piece, so the back flows into
+# the arms), its ends closed by flat arm fronts; cushions are subdivided cages, so nothing has a hard box corner.
+
+
+def spline(points, counts):
+    """Points round a closed centripetal Catmull-Rom spline through 2D `points`, counts[i] of them on the span from
+    point i to the next. Two sections with the same counts match point for point, so they can be blended."""
+    P = [Vector(q) for q in points]
+    n = len(P)
+    out = []
+    for i in range(n):
+        p0, p1, p2, p3 = P[i - 1], P[i], P[(i + 1) % n], P[(i + 2) % n]
+        t1 = max((p1 - p0).length ** 0.5, 1e-4)
+        t2 = t1 + max((p2 - p1).length ** 0.5, 1e-4)
+        t3 = t2 + max((p3 - p2).length ** 0.5, 1e-4)
+        for k in range(counts[i]):
+            t = t1 + (t2 - t1) * k / counts[i]
+            a1 = (t1 - t) / t1 * p0 + t / t1 * p1
+            a2 = (t2 - t) / (t2 - t1) * p1 + (t - t1) / (t2 - t1) * p2
+            a3 = (t3 - t) / (t3 - t2) * p2 + (t - t2) / (t3 - t2) * p3
+            b1 = (t2 - t) / t2 * a1 + t / t2 * a2
+            b2 = (t3 - t) / (t3 - t1) * a2 + (t - t1) / (t3 - t1) * a3
+            out.append((t2 - t) / (t2 - t1) * b1 + (t - t1) / (t2 - t1) * b2)
+    return out
+
+
+def u_path(a, zb, zf, rc, step):
+    """The plan of a seat's arms and back, along the foot of their inside face: back from the front of the left arm
+    (x = -a, z = zf), round a corner of radius rc, along the back (z = zb) and forward down the right arm. rc = a
+    makes the back one half-circle (a tub chair). [(x, z, nx, nz)], n pointing away from the seat."""
+    pieces = [("line", (-a, zf), (-a, zb + rc), (-1.0, 0.0)), ("arc", (-a + rc, zb + rc), math.pi, 1.5 * math.pi),
+              ("line", (-a + rc, zb), (a - rc, zb), (0.0, -1.0)), ("arc", (a - rc, zb + rc), 1.5 * math.pi, 2 * math.pi),
+              ("line", (a, zb + rc), (a, zf), (1.0, 0.0))]
+    pts = []
+    for kind, p, q, r in pieces:  # a line from p to q facing r, or an arc round p from angle q to r
+        if kind == "line":
+            n = round(math.dist(p, q) / step)
+            pts += [(p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n, r[0], r[1]) for k in range(n)]
+        elif rc > 1e-6:
+            n = max(2, round(rc * (r - q) / step))
+            pts += [(p[0] + rc * math.cos(th), p[1] + rc * math.sin(th), math.cos(th), math.sin(th))
+                    for th in (q + (r - q) * k / n for k in range(n))]
+    return pts + [(a, zf, 1.0, 0.0)]
+
+
+def upholster(path, section, tuft=None, panel=None):
+    """Sweeps a closed section of (w, y) points round a plan path from u_path(): w away from the seat, y up from the
+    floor, running clockwise (up the inside face, over the top, down the outside, back under). section(t) is the
+    section at t = 0..1 along the path; tuft(u, v, U) pushes the leather out (+) or in (-) along its normal, at u along
+    the path from its middle (U long) and v round the section from the foot of the inside face. The two ends are
+    closed by arm fronts: panel gives their middle (w, y), a dome out of the face and pleats fanning from the middle
+    across the part of the outline above pleat_y. Returns verts, faces and the arm fronts' outlines (for piping)."""
+    us = [0.0]
+    for i in range(1, len(path)):
+        us.append(us[-1] + math.dist(path[i - 1][:2], path[i][:2]))
+    U = us[-1]
+    verts, faces, rings, secs = [], [], [], []
+    for i, (x, z, nx, nz) in enumerate(path):
+        sec = section(us[i] / U)
+        ring, v = [], 0.0
+        for j, q in enumerate(sec):
+            v += (q - sec[j - 1]).length if j else 0.0
+            t = sec[(j + 1) % len(sec)] - sec[j - 1]
+            d = tuft(us[i] - U / 2, v, U) / t.length if tuft else 0.0
+            w, y = q.x - t.y * d, q.y + t.x * d  # (-t.y, t.x): out of the leather, for a clockwise section
+            ring.append(len(verts))
+            verts.append(Vector((x + nx * w, y, z + nz * w)))
+        rings.append(ring)
+        secs.append(sec)
+    m = len(rings[0])
+    for i in range(len(rings) - 1):
+        for j in range(m):
+            faces.append((rings[i][j], rings[i + 1][j], rings[i + 1][(j + 1) % m], rings[i][(j + 1) % m]))
+    outlines = []
+    for end, other in ((0, 1), (-1, -2)):
+        x, z, nx, nz = path[end]
+        ahead = Vector((path[end][0] - path[other][0], 0.0, path[end][1] - path[other][1])).normalized()
+        cw, cy = panel["middle"]
+        mid = Vector((x + nx * cw, cy, z + nz * cw))
+        prev = rings[end]
+        outlines.append([verts[k] for k in prev])
+        steps = 5
+        for k in range(1, steps):
+            s = 1 - k / steps
+            cur = []
+            for j, idx in enumerate(rings[end]):
+                y = secs[end][j].y
+                pleat = panel["pleats"] * (j % 2) * min(1.0, max(0.0, (y - panel["pleat_y"]) / 0.6)) * math.sin(math.pi * s)
+                cur.append(len(verts))
+                verts.append(mid + (verts[idx] - mid) * s + ahead * (panel["dome"] * (1 - s * s) + pleat))
+            faces += [(prev[j], cur[j], cur[(j + 1) % m], prev[(j + 1) % m]) for j in range(m)]
+            prev = cur
+        verts.append(mid + ahead * panel["dome"])
+        faces += [(prev[j], len(verts) - 1, prev[(j + 1) % m]) for j in range(m)]
+    return verts, faces, outlines
+
+
+def piping(loop, r, segs=6):
+    """A welt round a closed loop of points (the cord sewn into a seam): verts and faces of a thin torus."""
+    verts, faces = [], []
+    m = len(loop)
+    centre = sum(loop, Vector()) / m
+    for j in range(m):
+        t = (loop[(j + 1) % m] - loop[j - 1]).normalized()
+        a = (loop[j] - centre).cross(t).cross(t).normalized()
+        b = t.cross(a)
+        verts += [loop[j] + (a * math.cos(math.tau * s / segs) + b * math.sin(math.tau * s / segs)) * r for s in range(segs)]
+    for j in range(m):
+        k = (j + 1) % m
+        faces += [(j * segs + s, j * segs + (s + 1) % segs, k * segs + (s + 1) % segs, k * segs + s) for s in range(segs)]
+    return verts, faces
+
+
+def soft_box(lo, hi, r, cuts=(2, 1, 2), shape=None):
+    """The cage of a cushion: a box gridded with a loop r in from every edge (so Catmull-Clark rounds the edges to
+    about r) and cuts[i] spans between. shape(p, (u, v, w)) moves each point (u, v, w = 0..1 across the box)."""
+    def ticks(a, b, n):
+        return [a] + [a + r + (b - a - 2 * r) * k / n for k in range(n + 1)] + [b]
+    xs, ys, zs = ticks(lo[0], hi[0], cuts[0]), ticks(lo[1], hi[1], cuts[1]), ticks(lo[2], hi[2], cuts[2])
+    n = (len(xs) - 1, len(ys) - 1, len(zs) - 1)
+    verts, index = [], {}
+
+    def vid(i, j, k):
+        if (i, j, k) not in index:
+            index[(i, j, k)] = len(verts)
+            q = Vector((xs[i], ys[j], zs[k]))
+            uvw = tuple((q[c] - lo[c]) / (hi[c] - lo[c]) for c in range(3))
+            verts.append(shape(q, uvw) if shape else q)
+        return index[(i, j, k)]
+
+    faces = []
+    for ax in range(3):
+        a1, a2 = [c for c in range(3) if c != ax]
+        for side in (0, n[ax]):
+            for i in range(n[a1]):
+                for j in range(n[a2]):
+                    quad = []
+                    for di, dj in ((0, 0), (1, 0), (1, 1), (0, 1)):
+                        ijk = [0, 0, 0]
+                        ijk[ax], ijk[a1], ijk[a2] = side, i + di, j + dj
+                        quad.append(vid(*ijk))
+                    faces.append(quad)
+    return verts, faces
+
+
+def pillow(size, thick, n=6):
+    """A scatter cushion facing +z: plump in the middle, flat to a seam at the edge, the corners pulled out to
+    points as a stuffed one's are."""
+    verts, faces, index = [], [], {}
+
+    def vid(i, j, side):
+        key = (i, j, 0 if i in (0, n) or j in (0, n) else side)
+        if key not in index:
+            u, v = i / n, j / n
+            index[key] = len(verts)
+            verts.append(Vector(((u - 0.5) * size * (1 - 0.12 * math.sin(math.pi * v)), (v - 0.5) * size * (1 - 0.12 * math.sin(math.pi * u)),
+                                 key[2] * thick / 2 * (math.sin(math.pi * u) * math.sin(math.pi * v)) ** 0.6)))
+        return index[key]
+
+    for side in (1, -1):
+        for i in range(n):
+            for j in range(n):
+                faces.append((vid(i, j, side), vid(i + 1, j, side), vid(i + 1, j + 1, side), vid(i, j + 1, side)))
+    return verts, faces
+
+
+def turn(x, z, a):
+    """A Godot (x, z) offset turned by a about y, as Part.box's rot_y turns things."""
+    return x * math.cos(a) + z * math.sin(a), -x * math.sin(a) + z * math.cos(a)
+
+
+def feet(p, at, rot_y, spots):
+    """Short turned feet (a bun on a collar) under a seat at furniture-local (x, z) spots."""
+    for lx, lz in spots:
+        dx, dz = turn(lx, lz, rot_y)
+        p.lathe("BarWood", [(0.0, 0.0), (0.42, 0.0), (0.62, 0.18), (0.72, 0.48), (0.6, 0.78), (0.5, 0.88), (0.6, 0.94), (0.6, 1.0), (0.0, 1.0)],
+                (at[0] + dx, FLOOR, at[2] + dz), segs=12)
+
+
+def seat_cushion(lo, hi, crown=0.3, back=None):
+    """A seat cushion's cage: the top crowned, the front and sides bellied out. back(x) is the inside of a curved
+    back at x: the cushion's back corners are pulled in to follow it."""
+    def shape(q, uvw):
+        u, v, w = uvw
+        su, sv, sw = math.sin(math.pi * u), math.sin(math.pi * v), math.sin(math.pi * w)
+        q = q + Vector((0.15 * sv * sw * (1 if u > 0.5 else -1) * (u in (0.0, 1.0)), crown * su * sw * (v == 1.0) - 0.06 * su * sw * (v == 0.0),
+                        0.3 * su * sv * (w == 1.0)))
+        if back:
+            q.z = max(q.z, back(q.x))
+        return q
+    return soft_box(lo, hi, 0.8, (2, 1, 2), shape)
+
+
+def place(verts, offset, yaw=0.0, lean=0.0, roll=0.0):
+    """Points of a scatter cushion leant back by `lean`, rolled about its face's normal and turned, then moved."""
+    m = Matrix.Translation(offset) @ Matrix.Rotation(yaw, 4, "Y") @ Matrix.Rotation(-lean, 4, "X") @ Matrix.Rotation(roll, 4, "Z")
+    return [m @ v for v in verts]
+
+
+def diamond_buttons(v0, rows, a, b, bulge=0.2, dimple=0.24):
+    """Deep buttoning for upholster(): `rows` rows of buttons from v0 up, b apart, a apart along each row with every
+    other row half a step over, so they make diamonds. The leather pillows up in each diamond and folds into a crease
+    along the lines between buttons; above the top row the folds run straight on up over the roll. Fades out a
+    little short of the arms' fronts."""
+    def f(u, v, U):
+        p, q = u / (a / 2), (v - v0) / b
+        s, t = (p + q) / 2, (p - q) / 2
+        pillow = math.sqrt(max(0.0, math.sin(math.pi * (s % 1.0)) * math.sin(math.pi * (t % 1.0))))
+        near = 9.0
+        for r in range(rows):
+            pb = 2 * round((p - r) / 2) + r
+            near = min(near, math.hypot((p - pb) * a / 2, (q - r) * b))
+        out = max(-0.5 - q, q - (rows - 0.5), 0.0) * b
+        d = bulge * pillow * math.exp(-(out / 0.5) ** 2) - dimple * math.exp(-(near / 0.4) ** 2)
+        if q > rows - 1:
+            top = 2 * round((p - rows + 1) / 2) + rows - 1  # the nearest top-row button's column
+            d -= 0.12 * math.exp(-(((p - top) * a / 2) / 0.22) ** 2) * math.exp(-((q - rows + 1) * b) / 2.5) * min(1.0, (q - rows + 1) * 2)
+        return d * min(1.0, max(0.0, (U / 2 - abs(u) - 0.8) / 1.2))
+    return f
+
+
+# A chesterfield's section, as (w, y): the inside face rakes back a little, rolls over into a scroll that overhangs
+# the outside and curls back under itself, then the outside drops plumb to the floor. Dense where the buttons are.
+SOFA_SECTION = [(0.0, 1.3), (0.0, 4.5), (0.12, 7.0), (0.38, 9.4), (0.7, 11.0), (1.2, 11.95), (2.1, 12.45), (3.05, 12.2), (3.55, 11.4),
+                (3.4, 10.5), (2.85, 10.2), (2.5, 9.7), (2.55, 8.0), (2.6, 1.3), (2.35, 1.0), (0.25, 1.0)]
+SOFA_COUNTS = [2, 3, 12, 8, 5, 4, 4, 3, 3, 2, 2, 2, 3, 2, 2, 2]
 
 
 def chesterfield(p, detail, cx, cz, rot_y, width=24.0):
-    """A two-seat chesterfield: arms as high as the back, rolled over, buttoned all round."""
-    depth, seat, top = 9.5, FLOOR + 7.0, FLOOR + 12.5
-    piv = (cx, 0, cz)
-    hw = width / 2
-    kw = dict(rot_y=rot_y, pivot=piv)
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            faces = p.lathe("BarWood", [(0.0, 0.0), (0.55, 0.0), (0.7, 0.4), (0.6, 0.9), (0.0, 1.0)], (0, FLOOR, 0), segs=10)
-            foot = list({v for f in faces for v in f.verts})
-            pos = Vector((cx + sx * (hw - 1.2), 0, cz + sz * (depth / 2 - 1.0)))
-            rot = Matrix.Rotation(rot_y, 4, "Z")
-            piv_b = G(*piv)
-            bmesh.ops.transform(p.bm, matrix=Matrix.Translation(piv_b) @ rot @ Matrix.Translation(G(*pos) - piv_b), verts=foot)
-    p.box("Leather", (cx - hw, FLOOR + 1.0, cz - depth / 2), (cx + hw, seat - 1.6, cz + depth / 2), bevel=0.5, segs=2, **kw)
-    # the seat cushions
+    """A two-seat chesterfield: the back and arms one height, rolled outward in a continuous scroll, deep-buttoned
+    inside with the leather pleated between the buttons, pleated scroll fronts, two crowned seat cushions."""
+    at, hw, hd = (cx, FLOOR, cz), width / 2, 4.75
+    sec = spline(SOFA_SECTION, SOFA_COUNTS)
+    reach = max(q.x for q in sec)
+    a, zb = hw - reach, -hd + reach  # the inside faces' feet
+    v0 = 0.0  # the bottom row of buttons, a hand above the cushions
+    for j in range(1, len(sec)):
+        if sec[j].y > 7.9:
+            break
+        v0 += (sec[j] - sec[j - 1]).length
+    tuft = diamond_buttons(v0, rows=4, a=2.5, b=1.15)
+    verts, faces, fronts = upholster(u_path(a, zb, hd, 1.4, 0.28), lambda t: sec, tuft,
+                                     dict(middle=(2.3, 11.2), dome=0.3, pleats=0.14, pleat_y=10.4))
+    p.shape("Leather", verts, faces, at, rot_y)
+    for loop in fronts:
+        p.shape("Leather", *piping(loop, 0.13), at, rot_y)
+    # the seat's apron and the cushions on it, a finger's gap between them
+    p.shape("Leather", *soft_box((-a - 0.3, 1.0, zb - 0.5), (a + 0.3, 4.6, hd), 0.6, (3, 1, 2),
+                                 lambda q, uvw: q + Vector((0, 0, 0.2 * math.sin(math.pi * uvw[0]) * (uvw[2] == 1.0)))), at, rot_y, subdiv=1)
     for k in (-1, 1):
-        p.box("Leather", (cx + (0 if k > 0 else -hw + 3.0) + 0.1, seat - 1.7, cz - depth / 2 + 2.6), (cx + (hw - 3.0 if k > 0 else 0) - 0.1, seat, cz + depth / 2 - 0.2), bevel=0.6, segs=3, **kw)
-    # the back and the arms, buttoned
-    tufted(p, "Leather", (cx, (seat + top) / 2 + 0.8, cz - depth / 2 + 1.3), width - 0.4, top - seat + 1.6, 2.4, 6, 2, rot_y=rot_y, pivot=piv)
-    for sx in (-1, 1):
-        ax = cx + sx * (hw - 1.4)
-        p.box("Leather", (ax - 1.4, seat - 1.6, cz - depth / 2 + 0.2), (ax + 1.4, top - 1.0, cz + depth / 2), bevel=0.4, segs=2, **kw)
-        # the roll along the top of each arm
-        start = p.mark()
-        res = bmesh.ops.create_cone(p.bm, cap_ends=True, segments=14, radius1=1.9, radius2=1.9, depth=depth + 0.2)
-        rot = Matrix.Rotation(rot_y, 4, "Z")
-        piv_b = G(*piv)
-        m = Matrix.Translation(piv_b) @ rot @ Matrix.Translation(G(ax + sx * 0.3, top - 1.2, cz + 0.1) - piv_b) @ Matrix.Rotation(math.pi / 2, 4, "X")
-        bmesh.ops.transform(p.bm, matrix=m, verts=res["verts"])
-        p.finish(start, "Leather", smooth=True)
-    # a roll along the top of the back as well
-    start = p.mark()
-    res = bmesh.ops.create_cone(p.bm, cap_ends=True, segments=14, radius1=1.5, radius2=1.5, depth=width - 1.0)
-    rot = Matrix.Rotation(rot_y, 4, "Z")
-    piv_b = G(*piv)
-    m = Matrix.Translation(piv_b) @ rot @ Matrix.Translation(G(cx, top + 1.3, cz - depth / 2 + 1.4) - piv_b) @ Matrix.Rotation(math.pi / 2, 4, "Y")
-    bmesh.ops.transform(p.bm, matrix=m, verts=res["verts"])
-    p.finish(start, "Leather", smooth=True)
-    # two cushions thrown on it
-    for k, (off, tilt) in enumerate(((-hw + 5.0, 0.25), (hw - 5.5, -0.35))):
-        detail.box("Cushion", (cx + off - 2.2, seat - 0.2, cz - depth / 2 + 3.0), (cx + off + 2.2, seat + 4.0, cz - depth / 2 + 4.4), bevel=0.9, segs=3, **kw)
+        x0, x1 = sorted((k * (a + 0.1), k * 0.07))
+        p.shape("Leather", *seat_cushion((x0, 4.5, zb - 0.1), (x1, 7.0, hd + 0.3), crown=0.35), at, rot_y, subdiv=2)
+    feet(p, at, rot_y, [(sx * (hw - 1.3), sz * (hd - 1.1)) for sx in (-1, 1) for sz in (-1, 1)])
+    # two cushions thrown in the corners
+    for sx, roll in ((-1, 0.12), (1, -0.18)):
+        verts, faces = pillow(4.3, 1.7)
+        detail.shape("Cushion", place(verts, Vector((sx * (a - 2.6), 7.0 + 1.9, zb + 1.35)), yaw=-sx * 0.12, lean=0.3, roll=roll), faces, at, rot_y, subdiv=1)
+
+
+# A club chair's section at the arms (low, thick and rounded over) and at the middle of the back (taller, raked back,
+# a rolled top); it blends from one to the other round the back's curve.
+CHAIR_ARM = [(0.0, 1.3), (0.0, 4.5), (0.08, 7.5), (0.3, 9.6), (0.8, 10.6), (1.55, 11.0), (2.35, 10.9), (2.95, 10.3), (3.15, 9.2), (3.05, 6.5),
+             (2.95, 1.3), (2.7, 1.0), (0.25, 1.0)]
+CHAIR_BACK = [(0.0, 1.3), (0.0, 4.5), (0.35, 7.5), (0.85, 10.8), (1.25, 13.1), (1.9, 13.8), (2.7, 13.95), (3.35, 13.5), (3.55, 12.4), (3.35, 8.5),
+              (3.05, 1.3), (2.8, 1.0), (0.25, 1.0)]
+CHAIR_COUNTS = [2, 4, 5, 4, 4, 3, 3, 3, 3, 4, 2, 2, 2]
 
 
 def armchair(p, detail, cx, cz, rot_y):
-    """A club chair, turned toward the table."""
-    w, depth, seat, top = 13.5, 13.0, FLOOR + 6.8, FLOOR + 13.5
-    piv = (cx, 0, cz)
-    kw = dict(rot_y=rot_y, pivot=piv)
-    p.box("Leather", (cx - w / 2, FLOOR + 0.9, cz - depth / 2), (cx + w / 2, seat - 1.4, cz + depth / 2), bevel=1.0, segs=3, **kw)
-    p.box("BarWood", (cx - w / 2 + 0.3, FLOOR, cz - depth / 2 + 0.3), (cx + w / 2 - 0.3, FLOOR + 0.9, cz + depth / 2 - 0.3), **kw)
-    p.box("Leather", (cx - w / 2 + 2.6, seat - 1.5, cz - depth / 2 + 3.4), (cx + w / 2 - 2.6, seat + 0.2, cz + depth / 2 - 0.2), bevel=0.7, segs=3, **kw)
-    p.box("Leather", (cx - w / 2 + 0.4, seat - 1.4, cz - depth / 2), (cx + w / 2 - 0.4, top, cz - depth / 2 + 3.4), bevel=1.5, segs=4, **kw)
-    for sx in (-1, 1):
-        ax = cx + sx * (w / 2 - 1.4)
-        p.box("Leather", (ax - 1.4, seat - 1.4, cz - depth / 2 + 0.5), (ax + 1.4, seat + 3.4, cz + depth / 2), bevel=1.0, segs=3, **kw)
-        start = p.mark()
-        res = bmesh.ops.create_cone(p.bm, cap_ends=True, segments=14, radius1=1.75, radius2=1.75, depth=depth - 0.4)
-        piv_b = G(cx, 0, cz)
-        m = Matrix.Translation(piv_b) @ Matrix.Rotation(rot_y, 4, "Z") @ Matrix.Translation(G(ax + sx * 0.15, seat + 3.5, cz + 0.2) - piv_b) @ Matrix.Rotation(math.pi / 2, 4, "X")
-        bmesh.ops.transform(p.bm, matrix=m, verts=res["verts"])
-        p.finish(start, "Leather", smooth=True)
-    detail.box("Cushion", (cx - 2.6, seat, cz - depth / 2 + 3.2), (cx + 2.6, seat + 4.6, cz - depth / 2 + 4.8), bevel=1.0, segs=3, **kw)
+    """A club chair, turned toward the table: a low tub, the back one half-circle that sweeps down into thick
+    rounded arms, a plump seat cushion, short feet."""
+    at, hw, hd = (cx, FLOOR, cz), 6.75, 6.5
+    arm, back = spline(CHAIR_ARM, CHAIR_COUNTS), spline(CHAIR_BACK, CHAIR_COUNTS)
+    a = hw - max(q.x for q in arm)
+    zb = -hd + max(q.x for q in back)
+    path = u_path(a, zb, hd, a, 0.42)
+    straight = hd - (zb + a)  # each arm's run before the back's curve
+    total = 2 * straight + math.pi * a
+
+    def section(t):
+        u = t * total
+        k = min(1.0, max(0.0, (u - straight) / (total - 2 * straight)))
+        k = math.sin(math.pi * k) ** 2
+        return [q.lerp(r, k) for q, r in zip(arm, back)]
+
+    verts, faces, fronts = upholster(path, section, None, dict(middle=(1.55, 9.2), dome=0.22, pleats=0.0, pleat_y=99.0))
+    p.shape("Leather", verts, faces, at, rot_y)
+    for loop in fronts:
+        p.shape("Leather", *piping(loop, 0.13), at, rot_y)
+
+    def curve(x):
+        return zb + a - math.sqrt(max(0.0, a * a - x * x)) - 0.1
+    p.shape("Leather", *soft_box((-a - 0.3, 1.0, zb - 0.3), (a + 0.3, 4.5, hd), 0.6, (2, 1, 2),
+                                 lambda q, uvw: q + Vector((0, 0, 0.2 * math.sin(math.pi * uvw[0]) * (uvw[2] == 1.0)))), at, rot_y, subdiv=2)
+    p.shape("Leather", *seat_cushion((-a - 0.05, 4.4, zb - 0.1), (a + 0.05, 7.1, hd + 0.35), crown=0.35, back=curve), at, rot_y, subdiv=2)
+    feet(p, at, rot_y, [(sx * (hw - 1.2), hd - 1.2) for sx in (-1, 1)] + [(sx * 3.6, zb + a - 3.6) for sx in (-1, 1)])
+    verts, faces = pillow(4.4, 1.8)
+    detail.shape("Cushion", place(verts, Vector((0.3, 7.1 + 2.0, zb + 1.5)), yaw=0.08, lean=0.32, roll=0.1), faces, at, rot_y, subdiv=1)
 
 
 def floor_lamp(p, at, d):

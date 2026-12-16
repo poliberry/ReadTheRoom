@@ -8,6 +8,7 @@ export interface Settings {
   musicVolume: number; // 0..1, relative to volume
   musicStyle: "chill" | "pop" | "edm" | "shuffle"; // see MUSIC_STYLES
   roomMusic: boolean; // play a private room's music pack when the host has picked one
+  soundboard: boolean; // hear soundboard clips others play
   sfxVolume: number; // 0..1, relative to volume
   uiSounds: boolean; // hover/click/toggle sounds in menus
   autoUpdate: boolean; // download updates in the background
@@ -36,6 +37,7 @@ const DEFAULTS: Settings = {
   musicVolume: 0.6,
   musicStyle: "chill",
   roomMusic: true,
+  soundboard: true,
   sfxVolume: 0.8,
   uiSounds: true,
   autoUpdate: true,

@@ -79,6 +79,10 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
               <Switch on={s.roomMusic} onChange={(v) => s.set({ roomMusic: v })} />
             </SettingRow>
             <hr className="divider" />
+            <SettingRow label="Soundboard" hint="Hear the clips people play from the soundboard">
+              <Switch on={s.soundboard} onChange={(v) => s.set({ soundboard: v })} />
+            </SettingRow>
+            <hr className="divider" />
             <SettingRow label="Effects" hint={`${Math.round(s.sfxVolume * 100)}%`}>
               <input
                 type="range"

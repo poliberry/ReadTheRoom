@@ -126,17 +126,39 @@ func _on_pref(key: String) -> void:
 		_dust.visible = _dust.emitting
 
 
+static var _sky: Sky
+static var _shared: TableSet
+
+
+## The run's one table set. It is built the first time it's asked for, then handed between the menu backdrop and the game's
+## table, so starting or leaving a game moves it rather than building the room again. A change of quality builds it afresh,
+## and so does a set that went with its holder (a table freed while it still had it, as when the window closes mid-game).
+static func take(new_parent: Node) -> TableSet:
+	var want_low: bool = Prefs.get_value("quality") == "low"
+	if is_instance_valid(_shared) and _shared.low != want_low:
+		if _shared.get_parent():
+			_shared.get_parent().remove_child(_shared)
+		_shared.queue_free()
+		_shared = null
+	if not is_instance_valid(_shared):
+		_shared = TableSet.new()
+	var p := _shared.get_parent()
+	if p != new_parent:
+		if p:
+			p.remove_child(_shared)
+		new_parent.add_child(_shared)
+	return _shared
+
+
 ## Reflections of the room for polished things (brass, glass, lacquer): a small sky never drawn as the background. Rendered once.
 static func add_reflections(e: Environment) -> void:
-	var sky := Sky.new()
-	var sm := ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = SKY_SHADER
-	sm.shader = sh
-	sky.sky_material = sm
-	sky.radiance_size = Sky.RADIANCE_SIZE_64
-	sky.process_mode = Sky.PROCESS_MODE_QUALITY
-	e.sky = sky
+	# one sky for every table and backdrop, so its radiance is worked out once a run rather than once a game
+	if not _sky:
+		_sky = Sky.new()
+		_sky.sky_material = Shaders.material(SKY_SHADER)
+		_sky.radiance_size = Sky.RADIANCE_SIZE_64
+		_sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	e.sky = _sky
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
 
@@ -153,11 +175,7 @@ func apply_look() -> void:
 
 
 func _shader_mat(code: String) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	var sh := Shader.new()
-	sh.code = code
-	m.shader = sh
-	return m
+	return Shaders.material(code)
 
 
 func _meshes(file: String) -> Dictionary:
@@ -267,8 +285,9 @@ func _build_chips() -> void:
 		for i in int(s[2]):
 			var at: Vector3 = s[1] + Vector3(rng.randf_range(-0.012, 0.012), 0.012 + CHIP_THICK * (i + 0.5), rng.randf_range(-0.012, 0.012))
 			where[s[0]].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU), at))
-		add_child(_contact(0.33, 0.42 if int(s[2]) > 1 else 0.3).duplicate())
-		get_child(get_child_count() - 1).position = s[1] + Vector3(0, 0.014, 0)
+		var shade := _contact(0.33, 0.42 if int(s[2]) > 1 else 0.3)
+		shade.position = s[1] + Vector3(0, 0.014, 0)
+		add_child(shade)
 	for c in 3:
 		var mesh: ArrayMesh = chip.duplicate()
 		var mats := [colors[c][0], colors[c][1], colors[c][0].lerp(Color("#f4ead0"), 0.12)]

@@ -39,8 +39,22 @@ static var _theme: Theme
 static func base_font() -> FontFile:
 	if _base == null:
 		_base = load("res://fonts/archivo.woff2")
-		_base.fallbacks = [load("res://fonts/archivo-ext.woff2")]
+		_base.fallbacks = [load("res://fonts/archivo-ext.woff2"), emoji_font()]
 	return _base
+
+
+static var _emoji: FontFile
+
+
+## Noto Color Emoji (OFL), bundled so emoji draw the same on every computer, with or without an emoji font of its own.
+## Every interface font falls back to Archivo, and Archivo falls back to this.
+static func emoji_font() -> FontFile:
+	if _emoji == null:
+		_emoji = load("res://fonts/noto-color-emoji.ttf")
+		# a bitmap font (one size of picture): scaled to whatever size the text is
+		_emoji.fixed_size_scale_mode = TextServer.FIXED_SIZE_SCALE_ENABLED
+		_emoji.generate_mipmaps = true
+	return _emoji
 
 
 ## The interface font (the uiFont setting; Archivo by default) at a weight (100-900) and width (62-125, % of normal).

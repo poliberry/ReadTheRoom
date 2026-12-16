@@ -94,7 +94,6 @@ app.post("/bots/think", async (c) => {
   const work = sanitizeWork(await body<unknown>(c));
   if (!work) throw new HTTPException(400, { message: "Invalid request." });
   const plan = await think(work);
-  if (plan && work.kind === "chat") await rooms.findBotSound(plan, `ip:${ip}`);
   return plan ? c.json({ plan }) : c.json({ error: "No answer." }, 502);
 });
 

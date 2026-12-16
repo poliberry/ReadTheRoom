@@ -58,11 +58,13 @@ export function EffectsLayer({ effects, players }: { effects?: TableEffect[]; pl
     const add = fresh.map((e): Shown => {
       const who = players.find((p) => p.id === e.by)?.name ?? "Someone";
       if (e.effect === "soundboard" && e.sound) {
-        playClip(e.sound.preview);
+        // Settings > Soundboard off: the banner still says who played what, but nothing is heard
+        const heard = useSettings.getState().soundboard;
+        if (heard) playClip(e.sound.preview);
         const credit = e.sound.pack
           ? [`from ${e.sound.pack}`, e.sound.user && `by ${e.sound.user}`].filter(Boolean).join(" ")
           : [e.sound.user && `by ${e.sound.user}`, e.sound.license, "Freesound"].filter(Boolean).join(" · ");
-        return { key: e.seq, who, icon: "🔊", label: `“${e.sound.name}”`, credit };
+        return { key: e.seq, who, icon: heard ? "🔊" : "🔇", label: `“${e.sound.name}”`, credit };
       }
       sfx.effect(e.effect);
       const fx = EFFECTS[e.effect as EffectId];

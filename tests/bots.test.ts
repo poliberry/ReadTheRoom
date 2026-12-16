@@ -290,13 +290,15 @@ describe("savage bots", () => {
       lines: [],
       event: "reveal",
       players: [{ name: "Me", bot: false, score: 2 }],
-      can: { effect: true, sound: "yes", card: false },
+      can: { effect: true, sound: true, card: false },
     });
-    expect(w).toMatchObject({ event: "reveal", players: [{ name: "Me", bot: false, score: 2 }], can: { effect: true, sound: false, card: false } });
+    // an older client may still offer a soundboard clip: it's dropped
+    expect(w).toMatchObject({ event: "reveal", players: [{ name: "Me", bot: false, score: 2 }], can: { effect: true, card: false } });
+    expect(w?.kind === "chat" && w.can).not.toHaveProperty("sound");
     expect(w?.kind === "chat" && w.scene.length).toBeGreaterThan(240);
     expect(sanitizeWork({ kind: "chat", key: "k", scene: "", bots: [{ id: "b", name: "C" }], lines: [], event: "reply" })).toBeNull();
     const plan = parseBrainReply(w!, JSON.stringify({ says: [{ by: "B1", text: "Ha." }], effect: "nuke", sound: "Evil  LAUGH!!" }));
-    expect(plan).toEqual({ says: [{ by: "b", text: "Ha." }], say: { by: "b", text: "Ha." } }); // sound wasn't allowed, nuke isn't an effect
+    expect(plan).toEqual({ says: [{ by: "b", text: "Ha." }], say: { by: "b", text: "Ha." } }); // bots get no soundboard, nuke isn't an effect
   });
 
   it("the arena's next game counts as a timer", () => {
@@ -323,14 +325,16 @@ describe("bots and the Chaos level", () => {
     const talk = E.claimBotChat(s, now);
     if (talk?.kind === "chat") {
       const says = talk.bots.slice(0, 3).map((b, i) => ({ by: b.id, text: `Line ${i}` }));
-      E.applyBotChat(s, talk.key, { says, effect: "airhorn", card: { by: talk.bots[0].id, kind: "response", text: "A bot-written card" } }, now);
+      // a reply that still carries a soundboard clip (as an older server's would) plays nothing
+      const clip = { soundClip: { id: 1, name: "Boo", user: "someone", license: "CC0", preview: "https://example.com/boo.mp3", duration: 2 } } as object;
+      E.applyBotChat(s, talk.key, { says, effect: "airhorn", card: { by: talk.bots[0].id, kind: "response", text: "A bot-written card" }, ...clip }, now);
     }
     return talk;
   };
 
   /** Whole games with one person (who talks a lot) and three bots, counting what the bots did. */
   const simulate = (chaos: Level, games: number, model: boolean) => {
-    const out = { lines: 0, chaosLines: 0, deck: 0, blanks: 0, rounds: 0, talks: [] as BotWork[] };
+    const out = { lines: 0, chaosLines: 0, deck: 0, blanks: 0, rounds: 0, sounds: 0, talks: [] as BotWork[] };
     const stock = new Set(Object.values(E.CHAOS_LINES).flat().map((l) => l.split("{p}")[0]));
     for (let g = 0; g < games; g++) {
       const s = E.createGame("me", { smartBots: model, choosePrompt: false, submitSeconds: 0, judgeSeconds: 0, pointsToWin: 5, chaos });
@@ -353,6 +357,7 @@ describe("bots and the Chaos level", () => {
           if (talk) out.talks.push(talk);
         }
         E.tick(s, now);
+        out.sounds += (s.effects ?? []).filter((e) => e.effect === "soundboard" && e.at === now).length;
         for (const m of s.chat ?? [])
           if (m.bot && !seen.has(m.seq)) {
             seen.add(m.seq);
@@ -374,13 +379,21 @@ describe("bots and the Chaos level", () => {
     return out;
   };
 
+  it("bots never use the soundboard, at any Chaos level", () => {
+    for (const chaos of [undefined, "some", "lots"] as Level[]) {
+      const r = simulate(chaos, 6, true);
+      expect(r.sounds).toBe(0);
+      for (const t of r.talks) expect((t.kind === "chat" && t.can) || {}).not.toHaveProperty("sound");
+    }
+  });
+
   it("Classic bots never chat, with or without the model", () => {
     for (const model of [true, false]) {
       const r = simulate(undefined, 12, model);
       expect(r.rounds).toBeGreaterThan(30);
       expect(r.lines).toBe(0);
       expect(r.deck).toBe(0);
-      // the model is only asked for an effect or a sound now and then, never for lines
+      // the model is only asked for an effect now and then, never for lines
       for (const t of r.talks) expect(t.kind === "chat" && t.mute).toBe(true);
       expect(r.talks.length).toBeLessThan(r.rounds);
     }

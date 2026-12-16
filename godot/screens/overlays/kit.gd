@@ -6,16 +6,27 @@ extends RefCounted
 static func row(title: String, hint: String, control: Control) -> Control:
 	var r := UI.setting_row(title, hint, control)
 	r.get_child(0).add_theme_constant_override("separation", 0)
-	return UI.margin(r, 0, 10, 0, 10)
+	return UI.margin(r, 0, 8, 0, 8)
 
 
-## A faint 2px ink line with 4px around it.
+## A setting whose control is too wide to sit beside its name (a long segmented control): name and hint, the control under them.
+static func wide_row(title: String, hint: String, control: Control) -> Control:
+	var col := UI.vbox(8)
+	var r := UI.setting_row(title, hint, Control.new())
+	r.get_child(0).add_theme_constant_override("separation", 0)
+	col.add_child(r)
+	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_child(control)
+	return UI.margin(col, 0, 8, 0, 8)
+
+
+## A faint 2px ink line with 2px around it.
 static func divider() -> Control:
 	var r := ColorRect.new()
 	r.color = Color(UI.INK, 0.1)
 	r.custom_minimum_size.y = 2
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return UI.margin(r, 0, 4, 0, 4)
+	return UI.margin(r, 0, 2, 0, 2)
 
 
 ## Red underlined link text.

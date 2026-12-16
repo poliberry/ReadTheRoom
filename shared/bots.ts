@@ -1,7 +1,7 @@
 // What to ask the language model for bot moves, and how to read its answer.
 // The model only advises: answers are checked against the real hand/options, with the engine as fallback.
 
-import { EFFECTS, type BoardSound } from "./types";
+import { EFFECTS } from "./types";
 
 export type TableSeat = { name: string; bot: boolean; score: number };
 
@@ -35,10 +35,10 @@ export type BotWork = (
       /** Everyone at the table, with scores, so the bots can roast them by name. */
       players?: TableSeat[];
       /** What else the bots may do this time, besides talk. */
-      can?: { effect?: boolean; sound?: boolean; card?: boolean };
+      can?: { effect?: boolean; card?: boolean };
       /** Chaos: what the perks and table events just did, in a few words. */
       chaos?: string;
-      /** No lines wanted this time, only an effect or a sound (bots don't chat in Classic). */
+      /** No lines wanted this time, only an effect (bots don't chat in Classic). */
       mute?: boolean;
     }
 ) &
@@ -61,9 +61,8 @@ export interface BotRates {
   tone: "savage" | "mild";
   /** Chance bots react to a Chaos moment (an event, a steal, a Veto, a lost appeal...). */
   chaosLines: number;
-  /** Chance a won round or a game's end lets the model set off a table effect, or play a soundboard clip. */
+  /** Chance a won round or a game's end lets the model set off a table effect. Bots never use the soundboard. */
   effect: number;
-  sound: number;
   /** Chance of a stock effect after a won round, when there's no model. */
   stockFx: number;
   /** Shortest gap between bot effects in a room. */
@@ -79,9 +78,9 @@ export interface BotRates {
 /** How chatty and how bold bots are at each level. Judging and card choice are the same at every level.
  *  Room Temperature has no Chaos: its bots play as "off". */
 export const BOT_RATES: Record<BotLevel, BotRates> = {
-  off: { talk: 0, lines: 0, fireBack: false, tone: "mild", chaosLines: 0, effect: 0.1, sound: 0.08, stockFx: 0.06, fxGapMs: 45_000, write: 0.08, writes: 1, deckCard: 0, deckCards: 0 },
-  some: { talk: 1 / 3, lines: 1, fireBack: false, tone: "mild", chaosLines: 0, effect: 0.15, sound: 0.12, stockFx: 0.1, fxGapMs: 30_000, write: 0.12, writes: 2, deckCard: 0, deckCards: 0 },
-  lots: { talk: 1, lines: 3, fireBack: true, tone: "savage", chaosLines: 0.8, effect: 0.55, sound: 0.45, stockFx: 0.3, fxGapMs: 15_000, write: 0.35, writes: 4, deckCard: 0.2, deckCards: 3 },
+  off: { talk: 0, lines: 0, fireBack: false, tone: "mild", chaosLines: 0, effect: 0.1, stockFx: 0.06, fxGapMs: 45_000, write: 0.08, writes: 1, deckCard: 0, deckCards: 0 },
+  some: { talk: 1 / 3, lines: 1, fireBack: false, tone: "mild", chaosLines: 0, effect: 0.15, stockFx: 0.1, fxGapMs: 30_000, write: 0.12, writes: 2, deckCard: 0, deckCards: 0 },
+  lots: { talk: 1, lines: 3, fireBack: true, tone: "savage", chaosLines: 0.8, effect: 0.55, stockFx: 0.3, fxGapMs: 15_000, write: 0.35, writes: 4, deckCard: 0.2, deckCards: 3 },
 };
 
 export type BotPlan = {
@@ -99,10 +98,6 @@ export type BotPlan = {
   says?: { by: string; text: string }[];
   /** chat: a table effect a bot sets off (an EFFECTS id) */
   effect?: string;
-  /** chat: what a bot wants to play from the soundboard (search words) */
-  sound?: string;
-  /** chat: the soundboard clip the server found for `sound` */
-  soundClip?: BoardSound;
   /** chat: a card a bot writes into the room's decks */
   card?: { by: string; kind: "prompt" | "response"; text: string };
   /** play: a bot writes its own answer and plays it */
@@ -221,10 +216,6 @@ export function brainMessages(w: BotWork): { role: "system" | "user"; content: s
       extras.push(`- "effect": a table effect a bot sets off, if it fits the moment: one of ${EFFECT_LIST}.`);
       example.effect = "trombone";
     }
-    if (w.can?.sound) {
-      extras.push(`- "sound": 1 to 3 words to search a soundboard for a short clip a bot plays (e.g. "evil laugh", "fart", "crowd boo").`);
-      example.sound = "<words>";
-    }
     if (w.can?.card) {
       extras.push(
         `- "card": a bot writes a new card into the decks: {"by": "B<n>", "kind": "response", "text": "<answer card, under 80 characters>"} or a "prompt" card with 1 blank written as _.`,
@@ -241,7 +232,7 @@ export function brainMessages(w: BotWork): { role: "system" | "user"; content: s
       "",
       ...(w.lines.length ? ["Recent chat (oldest first):", ...w.lines.map((l) => `${clip(l.name)}${l.bot ? " (bot)" : ""}: ${clip(l.text)}`), ""] : []),
       ...(w.mute
-        ? ["The bots don't talk this time: no lines, only a sound or an effect if one fits."]
+        ? ["The bots don't talk this time: no lines, only an effect if one fits."]
         : [
             ask,
             `Write up to ${SAYS_MAX} lines, each from a different bot, as "says": one short in-character line each (under 15 words), savage trash talk, aimed at someone by name. Never repeat what was just said.`,
@@ -364,10 +355,6 @@ export function parseBrainReply(w: BotWork, text: string): BotPlan | null {
     }
     if (says.length) (plan.says = says), (plan.say = says[0]);
     if (w.can?.effect && typeof data.effect === "string" && Object.hasOwn(EFFECTS, data.effect)) plan.effect = data.effect;
-    if (w.can?.sound && typeof data.sound === "string") {
-      const q = data.sound.toLowerCase().replace(/[^a-z0-9' -]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
-      if (q.length >= 2 && !/words/.test(q)) plan.sound = q;
-    }
     const c = data.card as { by?: unknown; kind?: unknown; text?: unknown } | null;
     if (w.can?.card && c && typeof c === "object") {
       const by = botRef(w.bots, c.by);
@@ -467,8 +454,8 @@ export function sanitizeWork(input: unknown): BotWork | null {
     if (event) out.event = event;
     const players = seatsOf(w.players);
     if (players) out.players = players;
-    const can = w.can as { effect?: unknown; sound?: unknown; card?: unknown } | null;
-    if (can && typeof can === "object") out.can = { effect: can.effect === true, sound: can.sound === true, card: can.card === true };
+    const can = w.can as { effect?: unknown; card?: unknown } | null;
+    if (can && typeof can === "object") out.can = { effect: can.effect === true, card: can.card === true };
     if (typeof w.chaos === "string" && w.chaos.trim()) out.chaos = clipScene(w.chaos);
     if (w.mute === true) out.mute = true;
     return withTone(out, w.tone);

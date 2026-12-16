@@ -10,7 +10,7 @@ var _content: VBoxContainer
 
 func _init() -> void:
 	super("Settings", "Options")
-	var top := UI.vbox(10)
+	var top := UI.vbox(4)
 	var seg := Seg.new([["audio", "Audio"], ["look", "Look"], ["graphics", "Graphics"], ["gameplay", "Gameplay"], ["system", "System"]], _tab, false, true)
 	seg.changed.connect(func(v: String):
 		_tab = v
@@ -31,7 +31,7 @@ func _init() -> void:
 	var done := UI.button("Done", "dark")
 	done.pressed.connect(close)
 	foot.add_child(done)
-	body.add_child(foot)
+	footer.add_child(foot)
 	_show()
 
 
@@ -72,8 +72,9 @@ func _audio() -> void:
 	_add([
 		_volume("Master volume", "volume"),
 		_volume("Music", "musicVolume"),
-		Kit.row("Music style", "Shuffle picks a different one each game", _seg("musicStyle", [["score", "Score"], ["chill", "Chill"], ["pop", "Pop"], ["edm", "EDM"], ["shuffle", "Shuffle"]])),
+		Kit.wide_row("Music style", "Shuffle picks a different one each game", _seg("musicStyle", [["score", "Score"], ["chill", "Chill"], ["pop", "Pop"], ["edm", "EDM"], ["shuffle", "Shuffle"]], true)),
 		Kit.row("Room music", "In private rooms, play the music pack the host picked instead", _switch("roomMusic")),
+		Kit.row("Soundboard", "Hear the clips people play from the soundboard", _switch("soundboard")),
 		_volume("Effects", "sfxVolume"),
 		Kit.row("Menu sounds", "Clicks and blips when you use buttons and menus", _switch("uiSounds")),
 		Kit.row("Mute all sound", "", _switch("muted")),
@@ -167,8 +168,8 @@ func _switch(key: String) -> Switch:
 	return sw
 
 
-func _seg(key: String, options: Array) -> Seg:
-	var s := Seg.new(options, str(Prefs.get_value(key)))
+func _seg(key: String, options: Array, block := false) -> Seg:
+	var s := Seg.new(options, str(Prefs.get_value(key)), false, block)
 	s.changed.connect(func(v: String): Prefs.set_value(key, v))
 	return s
 

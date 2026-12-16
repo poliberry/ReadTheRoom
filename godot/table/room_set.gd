@@ -198,6 +198,7 @@ var _bottle_mats := []
 var _glows := []  ## [material, base energy, which light it follows]
 var _halo_mat: StandardMaterial3D
 var _haze_mat: ShaderMaterial
+var _haze: MeshInstance3D
 var _props: Dictionary
 var _mood_key := ""
 
@@ -324,17 +325,8 @@ func _setup_room_slot(m: ShaderMaterial, slot: String) -> void:
 			m.set_shader_parameter("gloss", 40.0)
 
 
-static var _shaders := {}  ## code -> Shader: one compile per shader however many materials use it
-
-
 func _shader_mat(code: String) -> ShaderMaterial:
-	if not _shaders.has(code):
-		var sh := Shader.new()
-		sh.code = code
-		_shaders[code] = sh
-	var m := ShaderMaterial.new()
-	m.shader = _shaders[code]
-	return m
+	return Shaders.material(code)
 
 
 ## Colours the room in the table theme: wallpaper and curtains from the baize, leather from the rail, woodwork from the
@@ -412,8 +404,20 @@ func _lin(c: Color) -> Vector3:
 
 ## Smoke in the air under the lamp: a faint cone of light, brightest at its edges. Only for the menu's camera, which
 ## sees it from the side; from the game's it would lie over the cards.
+func show_haze(on: bool) -> void:
+	if _haze:
+		_haze.visible = on
+	elif on:
+		add_haze()
+
+
+## Back to the room's own light, after a game has dimmed or tinted it.
+func reset_mood() -> void:
+	set_mood(LAMP, 1.0, 1.0, Color.WHITE)
+
+
 func add_haze() -> void:
-	if low:
+	if low or _haze:
 		return
 	var cone := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
@@ -430,6 +434,7 @@ func add_haze() -> void:
 	var m := _shader_mat(HAZE_SHADER)
 	cone.material_override = m
 	_haze_mat = m
+	_haze = cone
 	add_child(cone)
 
 
