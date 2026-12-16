@@ -9,6 +9,7 @@ const TEXTS := [
 	["response", "An unrestrained mood swing!!"],
 	["response", "\"Quotes\", (brackets) & 100% $5 #tag @you; 50/50 — ok… ¿¡"],
 	["response", "Supercalifragilistic expialidocious hyperventilating."],
+	["response", "Emoji 😂🔥👏 on a card 🎺🦗 (bundled font)"],
 	["response", "A very long answer that keeps going well past the space on the card, on and on about nothing in particular, so the end has to be cut off rather than shrunk."],
 ]
 
