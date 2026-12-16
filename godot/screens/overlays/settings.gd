@@ -72,7 +72,7 @@ func _audio() -> void:
 	_add([
 		_volume("Master volume", "volume"),
 		_volume("Music", "musicVolume"),
-		Kit.row("Music style", "Shuffle picks a different one each game", _seg("musicStyle", [["chill", "Chill"], ["pop", "Pop"], ["edm", "EDM"], ["shuffle", "Shuffle"]])),
+		Kit.row("Music style", "Shuffle picks a different one each game", _seg("musicStyle", [["score", "Score"], ["chill", "Chill"], ["pop", "Pop"], ["edm", "EDM"], ["shuffle", "Shuffle"]])),
 		Kit.row("Room music", "In private rooms, play the music pack the host picked instead", _switch("roomMusic")),
 		_volume("Effects", "sfxVolume"),
 		Kit.row("Menu sounds", "Clicks and blips when you use buttons and menus", _switch("uiSounds")),

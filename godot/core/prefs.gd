@@ -7,7 +7,7 @@ const FILE := "user://settings.cfg"
 const DEFAULTS := {
 	"volume": 0.7,  # 0..1
 	"musicVolume": 0.6,  # 0..1, relative to volume
-	"musicStyle": "chill",  # chill | pop | edm | shuffle
+	"musicStyle": "score",  # score | chill | pop | edm | shuffle
 	"roomMusic": true,
 	"sfxVolume": 0.8,  # 0..1, relative to volume
 	"uiSounds": true,

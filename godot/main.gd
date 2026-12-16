@@ -145,8 +145,7 @@ func _route() -> void:
 	_show_backdrop(not in_game)
 	if not in_game:
 		# "intermission" in the lobby, quiet in the menus (the game picks its own)
-		Sfx.set_mood("full")
-		Sfx.set_music("intermission" if want == "lobby" else "")
+		Sfx.set_cue({"scene": "lobby" if want == "lobby" else "off"})
 
 
 var _page_args := {}

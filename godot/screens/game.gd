@@ -102,8 +102,7 @@ func _exit_tree() -> void:
 	UI.toast_top = -1.0
 	UI.toast_max_width = 560.0
 	Room.paused = false
-	Sfx.set_mood("full")
-	Sfx.set_music("intermission" if Room.in_room() and Room.phase() == "lobby" else "")
+	Sfx.set_cue({"scene": "lobby" if Room.in_room() and Room.phase() == "lobby" else "off"})
 
 
 func _build_hud() -> void:
@@ -250,6 +249,7 @@ func _tag(text: String, bg: Color, fg: Color, size := 10, spacing := 1, icon := 
 func _process(delta: float) -> void:
 	if _pause:
 		_pause.visible = Nav.modals().is_empty()
+	_update_music()
 	var vp := get_viewport_rect().size
 	var line := _hand_line()
 	_plates.hand_line = line
@@ -966,10 +966,13 @@ func _sounds(v: Dictionary) -> void:
 					won = true
 			Sfx.play("win" if won else "card")
 		if phase == "reveal":
+			Sfx.sting("triumph_round")
 			Sfx.play("win" if v.get("roundWinnerId") == me_id else "card")
 			if v.get("roundWinnerId") == me_id:
 				Pad.rumble(0.5, 0.35, 0.3)
 		if phase == "gameOver":
+			if not v.get("endedEarly", false):
+				Sfx.sting("triumph_game")
 			Sfx.play("card" if v.get("endedEarly", false) else "win" if v.get("gameWinnerId") == me_id else "lose")
 			if v.get("gameWinnerId") == me_id:
 				Pad.rumble(0.8, 0.7, 0.7)
@@ -982,16 +985,42 @@ func _later(s: float, sound: String) -> void:
 	get_tree().create_timer(s).timeout.connect(func(): Sfx.play(sound))
 
 
-## Pause loop while paused, intermission on the results, one round loop otherwise (muffled while judging).
+## The music cue for the table: pause loop while paused, results after the game, stems by phase otherwise.
 func _update_music() -> void:
+	var v := Room.view
 	var phase := Room.phase()
-	var track := "round"
+	var scene := "build"
 	if Room.paused and phase != "lobby":
-		track = "pause"
-	elif phase == "lobby" or phase == "gameOver":
-		track = "intermission"
-	Sfx.set_mood("tense" if phase == "judging" else "full")
-	Sfx.set_music(track)
+		scene = "pause"
+	else:
+		match phase:
+			"lobby":
+				scene = "lobby"
+			"gameOver":
+				scene = "results"
+			"choosing", "pitch":
+				scene = "calm"
+			"judging":
+				scene = "judging"
+			"reveal", "read":
+				scene = "reveal"
+	var cue := {"scene": scene}
+	if scene == "build":
+		var players := (v.get("players", []) as Array).size() - 1
+		var subs := (v.get("submissions", []) as Array).size()
+		cue["piles"] = snappedf(clampf(float(subs) / maxf(players, 1.0), 0.0, 1.0), 0.25)
+		var dl = v.get("deadline")
+		if dl != null:
+			var left := float(dl) - Api.server_now()
+			cue["urgent"] = left > 0.0 and left < 10000.0
+	cue.merge(_chaos_cue(v), true)
+	Sfx.set_cue(cue)
+
+
+## The one place the Chaos view fields become music cue keys: hot_potato, blackout, match_point and sudden_death (bools),
+## and "scene": "vote" for the vote suspense. Nothing is mapped until the view carries them.
+func _chaos_cue(_v: Dictionary) -> Dictionary:
+	return {}
 
 
 func _awards(v: Dictionary) -> void:
