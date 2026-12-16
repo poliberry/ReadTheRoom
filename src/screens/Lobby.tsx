@@ -284,6 +284,18 @@ export function Lobby() {
             <SettingRow label="Time to judge">
               <Stepper value={s.judgeSeconds} min={0} max={180} step={15} format={secs} onChange={(v) => set({ judgeSeconds: v })} disabled={!isHost} />
             </SettingRow>
+            <hr className="divider" />
+            <SettingRow label="Chaos" hint="Perks to draft and table events. Some: an event every few rounds. Lots: more events, and more ways to earn perks">
+              <Seg
+                value={s.chaos ?? "off"}
+                onChange={(v) => isHost && set({ chaos: v as GameSettings["chaos"] })} // "off" clears it (undefined wouldn't survive JSON)
+                options={[
+                  { value: "off", label: "Off" },
+                  { value: "some", label: "Some" },
+                  { value: "lots", label: "Lots" },
+                ]}
+              />
+            </SettingRow>
               </>
             )}
             {online && (

@@ -19,6 +19,7 @@ import { SoundboardButton } from "../ui/Soundboard";
 import { focusFirst, onPad, rumble, usePad, type GlyphName } from "../lib/pad";
 import { Glyph, GlyphHint } from "../ui/Glyph";
 import { TempHud, tempPlateStatus, useTemperature } from "./Temperature";
+import { ChaosHud, PileStamps, PlateChaos, chaosCallout, chaosSits } from "./Chaos";
 
 type Target = { kind: "hand" | "choice" | "pile"; key: string; index: number; id?: string };
 
@@ -75,7 +76,8 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
   const me = view?.players.find((p) => p.id === meId);
   const isJudge = view?.czarId === meId;
   const pick = view?.prompt?.pick ?? 1;
-  const canPlay = !!view && !spectator && view.phase === "submitting" && !isJudge && !me?.submitted && !me?.waiting;
+  const sits = view ? chaosSits(view, meId) : { judge: isJudge, benched: false };
+  const canPlay = !!view && !spectator && view.phase === "submitting" && !sits.judge && !sits.benched && !me?.submitted && !me?.waiting;
   const canJudge = !!view && !spectator && view.phase === "judging" && isJudge;
   const canChoose = !!view && !spectator && view.phase === "choosing" && isJudge;
 
@@ -336,7 +338,7 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
 
   // top of your hand as a share of the window height; banner, big button and plate sit above it
   const handUp = (view.phase === "choosing" || view.phase === "submitting") && !!me && !me.waiting && hand.length > 0;
-  const handLine = temp ? (temp.hud.step === "cards" ? 0.21 : view.phase === "pitch" && hand.length ? 0.0825 : 0) : !handUp ? 0 : isJudge || me?.submitted ? 0.0825 : 0.21;
+  const handLine = temp ? (temp.hud.step === "cards" ? 0.21 : view.phase === "pitch" && hand.length ? 0.0825 : 0) : !handUp ? 0 : sits.judge || sits.benched || me?.submitted ? 0.0825 : 0.21;
   useToastsAtTop();
 
   const padHints: [GlyphName, string][] = [];
@@ -431,6 +433,7 @@ export function Game({ watch }: { watch?: WatchSource } = {}) {
           </div>
         </div>
         <EffectsLayer effects={view.effects} players={view.players} />
+        {view.chaos && <ChaosHud view={view} meId={meId} spectator={spectator} selected={selected} />}
         <div className="hud-top-right">
           <div className="deck-info">
             <span>Round {view.round}</span>
@@ -638,7 +641,7 @@ function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: 
         const x = spot ? Math.min(Math.max(spot.x, 90), window.innerWidth - 90) : 0;
         const y = spot ? Math.max(spot.y - 16, 64) : 0; // over the foot of their fan, out on the rail
         const under = me ? meUnder : seats.blockers.some(([bx, by, bw, bh]) => x + 70 > bx && x - 70 < bx + bw && y + 44 > by && y < by + bh);
-        const judge = p.id === view.czarId && view.phase !== "gameOver";
+        const judge = p.id === view.czarId && view.phase !== "gameOver" && !(view.chaos?.event === "mutiny" && view.phase !== "choosing");
         const won = (view.phase === "reveal" || view.phase === "gameOver") && view.roundWinnerId === p.id;
         let status: React.ReactNode = "";
         let done = false;
@@ -662,7 +665,10 @@ function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: 
                 </span>
               </>
             );
-        } else if (won) status = "+1 point";
+        } else if (won) {
+          const n = view.winningIndex !== null ? (view.submissions[view.winningIndex]?.chaos?.points ?? 1) : 1;
+          status = `+${n} point${n === 1 ? "" : "s"}`;
+        }
         else if (!p.connected) status = "Away";
         const ts = tempPlateStatus(view, p.id);
         if (ts) {
@@ -697,6 +703,7 @@ function Plates({ view, meId, seats }: { view: PublicView; meId: string; seats: 
               <div className={`st ${done ? "done" : ""}`}>{status}</div>
             </div>
             <div className="pts">{p.score}</div>
+            <PlateChaos view={view} id={p.id} />
             {pops[p.id] && (
               <span key={pops[p.id].at} className="plus">
                 +{pops[p.id].n}
@@ -743,7 +750,9 @@ function Callout({
   let big = "";
   let tone = "";
   let small = "";
-  if (view.phase === "choosing") {
+  const chaos = chaosCallout(view, meId);
+  if (chaos) ({ big, tone, small } = chaos);
+  else if (view.phase === "choosing") {
     if (isJudge) {
       big = "Pick this round's prompt";
       tone = "mustard";
@@ -754,12 +763,12 @@ function Callout({
     small = "Watch this one: you'll be dealt a hand when the next round starts.";
   } else if (view.phase === "submitting") {
     const played = view.players.filter((p) => p.submitted).length;
-    const total = view.players.filter((p) => !p.waiting).length - 1;
+    const total = view.players.filter((p) => !p.waiting && !chaosSits(view, p.id).judge && !chaosSits(view, p.id).benched).length;
     const second = !!view.doubles?.includes(meId) && !me?.submitted;
     if (spectator) {
       big = played >= total && total > 0 ? "All in" : "Everyone's answering";
       small = `${played}/${total} played`;
-    } else if (isJudge) {
+    } else if (isJudge && view.chaos?.event !== "mutiny") {
       big = "You're the judge";
       tone = "mustard";
       small = `${played}/${total} played`;
@@ -983,6 +992,7 @@ function PileTags({
                 )}
               </div>
             )}
+            <PileStamps sub={sub} view={view} meId={meId} />
             {canReact && !readOnly && picker === t.index && (
               <div className="react-picker" data-pad-scope="">
                 {REACTIONS.map((e) => (

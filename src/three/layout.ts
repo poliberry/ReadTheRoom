@@ -103,10 +103,12 @@ const packOf = (view: PublicView, packId: string | undefined) => (packId ? view.
 export function computeLayout(inp: LayoutInput): CardSpec[] {
   const { view, hand, meId, mySubmitted, selected, judgePick, aspect, hovered, submitOrder = [] } = inp;
   const specs: CardSpec[] = [];
-  const isCzar = view.czarId === meId;
+  // a Mutiny's judge plays like everyone else
+  const isCzar = view.czarId === meId && view.chaos?.event !== "mutiny";
   const pick = view.prompt?.pick ?? 1;
   const round = view.round;
-  const phase = view.phase;
+  // a vote window keeps the piles out on the table as they were for the judge
+  const phase = view.phase === "vote" ? "judging" : view.phase;
   const iSubmitted = !!view.players.find((p) => p.id === meId)?.submitted;
 
   const hhAt = (d: number) => d * TAN;
@@ -320,7 +322,7 @@ export function computeLayout(inp: LayoutInput): CardSpec[] {
           space: "camera",
           pos: [t * spacing + push, baseY - t * t * 0.012 + (sel ? 0.36 : 0), -d + i * 0.004 + (sel ? 0.1 : 0)],
           rot: [0, 0, -t * 0.035],
-          faceUp: true,
+          faceUp: !c.id.startsWith("blind:"), // Blackout: played blind
           scale,
         },
         spawn: worldFlat(RESPONSE_DECK, 0, false),

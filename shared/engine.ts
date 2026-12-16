@@ -32,6 +32,31 @@ import { SAYS_MAX, type BotPlan, type BotWork, type ChatEvent, type TableSeat } 
 import { cleanRoomMusic, type RoomMusic } from "./roomMusic";
 import { isTemperature, tempPlayerLeft, tempStartGame, tempTick, tempTimers, tempView } from "./temperature";
 import { TEMP_POINTS_TO_WIN } from "./types";
+import {
+  chaosBotTurn,
+  chaosChampion,
+  chaosCrowned,
+  chaosDeckOut,
+  chaosGameOver,
+  chaosJudgeSeat,
+  chaosJudgingStarts,
+  chaosOn,
+  chaosRoundStart,
+  chaosStartGame,
+  chaosSubmitted,
+  chaosSubmitting,
+  chaosTick,
+  chaosTimers,
+  chaosView,
+  isBenched,
+  isBlind,
+  isChaosLevel,
+  judgeSits,
+  pileChaos,
+  puppetHold,
+  scoreRound,
+  unblind,
+} from "./chaos";
 
 export class GameError extends Error {
   constructor(message: string) {
@@ -88,6 +113,10 @@ export function buildDecks(packs: PackData[]): { prompts: PromptCard[]; response
 export function createGame(hostId: string, settings: Partial<GameSettings> = {}): GameState {
   // Room Temperature rounds pay up to 6 points, so it plays to more than classic
   if (settings.mode === "temperature" && settings.pointsToWin === undefined) settings = { ...settings, pointsToWin: TEMP_POINTS_TO_WIN };
+  if (settings.chaos !== undefined && (!isChaosLevel(settings.chaos) || settings.mode === "temperature")) {
+    settings = { ...settings };
+    delete settings.chaos;
+  }
   return {
     version: 1,
     phase: "lobby",
@@ -138,6 +167,7 @@ export function updateSettings(s: S, byId: string, patch: Partial<GameSettings>)
   next.music = s.settings.music ?? null; // changed with setRoomMusic only (private rooms)
   next.mode = s.settings.mode; // fixed when the room was made
   if (!next.mode) delete next.mode;
+  if (!isChaosLevel(next.chaos) || next.mode === "temperature") delete next.chaos;
   if (!Array.isArray(next.packIds) || next.packIds.length === 0) throw new GameError("Pick at least one pack.");
   next.packIds = [...new Set(next.packIds.map(String))].slice(0, 30);
   s.settings = next;
@@ -168,7 +198,7 @@ export const ownerOf = (key: string) => key.split("#")[0];
 const secondKey = (id: string) => `${id}#2`;
 
 function owes(s: S, p: Player): number {
-  if (p.id === s.czarId || p.waiting) return 0;
+  if (judgeSits(s, p.id) || p.waiting || isBenched(s, p.id)) return 0;
   const extra = s.doubles?.[p.id] ? 1 : 0;
   if (!s.submissions[p.id]) return 1 + extra;
   return extra && !s.submissions[secondKey(p.id)] ? 1 : 0;
@@ -308,7 +338,7 @@ function playedAt(s: S, playerId: string, now: number) {
   }
 }
 
-const canReactNow = (s: S) => s.phase === "judging" || s.phase === "reveal" || s.phase === "gameOver";
+const canReactNow = (s: S) => s.phase === "judging" || s.phase === "vote" || s.phase === "reveal" || s.phase === "gameOver";
 
 function authorAt(s: S, index: number) {
   if (!canReactNow(s)) throw new GameError("Cards can't be reacted to right now.");
@@ -475,7 +505,7 @@ export function buy(s: S, byId: string, item: Purchase, rawText = "", now = Date
     s.hands[p.id] = fresh;
   } else if (item === "double") {
     if (s.phase !== "submitting") throw new GameError("Buy a second answer once the prompt is on the table.");
-    if (p.id === s.czarId) throw new GameError("The judge doesn't play this round.");
+    if (judgeSits(s, p.id)) throw new GameError("The judge doesn't play this round.");
     if (s.doubles?.[p.id]) throw new GameError("You already have a second answer this round.");
     const pick = s.prompt?.pick ?? 1;
     const spare = hand.length - (s.submissions[p.id] ? 0 : pick);
@@ -687,6 +717,7 @@ function backToLobby(s: S) {
   s.doubles = {};
   s.winningKey = null;
   delete s.temp;
+  delete s.chaos;
   for (const p of s.players) {
     p.score = 0;
     p.waiting = false;
@@ -731,6 +762,7 @@ export function startGame(s: S, byId: string, packs: PackData[], now = Date.now(
     s.hands[p.id] = [];
   }
   delete s.temp;
+  chaosStartGame(s);
   if (isTemperature(s)) tempStartGame(s, now);
   else startRound(s, now, Math.floor(Math.random() * s.players.length)); // random first judge
   bump(s);
@@ -764,7 +796,7 @@ const BOT_CHOOSE_MS = 2200;
 
 /** `czarIndex` forces the judge seat, otherwise rotate. */
 function startRound(s: S, now: number, czarIndex?: number) {
-  if (s.promptDeck.length === 0) {
+  if (s.promptDeck.length === 0 && !chaosDeckOut(s)) {
     endGame(s, leader(s));
     return;
   }
@@ -789,9 +821,11 @@ function startRound(s: S, now: number, czarIndex?: number) {
     const cur = s.players.findIndex((p) => p.id === s.czarId);
     idx = (cur + 1) % s.players.length;
   }
+  idx = chaosJudgeSeat(s, idx);
   s.czarId = s.players[idx].id;
   for (const p of s.players) refill(s, p.id);
   s.lastEvent = { type: "roundStart", round: s.round, czarId: s.czarId };
+  const flip = chaosRoundStart(s, now);
 
   const choose = s.settings.choosePrompt !== false && s.promptDeck.length >= 2;
   if (!choose) return beginSubmitting(s, s.promptDeck.pop()!, now);
@@ -801,8 +835,9 @@ function startRound(s: S, now: number, czarIndex?: number) {
   // Always timed, so an away judge can't stall the room (longer when the room has no timers).
   // Offline games run the clock only for bots; the local player is never rushed there.
   s.deadline = s.settings.judgeSeconds > 0 ? now + CHOOSE_SECONDS * 1000 : s.settings.submitSeconds > 0 ? now + 60_000 : null;
+  if (s.deadline) s.deadline += flip;
   const czar = getPlayer(s, s.czarId);
-  s.botActAt = czar?.isBot ? now + BOT_CHOOSE_MS : null;
+  s.botActAt = czar?.isBot ? now + BOT_CHOOSE_MS + flip : null;
 }
 
 export function choosePrompt(s: S, czarId: string, index: number, now = Date.now(), auto = false) {
@@ -827,7 +862,7 @@ function beginSubmitting(s: S, prompt: PromptCard, now: number) {
 
   // Extra cards for pick-3 prompts (classic house rule: draw pick-1 extra).
   for (const p of s.players) {
-    if (prompt.pick >= 3 && p.id !== s.czarId) {
+    if (prompt.pick >= 3 && !judgeSits(s, p.id)) {
       for (let i = 0; i < prompt.pick - 1; i++) {
         const c = drawResponse(s);
         if (c) s.hands[p.id].push(c);
@@ -835,7 +870,8 @@ function beginSubmitting(s: S, prompt: PromptCard, now: number) {
     }
   }
   s.deadline = s.settings.submitSeconds > 0 ? now + s.settings.submitSeconds * 1000 : null;
-  for (const p of s.players) if (p.isBot && p.id !== s.czarId) scheduleBot(s, p.id, now);
+  chaosSubmitting(s, now);
+  for (const p of s.players) if (p.isBot && !judgeSits(s, p.id) && !isBenched(s, p.id)) scheduleBot(s, p.id, now);
 }
 
 function leader(s: S): string | null {
@@ -857,6 +893,7 @@ function endGame(s: S, winnerId: string | null, now = Date.now()) {
   s.botActAt = null;
   s.botTimers = {};
   if (winnerId) s.lastEvent = { type: "gameWon", playerId: winnerId };
+  chaosGameOver(s, winnerId, now);
 }
 
 export function endEarly(s: S, byId: string, now = Date.now()) {
@@ -871,10 +908,13 @@ export function endEarly(s: S, byId: string, now = Date.now()) {
 /** `auto`: played for the player by a timer (bots, or the clock running out), not by them. */
 export function submit(s: S, playerId: string, cardIds: string[], now = Date.now(), auto = false) {
   if (s.phase !== "submitting") throw new GameError("It's not time to play cards.");
-  if (playerId === s.czarId) throw new GameError("The judge doesn't play this round.");
+  if (judgeSits(s, playerId)) throw new GameError("The judge doesn't play this round.");
   const player = getPlayer(s, playerId);
   if (!player) throw new GameError("You're not in this game.");
   if (player.waiting) throw new GameError("You're dealt in next round.");
+  if (isBenched(s, playerId)) throw new GameError("Only the players on match point play this round.");
+  if (puppetHold(s, playerId)) throw new GameError("Someone's pulling your strings this round.");
+  cardIds = unblind(s, playerId, cardIds);
   if (owes(s, player) === 0) throw new GameError("You've already played this round.");
   const key = s.submissions[playerId] ? secondKey(playerId) : playerId;
   const pick = s.prompt?.pick ?? 1;
@@ -889,6 +929,7 @@ export function submit(s: S, playerId: string, cardIds: string[], now = Date.now
   }
   s.hands[playerId] = hand.filter((h) => !cardIds.includes(h.id));
   s.submissions[key] = played;
+  chaosSubmitted(s, key);
   if (s.botTimers) delete s.botTimers[playerId];
   if (!auto) playedAt(s, playerId, now);
   s.lastEvent = { type: "submitted", playerId };
@@ -897,7 +938,7 @@ export function submit(s: S, playerId: string, cardIds: string[], now = Date.now
 }
 
 function activeSubmitters(s: S): Player[] {
-  return s.players.filter((p) => p.id !== s.czarId && !p.waiting);
+  return s.players.filter((p) => !judgeSits(s, p.id) && !p.waiting && !isBenched(s, p.id));
 }
 
 function maybeStartJudging(s: S, now: number) {
@@ -917,6 +958,7 @@ function maybeStartJudging(s: S, now: number) {
   s.botActAt = czar?.isBot ? now + BOT_JUDGE_MS + submitted.length * 600 : null;
   s.botTimers = {};
   s.lastEvent = { type: "judgingStart" };
+  chaosJudgingStarts(s, now);
 }
 
 export function judge(s: S, czarId: string, index: number, now = Date.now(), auto = false) {
@@ -924,9 +966,16 @@ export function judge(s: S, czarId: string, index: number, now = Date.now(), aut
   if (czarId !== s.czarId) throw new GameError("Only the judge can pick the winner.");
   const key = s.revealOrder[index];
   if (!key) throw new GameError("No such submission.");
+  crown(s, key, index, now);
+  if (!auto) playedAt(s, czarId, now);
+  bump(s);
+}
+
+/** A pile wins the round: score it and move to the reveal (Chaos may hold a vote first). */
+function crown(s: S, key: string, index: number, now: number) {
   const winnerId = ownerOf(key);
   const winner = getPlayer(s, winnerId);
-  if (winner) winner.score += 1;
+  if (winner) scoreRound(s, key, now);
   if (winner) award(s, winner, between(REWARDS.cardWin), "round");
   count(s, winnerId, "roundsWon");
   s.roundWinnerId = winnerId;
@@ -934,14 +983,13 @@ export function judge(s: S, czarId: string, index: number, now = Date.now(), aut
   s.phase = "reveal";
   s.botActAt = null;
   s.deadline = now + s.settings.revealSeconds * 1000;
-  if (!auto) playedAt(s, czarId, now);
   s.lastEvent = { type: "roundWon", playerId: winnerId, index };
   payBackers(s, key);
   payCrowd(s);
   botReactions(s);
   payFavourites(s);
   botBanter(s, now);
-  bump(s);
+  chaosCrowned(s, key, now);
 }
 
 const JUDGE_LINES = [
@@ -1070,10 +1118,10 @@ export function claimBotWork(s: S, now = Date.now()): BotWork | null {
   let work: BotWork | null = null;
   if (s.phase === "choosing" && czar?.isBot && s.promptChoices?.length) {
     work = { kind: "choose", key, judge: czar.name, prompts: s.promptChoices.map((p) => ({ text: p.text, pick: p.pick })) };
-  } else if (s.phase === "submitting" && s.prompt) {
+  } else if (s.phase === "submitting" && s.prompt && !isBlind(s)) {
     const pick = s.prompt.pick;
     const bots = s.players
-      .filter((p) => p.isBot && !p.waiting && p.id !== s.czarId && !s.submissions[p.id] && (s.hands[p.id]?.length ?? 0) >= pick)
+      .filter((p) => p.isBot && !p.waiting && p.id !== s.czarId && !isBenched(s, p.id) && !s.submissions[p.id] && (s.hands[p.id]?.length ?? 0) >= pick)
       .map((p) => ({ id: p.id, name: p.name, hand: s.hands[p.id].map((c) => ({ id: c.id, text: c.text })) }));
     if (bots.length) {
       work = { kind: "play", key, prompt: { text: s.prompt.text, pick }, bots, players: seatsFor(s) };
@@ -1284,6 +1332,7 @@ export function tick(s: S, now = Date.now()): boolean {
     tempTick(s, now);
     return s.version !== before;
   }
+  chaosTick(s, now);
   if (s.phase === "choosing") {
     const brain = brainFor(s, now);
     const botDue = s.botActAt && now >= s.botActAt && brain !== "wait";
@@ -1299,6 +1348,8 @@ export function tick(s: S, now = Date.now()): boolean {
     const pick = s.prompt?.pick ?? 1;
     for (const [id, at] of Object.entries(s.botTimers ?? {})) {
       if (now >= at && s.phase === "submitting" && !s.submissions[id] && s.hands[id] && !getPlayer(s, id)?.waiting) {
+        if (chaosBotTurn(s, id, now) && s.phase !== "submitting") break;
+        if (puppetHold(s, id) || s.submissions[id]) continue;
         const planned = plannedCards(s, brain, id, pick);
         if (!planned && brain === "wait") continue;
         submit(s, id, planned ?? randomPick(s.hands[id], pick).map((c) => c.id), now, true);
@@ -1332,7 +1383,8 @@ export function tick(s: S, now = Date.now()): boolean {
     if (s.deadline && now >= s.deadline) {
       recordRound(s);
       const w = s.roundWinnerId ? getPlayer(s, s.roundWinnerId) : undefined;
-      if (w && w.score >= s.settings.pointsToWin) endGame(s, w.id, now);
+      const champ = chaosOn(s) ? chaosChampion(s) : w && w.score >= s.settings.pointsToWin ? w.id : null;
+      if (champ) endGame(s, champ, now);
       else startRound(s, now);
       bump(s);
     }
@@ -1351,6 +1403,7 @@ export function nextTimerAt(s: S, now = Date.now()): number | null {
     times.push(...tempTimers(s));
     if (s.deadline) times.splice(times.indexOf(s.deadline), 1); // tempTimers has the real one (React runs into its grace)
   }
+  times.push(...chaosTimers(s));
   for (const l of s.botLines ?? []) times.push(l.at);
   const chatter = s.botChat?.chatterAt;
   if (chatter && now - chatter < 4000 && (s.chat ?? []).at(-1)?.bot) times.push(chatter);
@@ -1368,8 +1421,8 @@ function feedback(s: S, author: string) {
 }
 
 export function toPublicView(s: S): PublicView {
-  const showCards = s.phase === "judging" || s.phase === "reveal" || s.phase === "gameOver";
-  const showAuthors = s.phase === "reveal" || s.phase === "gameOver";
+  const showCards = s.phase === "judging" || s.phase === "vote" || s.phase === "reveal" || s.phase === "gameOver";
+  const showAuthors = s.phase === "reveal" || s.phase === "gameOver" || s.chaos?.vote?.kind === "appeal";
   const order = s.phase === "submitting" ? Object.keys(s.submissions) : s.revealOrder;
   const votes = crowdVotes(s);
   return {
@@ -1392,6 +1445,7 @@ export function toPublicView(s: S): PublicView {
       playerId: showAuthors ? ownerOf(key) : null,
       ...(showCards ? feedback(s, key) : { reactions: {}, favouritedBy: [] }),
       ...(showCards ? { crowd: votes[index] ?? 0, custom: (s.submissions[key] ?? []).some(isPlayerCard) } : {}),
+      ...(pileChaos(s, key) ? { chaos: pileChaos(s, key) } : {}),
     })),
     roundWinnerId: s.phase === "reveal" || s.phase === "gameOver" ? s.roundWinnerId : null,
     winningIndex: s.roundWinnerId && showAuthors ? s.revealOrder.indexOf(s.winningKey ?? s.roundWinnerId) : null,
@@ -1413,6 +1467,7 @@ export function toPublicView(s: S): PublicView {
     doubles: Object.keys(s.doubles ?? {}),
     ...(s.arena ? { arena: true, arenaNextAt: s.phase === "gameOver" ? (s.arenaRestartAt ?? null) : null } : {}),
     ...(isTemperature(s) ? { temperature: tempView(s) } : {}),
+    ...(chaosOn(s) ? { chaos: chaosView(s) } : {}),
   };
 }
 
@@ -1420,6 +1475,11 @@ export function toPublicView(s: S): PublicView {
 export const kit = {
   bump,
   award,
+  count,
+  addEffect,
+  beginSubmitting,
+  crown,
+  startRound,
   between,
   endGame,
   refill,

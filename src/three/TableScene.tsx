@@ -279,7 +279,7 @@ function Cards(props: TableSceneProps & { onTags: (t: PileTag[]) => void; onSeat
   }, [seatIds, size.width, size.height, blockKey]);
 
   const { phase } = props.view;
-  const showTags = (phase === "judging" || phase === "reveal") && props.view.submissions.some((s) => s.cards);
+  const showTags = (phase === "judging" || phase === "vote" || phase === "reveal") && props.view.submissions.some((s) => s.cards);
   const tagKey = showTags ? specs.filter((s) => s.key.startsWith("pile-")).map((s) => `${s.key}:${s.pose.pos.join(",")}:${s.pose.scale}`).join("|") + size.width + "x" + size.height : "";
   useLayoutEffect(() => {
     if (!showTags) return props.onTags([]);

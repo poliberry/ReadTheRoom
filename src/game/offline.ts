@@ -28,6 +28,7 @@ import {
   reportCard,
   endEarly,
 } from "../../shared/engine";
+import { applyPerk, chaosMine, chaosVote, handFor, playedFor } from "../../shared/chaos";
 import type { GameSettings, GameState, PackData } from "../../shared/types";
 import { useGame, type Controller } from "./store";
 import { api, ApiError } from "../lib/api";
@@ -54,8 +55,9 @@ export function startOfflineGame(opts: {
     points = now;
     useGame.setState({
       view: toPublicView(s),
-      hand: [...(s.hands[meId] ?? [])],
-      mySubmitted: playedBy(s, meId),
+      hand: [...handFor(s, meId)],
+      mySubmitted: playedFor(s, meId, playedBy(s, meId)),
+      chaos: chaosMine(s, meId) ?? null,
     });
   };
 
@@ -114,6 +116,8 @@ export function startOfflineGame(opts: {
     roomMusicPack: async () => {},
     clearRoomMusic: async () => {},
     buy: async (item, text) => wrap(() => buy(s, meId, item, text ?? ""))(),
+    perk: async (req) => wrap(() => applyPerk(s, meId, req))(),
+    ballot: async (option) => wrap(() => chaosVote(s, meId, option))(),
     rematch: async () => ctl.start(),
     endGame: async () => wrap(() => endEarly(s, meId))(),
     report: async (text) => wrap(() => void reportCard(s, meId, text))(),

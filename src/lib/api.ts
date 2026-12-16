@@ -1,5 +1,6 @@
 import type { BotPlan, BotWork } from "../../shared/bots";
 import type { Stats } from "../../shared/achievements";
+import type { ChaosMine } from "../../shared/chaos";
 import type { BoardSound, GameMode, GameSettings, PackData, PackSummary, PublicView, ResponseCard, RoomInfo, SoundPack, SoundPackKind, SoundPackSummary, TempMine, TempReaction } from "../../shared/types";
 
 export const API_URL = (import.meta.env.VITE_API_URL || "https://api.wildmouth.games/read-the-room").replace(/\/$/, "");
@@ -29,6 +30,7 @@ export interface Snapshot {
   submitted: ResponseCard[];
   /** Room Temperature: your own secret picks this round. */
   temp?: TempMine;
+  chaos?: ChaosMine;
 }
 
 export interface AuthResult {
@@ -180,6 +182,8 @@ export const api = {
   watchView: (id: string, cred: string) => request<WatchSnapshot>(`/watch/${id}`, { auth: false, headers: { "x-audience": cred } }),
   watchVote: (id: string, cred: string, index: number) =>
     request<WatchSnapshot>(`/watch/${id}/vote`, { method: "POST", body: { index }, auth: false, headers: { "x-audience": cred } }),
+  watchBallot: (id: string, cred: string, option: number) =>
+    request<WatchSnapshot>(`/watch/${id}/ballot`, { method: "POST", body: { option }, auth: false, headers: { "x-audience": cred } }),
   watchTap: (id: string, cred: string, reaction: TempReaction) =>
     request<WatchSnapshot>(`/watch/${id}/tap`, { method: "POST", body: { reaction }, auth: false, headers: { "x-audience": cred } }),
   watchTick: (id: string, cred: string) => request<WatchSnapshot>(`/watch/${id}/tick`, { method: "POST", body: {}, auth: false, headers: { "x-audience": cred } }),

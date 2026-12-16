@@ -1,4 +1,5 @@
 import type { RoomMusic } from "./roomMusic";
+import type { ChaosLevel, ChaosState, ChaosView, PileChaos } from "./chaos";
 // Types shared by the client and the game server.
 
 export interface PromptCard {
@@ -40,7 +41,7 @@ export interface PackSummary {
 }
 
 /** Classic: choosing → submitting → judging → reveal. Room Temperature: pitch → predict → react → read. */
-export type Phase = "lobby" | "choosing" | "submitting" | "judging" | "reveal" | "gameOver" | TempPhase;
+export type Phase = "lobby" | "choosing" | "submitting" | "judging" | "vote" | "reveal" | "gameOver" | TempPhase;
 export type TempPhase = "pitch" | "predict" | "react" | "read";
 
 /** The two ways to play online. Missing means classic (every room from before the mode existed). */
@@ -74,6 +75,8 @@ export interface GameSettings {
   music?: RoomMusic | null;
   /** Which game this room plays, fixed when the room is made (missing = classic). */
   mode?: GameMode;
+  /** Perks and table events, classic only (missing = off). */
+  chaos?: ChaosLevel;
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -303,6 +306,7 @@ export interface GameState {
   seq?: number; // counter for chat/emote ids
   /** Room Temperature: this round's line, predictions and reactions (czarId is the spotlight). */
   temp?: TempState;
+  chaos?: ChaosState;
 }
 
 /** How the room can react to a line. */
@@ -380,7 +384,7 @@ export interface BotBrain {
 export interface CardPointAward {
   playerId: string;
   amount: number;
-  reason: "round" | "game" | "favourite" | "backed" | "time" | "crowd" | "read";
+  reason: "round" | "game" | "favourite" | "backed" | "time" | "crowd" | "read" | "royalties" | "bribe" | "refund";
   seq: number; // increases with every award, so clients can tell repeats apart
 }
 
@@ -402,6 +406,7 @@ export interface PublicSubmission {
   favouritedBy: string[];
   crowd?: number; // audience votes
   custom?: boolean; // contains a card a player wrote (reportable)
+  chaos?: PileChaos;
 }
 
 export const REACTIONS = ["😂", "🔥", "💀", "😬", "🤢", "👏"] as const;
@@ -447,6 +452,8 @@ export interface PublicView {
   arenaNextAt?: number | null;
   /** Room Temperature rooms only. */
   temperature?: TempView;
+  /** Chaos rooms only. */
+  chaos?: ChaosView;
 }
 
 export interface RoomInfo {

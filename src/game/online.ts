@@ -1,4 +1,5 @@
 import type { RealtimeClient, SealedLiveQuery } from "@neon/realtime/client";
+import type { ChaosMine } from "../../shared/chaos";
 import type { PublicView, ResponseCard, TempMine } from "../../shared/types";
 import { api, ApiError, serverOffset, type Snapshot } from "../lib/api";
 import { useGame, type Controller } from "./store";
@@ -62,12 +63,19 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
   let pendingBase: number | null = null;
   let pendingPredict: ((st: Local) => void) | null = null;
 
-  const apply = (snap: { view: PublicView; hand: ResponseCard[]; submitted: ResponseCard[]; temp?: TempMine | null }) => {
+  const apply = (snap: { view: PublicView; hand: ResponseCard[]; submitted: ResponseCard[]; temp?: TempMine | null; chaos?: ChaosMine | null }) => {
     if (disposed) return;
     const cur = useGame.getState().view;
     if (cur && snap.view.version < cur.version) return; // stale
     if (pendingBase != null && snap.view.version <= pendingBase) return;
-    if (cur && snap.view.version === cur.version && pendingBase == null && (snap.temp === undefined || JSON.stringify(snap.temp) === JSON.stringify(useGame.getState().temp))) return;
+    if (
+      cur &&
+      snap.view.version === cur.version &&
+      pendingBase == null &&
+      (snap.temp === undefined || JSON.stringify(snap.temp) === JSON.stringify(useGame.getState().temp)) &&
+      (snap.chaos === undefined || JSON.stringify(snap.chaos) === JSON.stringify(useGame.getState().chaos))
+    )
+      return;
     if (cur) {
       // keep render keys steady so our own chat lines and emotes do not show twice
       if (snap.view.chat) snap.view.chat = carryKeys(cur.chat, snap.view.chat, meId, (a, b) => a.text === b.text);
@@ -87,7 +95,8 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
         /* the new state already includes it, or it no longer applies */
       }
     }
-    useGame.setState(next);
+    // Chaos: your perks come with snapshots only; the live feed keeps the last ones
+    useGame.setState({ ...next, chaos: snap.chaos !== undefined ? snap.chaos : next.view.chaos ? useGame.getState().chaos : null });
     const v = next.view;
     if (v.temperature && v.phase === "pitch" && v.czarId === meId && !next.temp?.choices?.length && choicesFor !== v.round) {
       choicesFor = v.round;
@@ -353,6 +362,8 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
       });
     },
     buy: (item, text) => run("buy", { item, text: text ?? "" }),
+    perk: (req) => run("perk", req),
+    ballot: (option) => run("ballot", { option }),
     endGame: () => run("end"),
     effect: (e) => run("effect", { effect: e }),
     sound: (id, clip) => run("sound", clip ? { clip: id } : { id }),
@@ -401,6 +412,7 @@ export function enterOnlineRoom(first: Snapshot, meId: string) {
     hand: first.hand,
     mySubmitted: first.submitted,
     temp: first.temp ?? null,
+    chaos: first.chaos ?? null,
   });
   return ctl;
 }

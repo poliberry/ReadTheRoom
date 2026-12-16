@@ -10,6 +10,7 @@ import { initDiscord } from "./lib/discord";
 import { UpdateNotice } from "./ui/UpdateNotice";
 import { MoveScreen } from "./ui/MoveScreen";
 import { setMusic, setMusicMood, type Track } from "./ui/music";
+import { musicCue } from "../shared/chaos";
 import { RoomMusicPlayer, useRoomMusicActive } from "./ui/RoomMusic";
 import { sfx } from "./ui/sound";
 import { AuthScreen } from "./screens/AuthScreen";
@@ -31,6 +32,7 @@ const preloadGame = () => import("./screens/Game");
 export default function App() {
   const status = useAuth((s) => s.status);
   const phase = useGame((s) => s.view?.phase);
+  const cue = useGame((s) => musicCue(s.view));
   const inGame = useGame((s) => !!s.ctl);
   const gameError = useGame((s) => s.error);
   const screen = useUI((s) => s.screen);
@@ -96,9 +98,10 @@ export default function App() {
       else if (phase === "lobby" || phase === "gameOver") track = "intermission";
       else track = "round"; // submitting, judging, reveal: one loop so rounds flow into each other
     }
-    setMusicMood(phase === "judging" ? "tense" : "full");
+    // the web's one loop has two moods; the full cue set is for the stem players
+    setMusicMood(cue === "tense" || cue === "vote" || cue === "sudden_death" || cue === "hot_potato" ? "tense" : "full");
     setMusic(roomMusic ? null : track); // the room's music pack takes over when there is one
-  }, [inGame, phase, paused, roomMusic]);
+  }, [inGame, phase, paused, roomMusic, cue]);
 
   useEffect(() => {
     if (toast) sfx.notify();

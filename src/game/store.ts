@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { ChaosMine, PerkRequest } from "../../shared/chaos";
 import type { GameSettings, PackSummary, PublicView, Purchase, ResponseCard, TempMine, TempReaction } from "../../shared/types";
 
 export interface Controller {
@@ -26,6 +27,10 @@ export interface Controller {
   roomMusicPack(packId: string): Promise<void>;
   clearRoomMusic(): Promise<void>;
   buy(item: Purchase, text?: string): Promise<void>;
+  /** Chaos: draft, use or buy a perk, or pick a puppet's card. */
+  perk(req: PerkRequest): Promise<void>;
+  /** Chaos: your ballot in a vote window (an index into its options). */
+  ballot(option: number): Promise<void>;
   rematch(): Promise<void>;
   endGame(): Promise<void>;
   report(text: string, reason: string): Promise<void>;
@@ -51,6 +56,8 @@ interface GameStore {
   mySubmitted: ResponseCard[];
   /** Room Temperature: your own prediction and tap, and the spotlight's prompt choices. */
   temp: TempMine | null;
+  /** Chaos rooms: your perks and anything only you may see. */
+  chaos: ChaosMine | null;
   room: RoomMeta | null;
   error: string | null;
   connection: "live" | "polling" | "offline" | "connecting" | "reconnecting";
@@ -65,12 +72,13 @@ export const useGame = create<GameStore>((set) => ({
   hand: [],
   mySubmitted: [],
   temp: null,
+  chaos: null,
   room: null,
   error: null,
   connection: "offline",
   setError: (e) => set({ error: e ? (e instanceof Error ? e.message : String(e)) : null }),
   reset: () =>
-    set({ ctl: null, view: null, hand: [], mySubmitted: [], temp: null, room: null, error: null, connection: "offline" }),
+    set({ ctl: null, view: null, hand: [], mySubmitted: [], temp: null, chaos: null, room: null, error: null, connection: "offline" }),
 }));
 
 export async function act(fn: (c: Controller) => Promise<void>) {
