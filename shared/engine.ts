@@ -28,11 +28,14 @@ import {
   REACTIONS,
   REWARDS,
 } from "./types";
-import { SAYS_MAX, type BotPlan, type BotWork, type ChatEvent, type TableSeat } from "./bots";
+import { BOT_RATES, SAYS_MAX, type BotLevel, type BotPlan, type BotRates, type BotWork, type ChatEvent, type TableSeat } from "./bots";
 import { cleanRoomMusic, type RoomMusic } from "./roomMusic";
 import { isTemperature, tempPlayerLeft, tempStartGame, tempTick, tempTimers, tempView } from "./temperature";
 import { TEMP_POINTS_TO_WIN } from "./types";
 import {
+  CHAOS_EVENTS,
+  PERKS,
+  type ChaosNote,
   chaosBotTurn,
   chaosChampion,
   chaosCrowned,
@@ -296,12 +299,19 @@ function addEffect(s: S, byId: string, effect: string, now: number, sound?: Boar
   s.effects = [...(s.effects ?? []).filter((x) => now - x.at < EFFECT_TTL_MS), e].slice(-6);
 }
 
-/** Bots set off effects for free, but only one at a time per room. */
-const BOT_FX_GAP_MS = 15_000;
+/** How bots behave in this room: Classic is "off", and Room Temperature has no Chaos. */
+export function botLevel(s: GameState): BotLevel {
+  if (s.settings.mode === "temperature") return "off";
+  return isChaosLevel(s.settings.chaos) ? s.settings.chaos : "off";
+}
+const rates = (s: S): BotRates => BOT_RATES[botLevel(s)];
+/** Does a bot speak up this time? */
+const talks = (s: S) => Math.random() < rates(s).talk;
 
+/** Bots set off effects for free, but only one at a time per room. */
 function botFx(s: S, botId: string, effect: string, now: number, sound?: BoardSound): boolean {
   const p = getPlayer(s, botId);
-  if (!p?.isBot || now - (s.botFxAt ?? 0) < BOT_FX_GAP_MS) return false;
+  if (!p?.isBot || now - (s.botFxAt ?? 0) < rates(s).fxGapMs) return false;
   let clip: BoardSound | null | undefined;
   if (effect === "soundboard") {
     clip = sound && cleanSound(sound);
@@ -467,13 +477,10 @@ function addCustomCard(s: S, card: CustomCard) {
   if (inGame && card.kind === "prompt") insertNearTop(s, s.promptDeck, { id, text: card.text, pick: card.pick, packId: "custom" }, 1);
 }
 
-const BOT_BLANKS_PER_GAME = 4;
-const BOT_DECK_CARDS_PER_GAME = 3;
-
 function botWriteCard(s: S, botId: string, kind: "prompt" | "response", raw: string, now: number): boolean {
   const p = getPlayer(s, botId);
   const writes = (s.botWrites ??= { blank: 0, deck: 0 });
-  if (!p?.isBot || writes.deck >= BOT_DECK_CARDS_PER_GAME || (s.customCards?.length ?? 0) >= MAX_CUSTOM_CARDS) return false;
+  if (!p?.isBot || writes.deck >= rates(s).deckCards || (s.customCards?.length ?? 0) >= MAX_CUSTOM_CARDS) return false;
   const text = String(raw ?? "").replace(/\s+/g, " ").trim().replace(/_+/g, "_");
   const blanks = (text.match(/_/g) ?? []).length;
   if (text.length < 2 || text.length > 140 || (kind === "prompt" ? blanks < 1 || blanks > 3 : blanks > 0)) return false;
@@ -1021,15 +1028,51 @@ const GLOAT_LINES = [
   "I'd say good effort to the rest of you, but I don't lie.",
   "Write that down: {w} is unstoppable.",
 ];
+/** Chaos Some: the same, toned down. */
+const MILD_JUDGE_LINES = [
+  "This one. Close call, honestly.",
+  "Winner! The rest of you were nearly there.",
+  "I laughed. Out loud. Don't tell anyone.",
+  "Picked it. No regrets.",
+];
+const MILD_ROAST_LINES = [
+  "Nice one, {w}. Don't let it go to your head.",
+  "{j}, bold pick. I respect it. I don't agree with it.",
+  "Fine, {w}, that was funny. A bit.",
+  "{w} with the lucky draw. Enjoy it while it lasts.",
+  "Hmm. {j} and I have different senses of humour.",
+];
+const MILD_GLOAT_LINES = ["Thank you, thank you.", "I'll take that.", "Called it.", "{w} strikes again."];
+/** Chaos Lots: stock reactions to what the perks and table events do. {p} is who it hit, or who did it. */
+export const CHAOS_LINES: Record<string, string[]> = {
+  bankrupt: ["Bankrupt. Couldn't happen to a nicer guy, {p}.", "{p} paying taxes for once. Beautiful.", "The pot thanks you for your donation, {p}."],
+  steal: ["Somebody's got sticky fingers. Check your pockets.", "A thief at the table. Classy.", "Hands where I can see them, everyone."],
+  veto: ["{p} vetoed the prompt. Scared of a little blank?", "Veto? Coward's move, {p}. I love it.", "{p} hit the big red button. Drama."],
+  object: ["Objection, {p}? This isn't a courtroom.", "{p} lawyering up. Bold."],
+  appealLost: ["Appeal denied. Sit down, {p}.", "{p} took it to court and lost a point. Iconic.", "Case closed, {p}. Cry quietly."],
+  appealWon: ["The appeal holds! The judge has been judged.", "{p} won in court. Somebody check the jury."],
+  blocked: ["{p}'s Plot Armour holds. Annoying.", "Bounced right off {p}. Lucky."],
+  corrupt: ["Corrupt! I knew it.", "Bribery busted. Shame."],
+  overrule: ["The crowd has spoken. Judge, you've been overruled.", "Overruled! Democracy wins."],
+  doublePoints: ["Double points. Try not to waste it.", "Twice the points, half the talent at this table."],
+  hotPotato: ["Hot Potato! Last one in gets nothing.", "Tick tock. Play something, anything."],
+  blackout: ["Lights out. Your cards were bad anyway.", "Blackout. Finally, a fair fight."],
+  mutiny: ["Mutiny! Nobody's judging. Anarchy.", "No judge? Finally, democracy."],
+  rollover: ["Rollover. Win it properly or don't win it.", "Favourites count this round. Be likeable for once."],
+  overruleEvent: ["The audience gets a say. Play to the crowd.", "Audience Overrule. They're watching you, judge."],
+  suddenDeath: ["Sudden Death. Somebody's going home.", "Sudden Death! I'm not nervous. You're nervous."],
+};
 const pickLine = (lines: string[]) => lines[Math.floor(Math.random() * lines.length)];
 const fillLine = (line: string, w: string, j: string) => line.replace(/\{w\}/g, w).replace(/\{j\}/g, j);
 
 function botBanter(s: S, now: number) {
+  const r = rates(s);
+  const mild = r.tone === "mild";
   const czar = s.czarId ? getPlayer(s, s.czarId) : undefined;
   const brain = s.botBrain?.key === `${s.round}:judging` ? s.botBrain.plan : undefined;
-  if (czar?.isBot) pushChat(s, { by: czar.id, name: czar.name, text: brain?.quip ?? pickLine(JUDGE_LINES), at: now, bot: true });
+  if (czar?.isBot && talks(s)) pushChat(s, { by: czar.id, name: czar.name, text: brain?.quip ?? pickLine(mild ? MILD_JUDGE_LINES : JUDGE_LINES), at: now, bot: true });
   const w = s.roundWinnerId ? getPlayer(s, s.roundWinnerId) : undefined;
-  const line = w?.isBot ? s.botQuips?.[w.id] : undefined;
+  const line = w?.isBot && talks(s) ? s.botQuips?.[w.id] : undefined;
   if (w && line) pushChat(s, { by: w.id, name: w.name, text: line, at: now + 1, bot: true });
   if (w?.isBot && Math.random() < 0.3) botEmote(s, w.id, "😂", now);
   // No model this round: stock trash talk, and sometimes some noise.
@@ -1037,13 +1080,14 @@ function botBanter(s: S, now: number) {
   if (modelOn || !w) return;
   const bots = s.players.filter((p) => p.isBot && p.id !== czar?.id);
   const judgeName = czar?.name ?? "the judge";
-  if (w.isBot && !line && Math.random() < 0.6) pushChat(s, { by: w.id, name: w.name, text: fillLine(pickLine(GLOAT_LINES), w.name, judgeName), at: now + 1, bot: true });
+  if (w.isBot && !line && Math.random() < 0.6 && talks(s))
+    pushChat(s, { by: w.id, name: w.name, text: fillLine(pickLine(mild ? MILD_GLOAT_LINES : GLOAT_LINES), w.name, judgeName), at: now + 1, bot: true });
   const hecklers = bots.filter((b) => b.id !== w.id);
   const heckler = hecklers[Math.floor(Math.random() * hecklers.length)];
-  if (heckler && Math.random() < 0.55) {
-    (s.botLines ??= []).push({ by: heckler.id, text: fillLine(pickLine(ROAST_LINES), w.name, judgeName), at: now + between([1800, 3200]) });
+  if (heckler && Math.random() < 0.55 && talks(s)) {
+    (s.botLines ??= []).push({ by: heckler.id, text: fillLine(pickLine(mild ? MILD_ROAST_LINES : ROAST_LINES), w.name, judgeName), at: now + between([1800, 3200]) });
   }
-  if (Math.random() < 0.3) {
+  if (Math.random() < r.stockFx) {
     const fx = w.isBot ? pickLine(["airhorn", "confetti", "fireworks", "money"]) : pickLine(["trombone", "crickets", "tomatoes"]);
     const by = w.isBot ? w : heckler;
     if (by) botFx(s, by.id, fx, now);
@@ -1126,7 +1170,8 @@ export function claimBotWork(s: S, now = Date.now()): BotWork | null {
     if (bots.length) {
       work = { kind: "play", key, prompt: { text: s.prompt.text, pick }, bots, players: seatsFor(s) };
       // now and then, a bot may write its own answer instead of playing one
-      if (pick === 1 && (s.botWrites?.blank ?? 0) < BOT_BLANKS_PER_GAME && Math.random() < 0.35) work.write = true;
+      const r = rates(s);
+      if (pick === 1 && (s.botWrites?.blank ?? 0) < r.writes && Math.random() < r.write) work.write = true;
     }
   } else if (s.phase === "judging" && czar?.isBot && s.prompt && s.revealOrder.length) {
     work = {
@@ -1138,6 +1183,7 @@ export function claimBotWork(s: S, now = Date.now()): BotWork | null {
     };
   }
   if (!work) return null;
+  if (rates(s).tone === "mild") work.tone = "mild";
   s.botBrain = { key, askedAt: now };
   bump(s);
   return work;
@@ -1189,20 +1235,112 @@ function revealScene(s: S): string {
     .join(" ");
 }
 
-/** Claims bot table talk for the model: react to the round or game end, answer a person, or fire back at a bot. Returns what to ask, or null; report back with `applyBotChat`. */
+/** A Chaos moment the bots can react to: which stock lines fit, who it's about, and what happened in words. */
+type Moment = { kind: string; who?: string | null; text: string };
+
+function chaosMoment(s: S, n: ChaosNote): Moment | null {
+  const name = (id?: string | null) => (id ? (getPlayer(s, id)?.name ?? "someone") : "someone");
+  switch (n.kind) {
+    case "event": {
+      if (n.event === "bankrupt") return null; // the bankrupt note says who paid
+      const e = CHAOS_EVENTS[n.event];
+      return { kind: n.event === "overrule" ? "overruleEvent" : n.event, text: `${e.name} this round: ${e.text}` };
+    }
+    case "bankrupt":
+      return { kind: "bankrupt", who: n.playerId, text: `Bankrupt: ${name(n.playerId)}, the leader, lost a point to the pot.` };
+    case "steal":
+      return { kind: "steal", text: "Someone used Pickpocket and swapped a card into someone else's face-down answer." };
+    case "perk":
+      if (n.perk === "veto" && n.by) return { kind: "veto", who: n.by, text: `${name(n.by)} used Veto and threw out the judge's prompt.` };
+      if (n.perk === "object" && n.by) return { kind: "object", who: n.by, text: `${name(n.by)} objected to the judge's pick and called a vote.` };
+      return null;
+    case "blocked":
+      return { kind: "blocked", who: n.playerId, text: `${name(n.playerId)}'s Plot Armour blocked a ${n.perk === "bankrupt" ? "Bankrupt" : PERKS[n.perk].name}.` };
+    case "verdict": {
+      if (n.vote === "appeal") {
+        const by = [...(s.chaos?.feed ?? [])].reverse().find((x) => x.seq < n.seq && x.kind === "perk" && x.perk === "object");
+        const who = by?.kind === "perk" ? by.by : null;
+        return n.flipped
+          ? { kind: "appealWon", who, text: `${name(who)} won the appeal: the point moved to their card.` }
+          : { kind: "appealLost", who, text: `${name(who)} lost the appeal and a point.` };
+      }
+      if (n.vote === "corrupt" && n.flipped) return { kind: "corrupt", text: "The table voted the bribed win Corrupt! and took the point back." };
+      if (n.vote === "overrule" && n.flipped) return { kind: "overrule", who: s.czarId, text: `The audience overruled ${name(s.czarId)}'s pick.` };
+      return null;
+    }
+  }
+  return null;
+}
+
+/** Chaos notes the bots haven't looked at yet (Lots only), with the fresh ones they could react to. */
+function chaosPending(s: S, now: number): { last: number; moments: { m: Moment; at: number }[] } | null {
+  const feed = s.chaos?.feed;
+  if (!feed?.length || rates(s).chaosLines <= 0) return null;
+  let seen = s.botChat?.chaosSeq ?? 0;
+  if (seen > feed[feed.length - 1].seq) seen = 0; // the feed started over
+  const fresh = feed.filter((n) => n.seq > seen);
+  if (!fresh.length) return null;
+  const moments = fresh
+    .filter((n) => now - n.at < 20_000)
+    .map((n) => ({ m: chaosMoment(s, n), at: n.at }))
+    .filter((x): x is { m: Moment; at: number } => !!x.m);
+  return { last: fresh[fresh.length - 1].seq, moments };
+}
+
+/** Without the model, a bot reacts to a Chaos moment from stock lines, a moment after it happens. */
+const CHAOS_STOCK_MS = 1500;
+
+function chaosStockDue(s: S, now: number): number | null {
+  const p = chaosPending(s, now);
+  if (!p) return null;
+  return p.moments.length ? Math.max(...p.moments.map((x) => x.at)) + CHAOS_STOCK_MS : now;
+}
+
+function chaosBanter(s: S, now: number) {
+  const due = chaosStockDue(s, now);
+  if (due == null || now < due) return;
+  const p = chaosPending(s, now)!;
+  s.botChat = { asked: 0, at: Number.NEGATIVE_INFINITY, ...s.botChat, chaosSeq: p.last };
+  const m = p.moments[p.moments.length - 1]?.m;
+  const lines = m && CHAOS_LINES[m.kind];
+  if (lines && Math.random() < rates(s).chaosLines) {
+    const bots = s.players.filter((b) => b.isBot);
+    const others = bots.filter((b) => b.id !== m.who);
+    const pool = others.length ? others : bots;
+    const by = pool[Math.floor(Math.random() * pool.length)];
+    const who = m.who ? (getPlayer(s, m.who)?.name ?? "you") : "you";
+    if (by) pushChat(s, { by: by.id, name: by.name, text: pickLine(lines).replace(/\{p\}/g, who), at: now, bot: true });
+  }
+  bump(s);
+}
+
+/** What Chaos is doing at the table, for the model. */
+function chaosContext(s: S, moments: { m: Moment }[]): string | undefined {
+  if (!chaosOn(s)) return undefined;
+  const out = moments.map((x) => x.m.text);
+  const ev = s.chaos?.event;
+  if (ev && !moments.some((x) => x.m.kind === ev)) out.unshift(`This round's table event: ${CHAOS_EVENTS[ev].name} (${CHAOS_EVENTS[ev].text})`);
+  return out.length ? out.join(" ") : undefined;
+}
+
+/** Claims bot table talk for the model: react to the round or game end or a Chaos moment, answer a person, or fire back
+ *  at a bot. How often, and how hard, follows the room's level (`BOT_RATES`). Returns what to ask, or null; report back with `applyBotChat`. */
 export function claimBotChat(s: S, now = Date.now()): BotWork | null {
   if (s.settings.smartBots === false) return null;
   const bots = s.players.filter((p) => p.isBot);
   if (!bots.length || s.botLines?.length) return null;
+  const r = rates(s);
   const chat = s.chat ?? [];
   const last = chat[chat.length - 1];
   const talk = s.botChat ?? { asked: 0, at: Number.NEGATIVE_INFINITY };
   const fresh = !!last && last.seq > talk.asked && now - last.at < 40_000;
+  const pending = chaosPending(s, now);
   let event: ChatEvent | null = null;
   if (s.phase === "reveal" && s.roundWinnerId && talk.round !== s.round) event = "reveal";
   else if (s.phase === "gameOver" && talk.over !== s.round) event = "gameOver";
-  else if (fresh && !last.bot && s.players.some((p) => p.id === last.by && !p.isBot) && now - talk.at >= BOT_CHAT_GAP_MS) event = "reply";
-  else if (fresh && last.bot && talk.chatterAt && now >= talk.chatterAt && botRun(chat) < BOT_CHAIN_MAX) event = "chatter";
+  else if (pending?.moments.length) event = "chaos";
+  else if (r.talk > 0 && fresh && !last.bot && s.players.some((p) => p.id === last.by && !p.isBot) && now - talk.at >= BOT_CHAT_GAP_MS) event = "reply";
+  else if (r.fireBack && fresh && last.bot && talk.chatterAt && now >= talk.chatterAt && botRun(chat) < BOT_CHAIN_MAX) event = "chatter";
   if (!event) {
     // a bot was going to fire back, but the moment passed (someone else spoke, or enough was said)
     if (talk.chatterAt && now >= talk.chatterAt && s.botChat) {
@@ -1211,12 +1349,25 @@ export function claimBotChat(s: S, now = Date.now()): BotWork | null {
     }
     return null;
   }
-  const n = (talk.n ?? 0) + 1;
-  s.botChat = { ...talk, asked: last?.seq ?? talk.asked, at: now, n };
+  const reacting = event === "reveal" || event === "gameOver";
+  const speak = Math.random() < (event === "chaos" ? r.chaosLines : r.talk);
+  const fxFree = now - (s.botFxAt ?? 0) >= r.fxGapMs;
+  const writes = s.botWrites ?? { blank: 0, deck: 0 };
+  const can = {
+    effect: reacting && fxFree && Math.random() < r.effect,
+    sound: reacting && fxFree && Math.random() < r.sound,
+    card: speak && event !== "reply" && writes.deck < r.deckCards && (s.customCards?.length ?? 0) < MAX_CUSTOM_CARDS && Math.random() < r.deckCard,
+  };
+  s.botChat = { ...talk, asked: last?.seq ?? talk.asked, at: now };
   delete s.botChat.chatterAt;
   if (event === "reveal") s.botChat.round = s.round;
   if (event === "gameOver") s.botChat.over = s.round;
+  if (pending) s.botChat.chaosSeq = pending.last;
   bump(s);
+  if (!speak && !can.effect && !can.sound) return null;
+  const n = (talk.n ?? 0) + 1;
+  s.botChat.n = n;
+  s.botChat.mute = !speak;
   const scores = s.players.map((p) => `${p.name} ${p.score}`).join(", ");
   const winner = s.gameWinnerId ? getPlayer(s, s.gameWinnerId)?.name : undefined;
   const scene =
@@ -1227,14 +1378,6 @@ export function claimBotChat(s: S, now = Date.now()): BotWork | null {
         : event === "reveal"
           ? `${revealScene(s)} Scores: ${scores}.`
           : `Round ${s.round}. ${s.czarId ? `${getPlayer(s, s.czarId)?.name ?? "Someone"} is judging. ` : ""}${s.prompt ? `The prompt is "${s.prompt.text}". ` : ""}Scores: ${scores}.`;
-  const reacting = event === "reveal" || event === "gameOver";
-  const fxFree = now - (s.botFxAt ?? 0) >= BOT_FX_GAP_MS;
-  const writes = s.botWrites ?? { blank: 0, deck: 0 };
-  const can = {
-    effect: reacting && fxFree && Math.random() < 0.55,
-    sound: reacting && fxFree && Math.random() < 0.45,
-    card: event !== "reply" && writes.deck < BOT_DECK_CARDS_PER_GAME && (s.customCards?.length ?? 0) < MAX_CUSTOM_CARDS && Math.random() < 0.2,
-  };
   const work: BotWork = {
     kind: "chat",
     key: `chat:${n}`,
@@ -1245,6 +1388,10 @@ export function claimBotChat(s: S, now = Date.now()): BotWork | null {
     players: seatsFor(s),
   };
   if (can.effect || can.sound || can.card) work.can = can;
+  const context = r.chaosLines > 0 ? chaosContext(s, pending?.moments ?? []) : undefined;
+  if (context) work.chaos = context;
+  if (!speak) work.mute = true;
+  if (r.tone === "mild") work.tone = "mild";
   return work;
 }
 
@@ -1254,7 +1401,8 @@ export function applyBotChat(s: S, key: string, plan: BotPlan | null, now = Date
   const talk = s.botChat;
   if (!plan || !talk || key !== `chat:${talk.n ?? 0}` || talk.done === talk.n) return false;
   talk.done = talk.n;
-  const says = (plan.says ?? (plan.say ? [plan.say] : [])).filter((l) => getPlayer(s, l.by)?.isBot).slice(0, SAYS_MAX);
+  const r = rates(s);
+  const says = talk.mute ? [] : (plan.says ?? (plan.say ? [plan.say] : [])).filter((l) => getPlayer(s, l.by)?.isBot).slice(0, Math.min(SAYS_MAX, r.lines));
   let changed = false;
   let at = now;
   says.forEach((l, i) => {
@@ -1264,14 +1412,14 @@ export function applyBotChat(s: S, key: string, plan: BotPlan | null, now = Date
   });
   if (says.length) {
     talk.at = now;
-    if (Math.random() < 0.6) talk.chatterAt = at + between(CHATTER_MS);
+    if (r.fireBack && Math.random() < 0.6) talk.chatterAt = at + between(CHATTER_MS);
     changed = true;
   }
   const bots = s.players.filter((p) => p.isBot);
   const fxBy = says[0]?.by ?? bots[Math.floor(Math.random() * bots.length)]?.id;
   if (fxBy && plan.soundClip && botFx(s, fxBy, "soundboard", now, plan.soundClip)) changed = true;
   else if (fxBy && plan.effect && botFx(s, fxBy, plan.effect, now)) changed = true;
-  if (plan.card && botWriteCard(s, plan.card.by, plan.card.kind, plan.card.text, now + 1)) changed = true;
+  if (!talk.mute && plan.card && botWriteCard(s, plan.card.by, plan.card.kind, plan.card.text, now + 1)) changed = true;
   if (changed) bump(s);
   return changed;
 }
@@ -1282,8 +1430,8 @@ export function applyBotPlan(s: S, key: string, plan: BotPlan, now = Date.now())
   s.botBrain.plan = plan;
   if (plan.quips) s.botQuips = { ...s.botQuips, ...plan.quips };
   const czar = s.czarId ? getPlayer(s, s.czarId) : undefined;
-  if (s.phase === "choosing" && czar?.isBot && plan.quip) pushChat(s, { by: czar.id, name: czar.name, text: plan.quip, at: now, bot: true });
-  const talker = plan.banter && s.phase === "submitting" ? getPlayer(s, plan.banter.by) : undefined;
+  if (s.phase === "choosing" && czar?.isBot && plan.quip && talks(s)) pushChat(s, { by: czar.id, name: czar.name, text: plan.quip, at: now, bot: true });
+  const talker = plan.banter && s.phase === "submitting" && talks(s) ? getPlayer(s, plan.banter.by) : undefined;
   if (talker?.isBot && plan.banter) pushChat(s, { by: talker.id, name: talker.name, text: plan.banter.text, at: now, bot: true });
   bump(s);
   tick(s, now);
@@ -1296,7 +1444,7 @@ function botWritesAnswer(s: S, plan: BotPlan): BotPlan {
   const bot = getPlayer(s, w.by);
   const writes = (s.botWrites ??= { blank: 0, deck: 0 });
   const text = String(w.text ?? "").replace(/\s+/g, " ").replace(/_+/g, "").trim();
-  if (!bot?.isBot || s.submissions[bot.id] || writes.blank >= BOT_BLANKS_PER_GAME || text.length < 2 || text.length > 100) return plan;
+  if (!bot?.isBot || s.submissions[bot.id] || writes.blank >= rates(s).writes || text.length < 2 || text.length > 100) return plan;
   s.seq = (s.seq ?? 0) + 1;
   const card: ResponseCard = { id: `blank:${s.seq}:${Math.random().toString(36).slice(2, 6)}`, text, packId: "blank" };
   (s.hands[bot.id] ??= []).push(card);
@@ -1350,9 +1498,10 @@ export function tick(s: S, now = Date.now()): boolean {
       if (now >= at && s.phase === "submitting" && !s.submissions[id] && s.hands[id] && !getPlayer(s, id)?.waiting) {
         if (chaosBotTurn(s, id, now) && s.phase !== "submitting") break;
         if (puppetHold(s, id) || s.submissions[id]) continue;
-        const planned = plannedCards(s, brain, id, pick);
+        const need = s.prompt?.pick ?? 1; // a Veto may have swapped the prompt
+        const planned = plannedCards(s, brain, id, need);
         if (!planned && brain === "wait") continue;
-        submit(s, id, planned ?? randomPick(s.hands[id], pick).map((c) => c.id), now, true);
+        submit(s, id, planned ?? randomPick(s.hands[id], need).map((c) => c.id), now, true);
       }
     }
     if (s.phase === "submitting" && s.deadline && now >= s.deadline) {
@@ -1389,6 +1538,7 @@ export function tick(s: S, now = Date.now()): boolean {
       bump(s);
     }
   }
+  chaosBanter(s, now);
   return s.version !== before;
 }
 
@@ -1405,6 +1555,8 @@ export function nextTimerAt(s: S, now = Date.now()): number | null {
   }
   times.push(...chaosTimers(s));
   for (const l of s.botLines ?? []) times.push(l.at);
+  const stock = chaosStockDue(s, now);
+  if (stock != null) times.push(stock);
   const chatter = s.botChat?.chatterAt;
   if (chatter && now - chatter < 4000 && (s.chat ?? []).at(-1)?.bot) times.push(chatter);
   if (s.arena && s.phase === "gameOver" && s.arenaRestartAt) times.push(s.arenaRestartAt);

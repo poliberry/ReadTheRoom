@@ -70,6 +70,19 @@ On phones:
 - Bots:
   - Bots use perks by simple rules in the engine, with no model call, about 30% of the time in each round where a perk is legal. They vote in Mutiny and appeals.
   - Bot banter gets a new `ChatEvent "chaos"` ("Bankrupt. Couldn't happen to a nicer guy.").
+  - Banter and the bots' bigger powers follow the level, from one table, `BOT_RATES` in `shared/bots.ts`:
+
+    | | Off (Classic) | Some | Lots |
+    |---|---|---|---|
+    | Chat (share of moments a bot speaks up) | none | ⅓ | all |
+    | Lines per exchange, firing back | 0, no | 1, no | 3, yes |
+    | Tone | (silent) | mild | savage |
+    | Chaos reactions | none | none | 80% of moments |
+    | Effect / clip offered to the model after a win | 10% / 8% | 15% / 12% | 55% / 45% |
+    | Stock effect after a win (no model) | 6% | 10% | 30% |
+    | Gap between bot effects | 45 s | 30 s | 15 s |
+    | Own answer played on the spot (chance a round, most a game) | 8%, 1 | 12%, 2 | 35%, 4 |
+    | New card into the decks (chance an exchange, most a game) | never | never | 20%, 3 |
   - The bot arena runs on Lots as a showcase.
 - Offline vs online: the rules live in `shared/chaos.ts` (next to `temperature.ts`), so offline gets everything except the audience votes. With no audience, Overrule is turned off and Corrupt and appeals fall back to the players and bots. Online, the server picks events and perks, just as it already decides everything else.
 

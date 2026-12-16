@@ -5,7 +5,10 @@ import { EFFECTS, type BoardSound } from "./types";
 
 export type TableSeat = { name: string; bot: boolean; score: number };
 
-export type BotWork =
+/** "mild": tease, don't roast (bots at lower Chaos levels). */
+type Tone = { tone?: "mild" };
+
+export type BotWork = (
   | {
       kind: "play";
       key: string;
@@ -33,10 +36,53 @@ export type BotWork =
       players?: TableSeat[];
       /** What else the bots may do this time, besides talk. */
       can?: { effect?: boolean; sound?: boolean; card?: boolean };
-    };
+      /** Chaos: what the perks and table events just did, in a few words. */
+      chaos?: string;
+      /** No lines wanted this time, only an effect or a sound (bots don't chat in Classic). */
+      mute?: boolean;
+    }
+) &
+  Tone;
 
-export type ChatEvent = "reply" | "chatter" | "reveal" | "gameOver";
-const CHAT_EVENTS: ChatEvent[] = ["reply", "chatter", "reveal", "gameOver"];
+export type ChatEvent = "reply" | "chatter" | "reveal" | "gameOver" | "chaos";
+const CHAT_EVENTS: ChatEvent[] = ["reply", "chatter", "reveal", "gameOver", "chaos"];
+
+/** Bots follow the room's Chaos level: Classic (Chaos off) is "off". */
+export type BotLevel = "off" | "some" | "lots";
+
+export interface BotRates {
+  /** Share of chat moments a bot speaks up in: judge and winner lines, heckles, reactions, replies. */
+  talk: number;
+  /** Most lines in one exchange. */
+  lines: number;
+  /** Bots fire back at each other. */
+  fireBack: boolean;
+  /** Savage roasts, or milder teasing. */
+  tone: "savage" | "mild";
+  /** Chance bots react to a Chaos moment (an event, a steal, a Veto, a lost appeal...). */
+  chaosLines: number;
+  /** Chance a won round or a game's end lets the model set off a table effect, or play a soundboard clip. */
+  effect: number;
+  sound: number;
+  /** Chance of a stock effect after a won round, when there's no model. */
+  stockFx: number;
+  /** Shortest gap between bot effects in a room. */
+  fxGapMs: number;
+  /** Chance a round lets one bot write its own answer and play it, and how many a game. */
+  write: number;
+  writes: number;
+  /** Chance a bot exchange may add a new card to the decks, and how many a game. */
+  deckCard: number;
+  deckCards: number;
+}
+
+/** How chatty and how bold bots are at each level. Judging and card choice are the same at every level.
+ *  Room Temperature has no Chaos: its bots play as "off". */
+export const BOT_RATES: Record<BotLevel, BotRates> = {
+  off: { talk: 0, lines: 0, fireBack: false, tone: "mild", chaosLines: 0, effect: 0.1, sound: 0.08, stockFx: 0.06, fxGapMs: 45_000, write: 0.08, writes: 1, deckCard: 0, deckCards: 0 },
+  some: { talk: 1 / 3, lines: 1, fireBack: false, tone: "mild", chaosLines: 0, effect: 0.15, sound: 0.12, stockFx: 0.1, fxGapMs: 30_000, write: 0.12, writes: 2, deckCard: 0, deckCards: 0 },
+  lots: { talk: 1, lines: 3, fireBack: true, tone: "savage", chaosLines: 0.8, effect: 0.55, sound: 0.45, stockFx: 0.3, fxGapMs: 15_000, write: 0.35, writes: 4, deckCard: 0.2, deckCards: 3 },
+};
 
 export type BotPlan = {
   plays?: Record<string, string[]>;
@@ -103,6 +149,8 @@ const SYSTEM =
   "when they win. Roast how people play, never who they are: no slurs, nothing about race, ethnicity, religion, " +
   "gender, sexuality, disability or looks, no threats, nothing about self-harm. Reply with JSON only, no other text.";
 
+const MILD = "Keep the talk light this time: playful teasing and friendly gloating, not savage roasts.";
+
 const seats = (players?: TableSeat[]) =>
   (players ?? []).map((p) => `${clip(p.name)} (${p.bot ? "bot" : "person"}, ${p.score} pt${p.score === 1 ? "" : "s"})`).join(", ");
 
@@ -162,7 +210,9 @@ export function brainMessages(w: BotWork): { role: "system" | "user"; content: s
         ? "A round was just won. Have one or two bots react, each in their own voice: gloat if a bot won, roast the winner's luck or the judge's taste, mock the cards that lost and whoever played them."
         : event === "gameOver"
           ? "The game just ended. Have one or two bots react: gloat, sulk, demand a rematch, or roast the final standings."
-          : event === "chatter"
+          : event === "chaos"
+            ? "Chaos just struck (see above). Have one or two bots react: gloat over the victim, blame whoever did it, or panic."
+            : event === "chatter"
             ? "A bot just spoke. Another bot may fire back at it or pile on someone else; skip if the joke is done."
             : "A person just spoke. If a bot is addressed by name, that bot answers; otherwise answer most of the time, with a comeback aimed at them. A second bot may pile on.";
     const extras: string[] = [];
@@ -181,19 +231,26 @@ export function brainMessages(w: BotWork): { role: "system" | "user"; content: s
       );
       example.card = { by: "B1", kind: "response", text: "<card>" };
     }
+    if (w.mute) delete example.says;
     user = [
       `You voice the bot players at this table. ${clipScene(w.scene)}`,
+      ...(w.chaos ? [`Chaos mode is on (perks and table events). ${clipScene(w.chaos)}`] : []),
       ...(w.players?.length ? [`At the table: ${seats(w.players)}.`] : []),
       "Bots:",
       ...who,
       "",
       ...(w.lines.length ? ["Recent chat (oldest first):", ...w.lines.map((l) => `${clip(l.name)}${l.bot ? " (bot)" : ""}: ${clip(l.text)}`), ""] : []),
-      ask,
-      `Write up to ${SAYS_MAX} lines, each from a different bot, as "says": one short in-character line each (under 15 words), savage trash talk, aimed at someone by name. Never repeat what was just said.`,
+      ...(w.mute
+        ? ["The bots don't talk this time: no lines, only a sound or an effect if one fits."]
+        : [
+            ask,
+            `Write up to ${SAYS_MAX} lines, each from a different bot, as "says": one short in-character line each (under 15 words), savage trash talk, aimed at someone by name. Never repeat what was just said.`,
+          ]),
       ...(extras.length ? ["Optional, only when it would land:", ...extras] : []),
       `Answer as JSON, e.g. ${JSON.stringify(example)}, or {"skip": true}`,
     ].join("\n");
   }
+  if (w.tone === "mild") user += "\n" + MILD;
   return [
     { role: "system", content: SYSTEM },
     { role: "user", content: user },
@@ -362,7 +419,7 @@ export function sanitizeWork(input: unknown): BotWork | null {
     if (w.write === true) out.write = true;
     const players = seatsOf(w.players);
     if (players) out.players = players;
-    return out;
+    return withTone(out, w.tone);
   }
   if (w.kind === "judge") {
     const pr = prompt(w.prompt);
@@ -375,20 +432,20 @@ export function sanitizeWork(input: unknown): BotWork | null {
       if (texts.some((t) => !t)) return null;
       entries.push(texts as string[]);
     }
-    return { kind: "judge", key: w.key, judge, prompt: pr, entries };
+    return withTone({ kind: "judge", key: w.key, judge, prompt: pr, entries }, w.tone);
   }
   if (w.kind === "choose") {
     const judge = str(w.judge);
     if (!judge || !Array.isArray(w.prompts) || !w.prompts.length || w.prompts.length > BRAIN_LIMITS.prompts) return null;
     const prompts = (w.prompts as unknown[]).map(prompt);
     if (prompts.some((p) => !p)) return null;
-    return { kind: "choose", key: w.key, judge, prompts: prompts as { text: string; pick: number }[] };
+    return withTone({ kind: "choose", key: w.key, judge, prompts: prompts as { text: string; pick: number }[] }, w.tone);
   }
   if (w.kind === "chat") {
     const scene = typeof w.scene === "string" ? clipScene(w.scene) : "";
     if (!Array.isArray(w.bots) || !w.bots.length || w.bots.length > BRAIN_LIMITS.bots) return null;
     const event = CHAT_EVENTS.includes(w.event as ChatEvent) ? (w.event as ChatEvent) : undefined;
-    const quiet = event === "reveal" || event === "gameOver"; // reactions to the game need no chat
+    const quiet = event === "reveal" || event === "gameOver" || event === "chaos"; // reactions to the game need no chat
     if (!Array.isArray(w.lines) || (!w.lines.length && !quiet) || w.lines.length > BRAIN_LIMITS.lines) return null;
     const bots = [];
     for (const b of w.bots as unknown[]) {
@@ -412,9 +469,16 @@ export function sanitizeWork(input: unknown): BotWork | null {
     if (players) out.players = players;
     const can = w.can as { effect?: unknown; sound?: unknown; card?: unknown } | null;
     if (can && typeof can === "object") out.can = { effect: can.effect === true, sound: can.sound === true, card: can.card === true };
-    return out;
+    if (typeof w.chaos === "string" && w.chaos.trim()) out.chaos = clipScene(w.chaos);
+    if (w.mute === true) out.mute = true;
+    return withTone(out, w.tone);
   }
   return null;
+}
+
+function withTone(w: BotWork, tone: unknown): BotWork {
+  if (tone === "mild") w.tone = "mild";
+  return w;
 }
 
 function seatsOf(v: unknown): TableSeat[] | undefined {

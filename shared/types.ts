@@ -275,8 +275,9 @@ export interface GameState {
   /** Lines bots will say if their card wins this round (from the model). */
   botQuips?: Record<string, string>;
   /** Bot table talk: the last chat line the bots looked at, when a bot last spoke up, which claim is
-   *  out with the model (`n`) and the last one answered (`done`), the round they last reacted to, and when a bot may answer another bot. */
-  botChat?: { asked: number; at: number; n?: number; done?: number; round?: number; over?: number; chatterAt?: number };
+   *  out with the model (`n`) and the last one answered (`done`), the round they last reacted to, and when a bot may answer another bot.
+   *  `chaosSeq`: the last Chaos note the bots reacted to. `mute`: the claim out wants no lines, only an effect or sound. */
+  botChat?: { asked: number; at: number; n?: number; done?: number; round?: number; over?: number; chatterAt?: number; chaosSeq?: number; mute?: boolean };
   /** Bot lines the model wrote as a little exchange, said one after another (`at`: when each is due). */
   botLines?: { by: string; text: string; at: number }[];
   /** When a bot last set off a table effect or soundboard clip (one at a time per room). */
