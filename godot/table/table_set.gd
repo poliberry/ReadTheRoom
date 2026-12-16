@@ -1,9 +1,9 @@
 class_name TableSet
 extends Node3D
-## The table as furniture and the room it stands in: a padded leather rail on a wooden racetrack with a brass inlay (table_rail.glb),
-## a plank floor, and a few props on the baize (whisky tumbler, chip stacks, the game's box). Models come from
-## tools/blender/make_table_props.py, textures from make_textures.py; materials are built here to follow the table theme and
-## the quality setting ("low" drops grain, lacquer, floorboards and dust).
+## The table as furniture and the room it stands in: a padded leather rail on a wooden racetrack with a brass inlay (table_rail.glb)
+## on a turned pedestal, a few props on the baize (whisky tumbler, chip stacks, the game's box), and the card room round it (RoomSet).
+## Models come from tools/blender/make_table_props.py and make_room.py, textures from make_textures.py; materials are built here
+## to follow the table theme and the quality setting ("low" drops grain, lacquer, the room's small props and dust).
 ## Nothing reaches inside the old rail's outline (a tube of radius 0.2 round r = 6.35), which is what Card3D keeps the cards clear of;
 ## the props stand out on the flanks, clear of the decks, the pile and the seats.
 
@@ -57,40 +57,6 @@ void fragment() {
 }
 """
 
-const FLOOR_SHADER := """
-shader_type spatial;
-// Floorboards running away from you, staggered, fading into the dark of the room.
-uniform vec3 tint : source_color = vec3(0.1, 0.07, 0.05);
-uniform vec3 far_color : source_color = vec3(0.04, 0.06, 0.09);
-uniform sampler2D wood : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float detail = 1.0;
-varying vec3 world;
-void vertex() { world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
-float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
-void fragment() {
-	const float WIDTH = 1.9;   // a 120 mm board
-	const float LENGTH = 22.0;
-	float col_i = floor(world.x / WIDTH);
-	float along = world.z / LENGTH + hash(col_i) * 7.0;
-	float row_i = floor(along);
-	float id = hash(col_i * 13.0 + row_i * 7.0);
-	vec2 uv = vec2(fract(along) + id * 3.0, fract(world.x / WIDTH) * 0.5 + id);
-	vec3 t = texture(wood, uv).rgb;
-	// the gaps between boards (and their ends), kept a pixel wide at least so they don't shimmer
-	float gx = abs(fract(world.x / WIDTH) - 0.5) * WIDTH;
-	float gz = abs(fract(along) - 0.5) * LENGTH;
-	float wx = fwidth(world.x);
-	float gap = smoothstep(WIDTH * 0.5 - 0.035 - wx, WIDTH * 0.5 - 0.01, gx);
-	gap = max(gap, smoothstep(LENGTH * 0.5 - 0.035 - fwidth(world.z), LENGTH * 0.5 - 0.01, gz));
-	gap *= 1.0 - smoothstep(0.15, 0.5, wx);
-	vec3 c = tint * mix(1.0, (0.5 + 0.8 * t.r) * (0.8 + 0.4 * id), detail) * (1.0 - 0.7 * gap * detail);
-	float d = length(world.xz);
-	ALBEDO = mix(c, far_color, smoothstep(20.0, 60.0, d));
-	ROUGHNESS = mix(0.75, mix(0.35, 0.6, t.g), detail);
-	SPECULAR = 0.4;
-}
-"""
-
 const GLASS_SHADER := """
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, specular_schlick_ggx;
@@ -136,7 +102,7 @@ const BOX_AT := Vector3(-4.75, 0.012, -1.55)
 var low := false
 var _leather: ShaderMaterial
 var _wood: ShaderMaterial
-var _floor: ShaderMaterial
+var room: RoomSet
 var _brass: StandardMaterial3D
 var _dust: CPUParticles3D
 
@@ -144,7 +110,7 @@ var _dust: CPUParticles3D
 func _ready() -> void:
 	low = Prefs.get_value("quality") == "low"
 	_build_table()
-	_build_floor()
+	_build_room()
 	_build_tumbler()
 	_build_chips()
 	_build_box()
@@ -174,7 +140,7 @@ static func add_reflections(e: Environment) -> void:
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
 
-## Colours everything in the table theme: rail leather from the rim colour, woodwork from the body colour, floor from the floor colour.
+## Colours everything in the table theme: rail leather from the rim colour, woodwork from the body colour; the room follows.
 func apply_look() -> void:
 	var t := Look.table_theme()
 	var rim: Color = t.rim
@@ -183,10 +149,7 @@ func apply_look() -> void:
 	_leather.set_shader_parameter("thread", rim.lerp(Color("#e8d2a6"), 0.7))
 	var body: Color = t.body
 	_wood.set_shader_parameter("tint", body.lightened(0.06))
-	var floor_c: Color = t.floor
-	# the themes' floors are near black (they were the void round the table): boards a few shades up
-	_floor.set_shader_parameter("tint", floor_c.lerp(body, 0.55).lightened(0.05))
-	_floor.set_shader_parameter("far_color", t.bg)
+	room.apply_look()
 
 
 func _shader_mat(code: String) -> ShaderMaterial:
@@ -232,18 +195,10 @@ func _build_table() -> void:
 	add_child(_part(parts.Inlay, _brass, false))
 
 
-func _build_floor() -> void:
-	var floor := MeshInstance3D.new()
-	var fm := PlaneMesh.new()
-	fm.size = Vector2(160, 160)
-	floor.mesh = fm
-	floor.position.y = -9.0  # a low card table's height below the baize (the old flat floor sat right under it)
-	_floor = _shader_mat(FLOOR_SHADER)
-	_floor.set_shader_parameter("wood", load(MODELS + "tex/wood.png"))
-	_floor.set_shader_parameter("detail", 0.0 if low else 1.0)
-	floor.material_override = _floor
-	floor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(floor)
+func _build_room() -> void:
+	room = RoomSet.new(low)
+	add_child(room)
+	add_child(_part(RoomSet.table_base(), _wood))
 
 
 func _build_tumbler() -> void:

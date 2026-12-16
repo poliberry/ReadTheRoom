@@ -303,6 +303,8 @@ func _set_deck_count(deck: Node3D, count: int) -> void:
 
 
 func show_state(view: Dictionary, hand: Array, me_id: String, my_submitted: Array, selected: Array, judge_pick: int) -> void:
+	if _phase == "" and int(view.get("round", 0)) <= 1:
+		camera.establish()  # a new game (not a rejoin): open on the room
 	_state = [view, hand, me_id, my_submitted, selected, judge_pick]
 	_stage(str(view.get("phase", "")))
 	_track_submits(view, me_id)
@@ -430,6 +432,14 @@ func _stage(phase: String) -> void:
 		_swell = 1.0
 
 
+## Any key, click or button cuts the opening shot short (and still does whatever it does).
+func _input(event: InputEvent) -> void:
+	if not camera.establishing():
+		return
+	if (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton or event is InputEventScreenTouch) and event.is_pressed():
+		camera.skip_establish()
+
+
 func _process(delta: float) -> void:
 	Card3D.deal_clock += int(minf(delta, 0.1) * 1000.0)  # as far as the cards move in a frame
 	_move_camera(delta)
@@ -456,6 +466,7 @@ func _light(delta: float) -> void:
 	_lamp.light_color = _lamp_color.lerp(_mood.tint, float(_mood.amount)).lerp(Color("#ffd27a"), 0.5 * k)
 	_env.ambient_light_energy = _ambient_energy * float(_mood.ambient)
 	_env.ambient_light_color = _ambient_color * (_mood.ambient_tint as Color)
+	_set.room.set_mood(_lamp.light_color, _lamp.light_energy / _lamp_energy, float(_mood.ambient), _mood.ambient_tint)
 
 
 ## A soft golden light behind the winning answer: it flares with the lamp and then holds. One small quad, blended on top, so it works on every renderer.

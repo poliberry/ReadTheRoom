@@ -78,6 +78,26 @@ xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --fixed-fps 30
 The table's models and textures come from `tools/blender/make_table_props.py` (Blender as a
 Python module) and `make_textures.py`; see `table/models/LICENSES.md`.
 
+## The room
+
+The card room round the table (`table/room_set.gd`) is modelled and light-baked by
+`tools/blender/make_room.py`: run `make_textures.py` first, then `make_room.py` (a few minutes on
+the CPU, mostly the Cycles bake; `ROOM_SAMPLES=8 ROOM_LIGHTMAP=1024` for a quick draft), then
+`godot --headless --import --path godot`. The room is unshaded and lit only by the bake, so it
+costs no lights.
+
+`room_look_test.gd` shoots it: the menu backdrop at four points of its swing, a new game's opening
+shot (start, middle, settled) and a Sudden Death round. `RTR_ONLY=backdrop` or `game` for one half,
+`RTR_CAM="x,y,z;x,y,z"` for the backdrop from any camera. `room_bench.gd` times the backdrop and the
+table in play (wall-clock, so no `--fixed-fps`):
+
+```bash
+RTR_API_URL=http://127.0.0.1:9 RTR_AUTOTEST=res://tools/room_look_test.gd RTR_SHOTS=/tmp/rtr-room \
+xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot --fixed-fps 30
+RTR_API_URL=http://127.0.0.1:9 RTR_AUTOTEST=res://tools/room_bench.gd \
+xvfb-run -a -s "-screen 0 1280x800x24" godot --path godot
+```
+
 `card_text_test.gd` draws awkward card texts in every card font. `RTR_FONTS` picks fonts
 (comma-separated) and `RTR_CARD_SCALE` zooms in.
 

@@ -1,44 +1,28 @@
 class_name MenuBackdrop
 extends Node3D
-## The card table between games, behind every menu: the table set (rail, floor, tumbler, chips, box) with a loose scatter
-## of base-pack cards left on the baize, under the room lamp. A camera sits low at one end and drifts slowly round it.
+## The card table between games, behind every menu: the table set (rail, tumbler, chips, box, and the card room round it)
+## with a loose scatter of base-pack cards left on the baize, under the lamp. A camera stands back by the near wall and
+## drifts slowly round, looking across the table into the room.
 ## Main keeps one and takes it out of the scene during games.
 
-## Where the camera rests: off to the right and low, so the rail runs across the bottom, the chips sit near and the room shows beyond the far side.
-const ORBIT_FROM := 0.55  ## radians round the table from straight on
-const ORBIT_SWING := 0.2
-const ORBIT_RADIUS := 11.4
-const EYE_HEIGHT := 4.6
-const LOOK_AT := Vector3(0.6, -0.6, 0.2)
-
-const WALL_SHADER := """
-shader_type spatial;
-render_mode unshaded, cull_front, fog_disabled;
-// The room's walls, far off and out of the lamp's reach: dark, a shade warmer low down, with a few dim wall lights out of focus.
-uniform vec3 base : source_color = vec3(0.02, 0.02, 0.025);
-uniform float lights = 1.0;
-varying vec3 local;
-void vertex() { local = VERTEX; }
-void fragment() {
-	float h = clamp(local.y / 30.0 + 0.5, 0.0, 1.0);
-	float a = atan(local.z, local.x);
-	vec3 col = base * mix(1.5, 0.5, h);
-	float glow = pow(0.5 + 0.5 * sin(a * 7.0 + 0.6), 14.0) * exp(-pow((h - 0.3) / 0.06, 2.0));
-	col += vec3(1.0, 0.62, 0.3) * glow * 0.3 * lights;
-	ALBEDO = col;
-}
-"""
+## Where the camera rests: off to the right, a little above the table, so the table sits low in the frame with the bar, the
+## bookcase, the floor lamp and the window beyond it and the lamp hanging at the top.
+const ORBIT_FROM := 0.68  ## radians round the table from straight on
+const ORBIT_SWING := 0.16
+const ORBIT_RADIUS := 19.0
+const EYE_HEIGHT := 7.0
+const LOOK_HEIGHT := 3.8
+const LOOK_BEYOND := 18.0  ## the camera looks at a point this far past the table's middle, on the far side
 
 var camera: Camera3D
 var _felt_mat: ShaderMaterial
 var _set: TableSet
-var _wall_mat: ShaderMaterial
 var _t := 0.0
 
 
 func _ready() -> void:
 	camera = Camera3D.new()
-	camera.fov = 40
+	camera.fov = 44
 	camera.near = 0.1
 	camera.far = 120
 	add_child(camera)
@@ -48,23 +32,7 @@ func _ready() -> void:
 	RoomLight.add_lights(self)
 	_set = TableSet.new()
 	add_child(_set)
-	var walls := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 46.0
-	cyl.bottom_radius = 46.0
-	cyl.height = 30.0
-	cyl.cap_top = false
-	cyl.cap_bottom = false
-	walls.mesh = cyl
-	walls.position.y = 6.0  # from the floor (9 below the baize) up past the top of the view
-	walls.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_wall_mat = ShaderMaterial.new()
-	_wall_mat.shader = Shader.new()
-	_wall_mat.shader.code = WALL_SHADER
-	walls.material_override = _wall_mat
-	add_child(walls)
-	_style_walls()
-
+	_set.room.add_haze()
 	var low: bool = Prefs.get_value("quality") == "low"
 	var felt := MeshInstance3D.new()
 	felt.mesh = _disc(6.15, 128)
@@ -81,18 +49,9 @@ func _ready() -> void:
 	Look.bus().changed.connect(func():
 		Table3D.style_felt(_felt_mat)
 		_set.apply_look()
-		_style_walls()
 		env.environment.background_color = Look.table_theme().bg)
-	Prefs.changed.connect(func(key: String):
-		if key == "quality":
-			_style_walls())
 	_scatter()
 	_drift(0.0)
-
-
-func _style_walls() -> void:
-	_wall_mat.set_shader_parameter("base", Look.table_theme().bg.lerp(Color("#0c0a09"), 0.5))
-	_wall_mat.set_shader_parameter("lights", 0.0 if Prefs.get_value("quality") == "low" else 1.0)
 
 
 ## A flat disc facing up, with UVs spanning its diameter (what the felt shader expects).
@@ -152,6 +111,6 @@ func _process(delta: float) -> void:
 ## The camera t seconds in: a slow swing round the near end of the table, rising and sinking a little as it goes.
 func _drift(t: float) -> void:
 	var a := ORBIT_FROM + sin(t * 0.045) * ORBIT_SWING
-	var r := ORBIT_RADIUS + sin(t * 0.031 + 1.0) * 0.5
-	camera.position = Vector3(sin(a) * r, EYE_HEIGHT + sin(t * 0.037) * 0.35, cos(a) * r)
-	camera.look_at(LOOK_AT)
+	var r := ORBIT_RADIUS + sin(t * 0.031 + 1.0) * 0.6
+	camera.position = Vector3(sin(a) * r, EYE_HEIGHT + sin(t * 0.037) * 0.4, cos(a) * r)
+	camera.look_at(Vector3(-sin(a) * LOOK_BEYOND, LOOK_HEIGHT, -cos(a) * LOOK_BEYOND))
