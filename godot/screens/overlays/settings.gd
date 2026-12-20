@@ -27,6 +27,11 @@ func _init() -> void:
 		Prefs.reset()
 		_show())
 	foot.add_child(reset)
+	var report := Kit.link("Report a problem")
+	report.pressed.connect(func():
+		close()
+		Report.open())
+	foot.add_child(report)
 	foot.add_child(UI.spacer())
 	var done := UI.button("Done", "dark")
 	done.pressed.connect(close)
