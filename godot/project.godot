@@ -33,6 +33,7 @@ Sfx="*res://core/sfx.gd"
 Discord="*res://core/discord.gd"
 Updates="*res://core/updater.gd"
 Pad="*res://core/pad.gd"
+Report="*res://core/report.gd"
 
 [display]
 
